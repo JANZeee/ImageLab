@@ -1,0 +1,119 @@
+[
+  {
+    "id": "desert-grid",
+    "title": "沙漠起跑线",
+    "title_en": "Desert starting grid",
+    "reference": {
+      "game": "SuperTuxKart",
+      "image": "STK track 8",
+      "url": "https://commons.wikimedia.org/wiki/File:STK_track_8.png",
+      "observation": "从后方看到一名骑手位于横向黑白格起跑线前，前景是棕色路面，远处有浅色沙坡、零星仙人掌和蓝天，投影落向左下。",
+      "observation_en": "The rider is seen from behind, just before a black-and-white stripe. Pale sand banks, sparse cacti and blue sky frame the road. The rider casts a shadow toward the lower left."
+    },
+    "prompt": "Original 3D arcade racing gameplay screenshot, rear chase camera, centered helmeted driver in a small orange dune kart waiting just short of a black-and-white start stripe across a broad tan dirt track. Upper third is clear blue sky, pale sand banks and sparse cacti on both sides. The road rises toward low hills; two plain timber posts mark the line. Crisp long shadow on the gravel stretches toward the lower left. Sharp, simple real-time textures; level horizon; landscape 3:2; HUD hidden.",
+    "prompt_short": "Close-up rear view of an orange off-road racing buggy with four large black tires, a driver in a white helmet. A checkered starting line crosses the dirt racetrack ahead. Cacti, sand dunes, blue sky. Third-person racing video game screenshot, detailed textured 3D render.",
+    "checks": [
+      "从后上方看到车手和赛车",
+      "车位于横穿土路的黑白线前",
+      "蓝天和浅色沙坡层次清楚",
+      "车辆投影落向左下，画面无 HUD"
+    ]
+  },
+  {
+    "id": "crystal-steps",
+    "title": "水晶洞穴石阶",
+    "title_en": "Crystal cavern steps",
+    "reference": {
+      "game": "Luanti / Minetest",
+      "image": "Caverealms mod",
+      "url": "https://commons.wikimedia.org/wiki/File:Minetest-5.3.0-caverealms-mod.jpg",
+      "observation": "第一人称画面里能看到大片黑色洞顶、右侧紫色体素石阶、冷蓝色晶柱以及左侧一条垂直的橙色熔岩流，画面中没有人物或 HUD。",
+      "observation_en": "A dark cave ceiling hangs above purple block ledges on the near right, blue crystal pillars ahead and a vertical orange lava stream on the left. No character or HUD is visible."
+    },
+    "prompt": "First-person screenshot inside an original voxel cave exploration game. At player eye height a walkable purple block ledge fills the lower right. Across a dark chasm, a narrow orange lava stream drops down the left wall. Blue crystal pillars rise from staggered square terraces ahead. Visible coarse pixel textures, straight cube edges, deep ceiling shadow, modest pools of coloured light. A continuous ledge leads forward; no character, hand, crosshair or HUD. Wide gameplay view, 3:2.",
+    "prompt_short": "A cavern full of glowing blue crystal pillars. A purple staircase made of square stone blocks fills the right foreground. Orange lava falls down the left wall. First-person voxel exploration game screenshot, coarse pixel textures, dark cave ceiling.",
+    "checks": [
+      "第一人称且不出现人物或手",
+      "紫色台阶和石台位于右前景",
+      "左侧橙色熔岩和前方蓝色晶柱并存",
+      "台阶可读、画面无 HUD"
+    ]
+  },
+  {
+    "id": "limestone-shore",
+    "title": "石灰岩半岛",
+    "title_en": "Limestone peninsula",
+    "reference": {
+      "game": "0 A.D.",
+      "image": "Cycladic Archipelago",
+      "url": "https://commons.wikimedia.org/wiki/File:0_A.D._Cycladic_Archipelago.jpg",
+      "observation": "斜俯视下，近景是浅色岩地、两座红瓦建筑和疏落的树，弯曲海岸线将陆地与上方的蓝绿色水面分开。",
+      "observation_en": "A high oblique view shows pale rocky ground, two terracotta-roofed buildings and scattered trees near the camera. A curved shoreline meets blue-green water near the top."
+    },
+    "prompt": "Original historical strategy game screenshot at normal map zoom, high oblique camera looking down on a dry limestone peninsula. Pale rocky ground and scattered dark green trees fill the foreground. Two small terracotta-roofed storehouses flank an unpaved footpath near the shore. A curved strip of light beach separates the land from calm blue-green water across the upper third; a low islet is visible across the channel. Consistent in-engine scale, hard afternoon shadows, clear roofs and visible front walls. No sky, lettering, unit labels or HUD. Landscape 3:2.",
+    "prompt_short": "Two small stone cottages with red tile roofs on a rocky Mediterranean coast. Curving sandy beach and turquoise sea behind the cottages. Olive trees beside a dirt road. Isometric strategy game screenshot, high angle looking down, detailed little buildings, sunlit terrain.",
+    "checks": [
+      "镜头较高，能同时看到屋顶和墙面",
+      "近岸有两座红瓦建筑和疏落树木",
+      "弯曲海岸和水道彼岸清楚可辨",
+      "无天空、文字和 HUD"
+    ]
+  },
+  {
+    "id": "saltworks-rally",
+    "title": "盐田弯道追车",
+    "title_en": "Saltworks rally bend",
+    "reference": {
+      "game": "SuperTuxKart",
+      "image": "STK track 8",
+      "url": "https://commons.wikimedia.org/wiki/File:STK_track_8.png",
+      "observation": "低机位跟车，相机位于车后；道路边缘向远处收束，日光下车身在地面留下清晰投影。",
+      "observation_en": "The chase camera sits behind the vehicle. Track edges converge toward the distance and the vehicle casts a distinct shadow on the road."
+    },
+    "prompt": "Generate one horizontal 3:2, HUD-hidden gameplay screenshot of an original, modest-budget 3D arcade driving game. An ordinary teal open-frame electric buggy, seen from behind and slightly above, occupies the bottom center and about one fifth of the frame width. Its rear wheels sit on dusty compacted tan gravel. The road runs toward the center distance, then bends left around a pale salt mound. Low wooden stakes along the outside edge make the bend readable. Two rectangular evaporation ponds lie off the road to the right; there is a small corrugated pump shed on the far horizon. Clear dry midday light from the upper left, a single contact shadow under and to the right of the buggy. Use a conventional fixed chase camera, sharp mid-distance detail, simple real-time materials with repeating gravel texture and modest polygon counts. It should look like the instant a player resumes driving: one plausible continuous track, no motion blur, no lens flare, no menu, text, logo or interface.",
+    "checks": [
+      "车位于近景下方，可见车尾和接地车轮",
+      "土路连贯并在盐堆旁向左转",
+      "道路右侧有两片蒸发池",
+      "画面无文字或 HUD"
+    ]
+  },
+  {
+    "id": "basalt-survey",
+    "title": "玄武岩矿道踏勘",
+    "title_en": "Basalt survey gallery",
+    "reference": {
+      "game": "Luanti / Minetest",
+      "image": "Caverealms mod",
+      "url": "https://commons.wikimedia.org/wiki/File:Minetest-5.3.0-caverealms-mod.jpg",
+      "observation": "第一人称视线与块状台阶齐平；有限的局部光源让冷暖材质在暗部仍能区分。",
+      "observation_en": "A first-person view is level with block-built terraces. Local light sources keep warm and cool materials distinguishable in the cave."
+    },
+    "prompt": "Generate one horizontal 3:2 screenshot from an original first-person voxel exploration game with its HUD hidden. The player stands at eye level on the square corner of a basalt ledge inside an excavated survey gallery. An exactly three-block-wide walkway starts in the bottom center, follows the left wall, then turns right onto a short timber bridge over a shallow trench. Beyond the bridge is a rectangular tunnel entrance, tall enough to walk through. The right wall has a small seam of pale aqua mineral blocks. A single amber work lamp fixed to a timber post at the bridge entrance gives a small local pool of warm light; the far tunnel falls into cool shadow. Keep all terrain on a clear, consistent cube grid, use nearest-neighbour low-resolution stone textures and hard block edges, simple ambient occlusion at wall-floor joints. Level game camera, about 75-degree horizontal field of view, sharp detail throughout. Draw an ordinary navigable area during play, with no visible avatar, hand, crosshair, lettering or menus.",
+    "checks": [
+      "第一人称视点，墙面和台阶的体素尺度一致",
+      "前方可走的通道跨过浅沟并接入洞口",
+      "桥头暖灯和右墙冷色矿脉可区分",
+      "画面无准星、手部或 HUD"
+    ]
+  },
+  {
+    "id": "tidal-storehouses",
+    "title": "潮汐码头聚落",
+    "title_en": "Tidal inlet settlement",
+    "reference": {
+      "game": "0 A.D.",
+      "image": "Cycladic Archipelago",
+      "url": "https://commons.wikimedia.org/wiki/File:0_A.D._Cycladic_Archipelago.jpg",
+      "observation": "斜俯视镜头覆盖海岸、建筑、树木；水陆轮廓、路径和单位尺度在同一视图中可读。",
+      "observation_en": "An oblique strategy camera fits shoreline, buildings and trees into one frame. The coastline and paths remain readable at map scale."
+    },
+    "prompt": "Generate one horizontal 3:2, HUD-hidden screenshot from an original historical settlement-management game. Use the regular zoomed-out strategy camera looking down at a 50-degree angle, north-up, so the roofs and the south walls of buildings are both visible and there is no sky. A narrow tidal inlet runs diagonally from upper left to lower right. On the near bank three low storehouses with weathered blue-grey slate roofs line a compact dirt yard; the buildings are visibly separate. A short timber jetty projects from the yard into green water. A single empty flat-bottomed ferry is moored alongside it. Six tiny workers, each less than the height of a doorway, stand or walk along the path between the buildings and the pier. Across the inlet are reed beds and pasture. Afternoon shadows all fall toward the lower right. Use practical in-engine textures, consistent building and worker scale, understated water and terrain transitions, sharp silhouettes. Frame this as an ordinary moment of paused gameplay with no labels, selection rings, UI, logo, miniature tilt-shift effect or decorative border.",
+    "checks": [
+      "斜俯视镜头同时看见屋顶和墙面，画面没有天空",
+      "近岸有三座独立仓房和通往码头的道路",
+      "一艘平底渡船系在码头旁",
+      "六名工人与门洞尺度相称"
+    ]
+  }
+]

@@ -1,0 +1,124 @@
+{
+  "protocol": "offline-bar-edit-v1",
+  "model_calls": 0,
+  "reproduce": "uv run --locked python scripts/evaluate_bar_edits.py",
+  "source_manifests_sha256": {
+    "base": "844ffa002a3a805d5e0cc17de15606b2f46ee5a5399cc950bdf5ce5f9b01f956",
+    "stunt-rally": "2a1b171b6919b238b954a316c0dd6d64be15d37042e1f4c66f91e1285574f348"
+  },
+  "linked_robot": {
+    "target_id": "hud-1",
+    "owner_id": "robot-1",
+    "requested_percent": 65,
+    "observed_percent": 65.0,
+    "filled_pixels": 65,
+    "capacity_pixels": 100,
+    "bbox_xyxy": [
+      442,
+      214,
+      546,
+      226
+    ],
+    "changed_bbox_xyxy": [
+      462,
+      216,
+      509,
+      224
+    ],
+    "outside_fill_unchanged": true
+  },
+  "uploaded_energy_updates": [
+    {
+      "case_id": "sr3-for1-slippery",
+      "split": "dev",
+      "instruction": "把能量条从18%改到53%",
+      "input_sha256": "993c5c3a0ec3147789b10110b3d6544e1355b1af5b6e0127f7ab50b266fb733f",
+      "reference_sha256": "272b6701de84f7d760ad4bc413713c6a8d755ccf3761f04f6f7174094b4a98c0",
+      "output_sha256": "f8c2c121d32e77de07acd801d2e4e04ad6466457f77a10f6939c624679d1c330",
+      "rgba_pixels_equal": true,
+      "bbox_xyxy": [
+        35,
+        79,
+        123,
+        92
+      ],
+      "changed_bbox_xyxy": [
+        53,
+        83,
+        81,
+        88
+      ],
+      "requested_percent": 53,
+      "observed_percent": 52.4390243902439
+    },
+    {
+      "case_id": "sr3-ano1-glitchy",
+      "split": "dev",
+      "instruction": "把能量条从18%改到48%",
+      "input_sha256": "2ec5ed251c932e4a7c717b628a324216a031fdcf48542dcacca07e1785cfb460",
+      "reference_sha256": "d6317d8246021c2f776f8914b643a2ba882debba639cc04cc63c1dda8e6faf50",
+      "output_sha256": "6d61093314064a0159fb4903112b829465bd89c4fa3b52da9f73628d1ed75e75",
+      "rgba_pixels_equal": true,
+      "bbox_xyxy": [
+        50,
+        83,
+        143,
+        96
+      ],
+      "changed_bbox_xyxy": [
+        69,
+        87,
+        95,
+        92
+      ],
+      "requested_percent": 48,
+      "observed_percent": 48.275862068965516
+    },
+    {
+      "case_id": "sr3-fin1-lakes",
+      "split": "test",
+      "instruction": "把能量条从18%改到80%",
+      "input_sha256": "10094cbd051c19a58f0b25b0c6f9d88fb781d27f736c0919227340c922f0a54b",
+      "reference_sha256": "664c67dec3621ce3dddc69b8633cc4755918ac3d1addb40286b94003c9559745",
+      "output_sha256": "bec6eacb781d5e631eae42ccd72d735d674cff07773476ebcf2bd5396f0db185",
+      "rgba_pixels_equal": true,
+      "bbox_xyxy": [
+        116,
+        66,
+        215,
+        79
+      ],
+      "changed_bbox_xyxy": [
+        136,
+        70,
+        193,
+        75
+      ],
+      "requested_percent": 80,
+      "observed_percent": 79.56989247311827
+    },
+    {
+      "case_id": "sr3-tox2-acidlakes",
+      "split": "test",
+      "instruction": "把能量条从18%改到60%",
+      "input_sha256": "736e43b33147b072eb37e808e78929542562957b46c74e7dae779d32702dba94",
+      "reference_sha256": "82172019f8e19776ef061467257546ce580d10de468a56fd02414ff57fed6232",
+      "output_sha256": "bc910445465f663b9df8d824aeb1817dbbaba086662f35653d3f9bae033a3002",
+      "rgba_pixels_equal": true,
+      "bbox_xyxy": [
+        56,
+        53,
+        140,
+        66
+      ],
+      "changed_bbox_xyxy": [
+        73,
+        57,
+        106,
+        62
+      ],
+      "requested_percent": 60,
+      "observed_percent": 60.256410256410255
+    }
+  ]
+}

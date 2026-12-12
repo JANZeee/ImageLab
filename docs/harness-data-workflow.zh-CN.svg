@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1512" viewBox="0 0 1280 1512" lang="zh-CN" role="img" aria-labelledby="title desc"><title id="title">RAZERImageLab 工作流程</title><desc id="desc">从上传或输入提示词开始，经过版本保存、自动标注、复核与反馈修复，最终导出训练数据。</desc><defs>
+<marker id="main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#508553"/></marker>
+<marker id="loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#a5692b"/></marker>
+</defs><rect width="1280" height="1512" fill="#f3f6f2"/><g font-family="Segoe UI, Microsoft YaHei, sans-serif"><rect width="1280" height="100" fill="#111d18"/>
+<text x="64" y="35" fill="#8ee285" font-size="20" font-weight="650">RAZERImageLab</text>
+<text x="64" y="79" fill="#ffffff" font-size="35" font-weight="650">从输入到训练数据集</text>
+<text x="940" y="71" fill="#c1d2c7" font-size="20" font-weight="400">模型角色与数据流</text>
+<path d="M359 246V279" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M921 246V279" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M359 427V446H921V427" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 446V464" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 574V605" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 605H1030" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 605V635" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 605V635" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M1030 605V635" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M249 801V831" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 801V831" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1030 801V831" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 831H1030" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 831V856" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 967V999" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 999H1030" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 999V1032" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 999V1032" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M1030 999V1032" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M65 1100H36V913H134" fill="none" stroke="#a5692b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#loop)" stroke-dasharray="7 5"/>
+<path d="M1214 1100H1246V519H1124" fill="none" stroke="#a5692b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#loop)" stroke-dasharray="7 5"/>
+<path d="M640 1170V1210" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 1321V1358" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<g class="card" data-bound="614"><rect x="90" y="134" width="538" height="112" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="109" y="160" fill="#30703a" font-size="15" font-weight="650">用户 · 上传截图</text>
+<text x="109" y="193" fill="#162b20" font-size="27" font-weight="650">从已有画面开始</text>
+<text x="109" y="222" fill="#3c5244" font-size="16.5" font-weight="400">拖入原始截图，可直接标注，也可输入编辑指令。</text>
+</g>
+<g class="card" data-bound="1176"><rect x="652" y="134" width="538" height="112" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="671" y="160" fill="#30703a" font-size="15" font-weight="650">用户 · 输入提示词</text>
+<text x="671" y="193" fill="#162b20" font-size="27" font-weight="650">从文字创建画面</text>
+<text x="671" y="222" fill="#3c5244" font-size="16.5" font-weight="400">描述游戏、页面和内容；生成前可调整计划。</text>
+</g>
+<g class="card" data-bound="614"><rect x="90" y="281" width="538" height="146" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="109" y="307" fill="#30703a" font-size="15" font-weight="650">工作台 / Gemini 编辑与移除模型</text>
+<text x="109" y="340" fill="#162b20" font-size="27" font-weight="650">保留原图，或创建编辑版本</text>
+<text x="109" y="369" fill="#3c5244" font-size="16.5" font-weight="400">可规划新增对象的位置，或点选人物、物品和投影。</text>
+<text x="109" y="393" fill="#3c5244" font-size="16.5" font-weight="400">预览、调整掩膜后执行编辑，保留前后图。</text>
+</g>
+<g class="card" data-bound="1176"><rect x="652" y="281" width="538" height="146" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="671" y="307" fill="#30703a" font-size="15" font-weight="650">页面规划 / 参考检索 / Gemini 生图模型</text>
+<text x="671" y="340" fill="#162b20" font-size="27" font-weight="650">按游戏和页面组织生成</text>
+<text x="671" y="369" fill="#3c5244" font-size="16.5" font-weight="400">识别对战、设置、商城等页面，决定预期字段。</text>
+<text x="671" y="393" fill="#3c5244" font-size="16.5" font-weight="400">默认纯文本；可选实机参考、图库检索和游戏记忆。</text>
+</g>
+<g class="card" data-bound="1108"><rect x="158" y="466" width="964" height="108" rx="13" fill="#183627" stroke="#183627"/>
+<text x="177" y="492" fill="#94e98a" font-size="15" font-weight="650">Harness · 状态与版本管理</text>
+<text x="177" y="525" fill="#f3fff5" font-size="28" font-weight="650">保存本次最终 RGB，绑定图像版本</text>
+<text x="177" y="554" fill="#d2e3d4" font-size="16.5" font-weight="400">用图像哈希绑定尺寸、来源和标签；保存可用的提示词、参考、掩膜与版本关系。</text>
+</g>
+<g class="card" data-bound="418"><rect x="65" y="637" width="367" height="164" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="84" y="663" fill="#30703a" font-size="15" font-weight="650">Gemini · OCR / HUD 读取</text>
+<text x="84" y="696" fill="#162b20" font-size="22" font-weight="650">读文字，判断字段归属</text>
+<text x="84" y="725" fill="#3c5244" font-size="16.5" font-weight="400">逐词转录并定位原图文字框。</text>
+<text x="84" y="749" fill="#3c5244" font-size="16.5" font-weight="400">识别数值、控件和对应对象，</text>
+<text x="84" y="773" fill="#3c5244" font-size="16.5" font-weight="400">分别记录不同位置的相同读数。</text>
+</g>
+<g class="card" data-bound="809"><rect x="456" y="637" width="367" height="164" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="475" y="663" fill="#30703a" font-size="15" font-weight="650">Gemini · 玩家检测与复查</text>
+<text x="475" y="696" fill="#162b20" font-size="22" font-weight="650">定位可见玩家</text>
+<text x="475" y="725" fill="#3c5244" font-size="16.5" font-weight="400">先提议人物框，再核对身体边界。</text>
+<text x="475" y="749" fill="#3c5244" font-size="16.5" font-weight="400">排除头像、第一人称手部等误检；</text>
+<text x="475" y="773" fill="#3c5244" font-size="16.5" font-weight="400">发现可能漏人时放大局部补检。</text>
+</g>
+<g class="card" data-bound="1200"><rect x="847" y="637" width="367" height="164" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="866" y="663" fill="#30703a" font-size="15" font-weight="650">本地感知模型 · 按页面启用</text>
+<text x="866" y="696" fill="#162b20" font-size="22" font-weight="650">估计深度和像素分割</text>
+<text x="866" y="725" fill="#3c5244" font-size="16.5" font-weight="400">场景区域估计相对深度、语义和实例。</text>
+<text x="866" y="749" fill="#3c5244" font-size="16.5" font-weight="400">遮挡区域标记无效；纯界面页面</text>
+<text x="866" y="773" fill="#3c5244" font-size="16.5" font-weight="400">可只保留布局与读数。</text>
+</g>
+<g class="card" data-bound="1130"><rect x="136" y="858" width="1008" height="109" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="155" y="884" fill="#30703a" font-size="15" font-weight="650">Gemini 复核 / Harness 像素与坐标检查</text>
+<text x="155" y="917" fill="#162b20" font-size="28" font-weight="650">检查任务完成度、画面真实性、标签证据</text>
+<text x="155" y="946" fill="#3c5244" font-size="16.5" font-weight="400">分开核对镜头与 HUD 布局、局部数字及其归属、人物框与覆盖率。支持的游戏可用独立实机图校对。</text>
+</g>
+<g class="card" data-bound="418"><rect x="65" y="1034" width="367" height="136" rx="13" fill="#fff9ef" stroke="#dbbb92"/>
+<text x="84" y="1060" fill="#8b551c" font-size="15" font-weight="650">标签问题 · 返回复核</text>
+<text x="84" y="1093" fill="#162b20" font-size="22" font-weight="650">在原图上修正标签</text>
+<text x="84" y="1122" fill="#3c5244" font-size="16.5" font-weight="400">重读局部，修正字段归属或坐标。</text>
+<text x="84" y="1146" fill="#3c5244" font-size="16.5" font-weight="400">证据仍不足的字段保留待审。</text>
+</g>
+<g class="card" data-bound="809"><rect x="456" y="1034" width="367" height="136" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="475" y="1060" fill="#30703a" font-size="15" font-weight="650">符合当前训练用途</text>
+<text x="475" y="1093" fill="#162b20" font-size="22" font-weight="650">收录合格图像或字段</text>
+<text x="475" y="1122" fill="#3c5244" font-size="16.5" font-weight="400">各类标注可独立验收。例如分割待审，</text>
+<text x="475" y="1146" fill="#3c5244" font-size="16.5" font-weight="400">已经核对的 HUD 仍可单独收录。</text>
+</g>
+<g class="card" data-bound="1200"><rect x="847" y="1034" width="367" height="136" rx="13" fill="#fff9ef" stroke="#dbbb92"/>
+<text x="866" y="1060" fill="#8b551c" font-size="15" font-weight="650">画面问题 · 可选局部修复</text>
+<text x="866" y="1093" fill="#162b20" font-size="22" font-weight="650">创建修正版并重新检查</text>
+<text x="866" y="1122" fill="#3c5244" font-size="16.5" font-weight="400">支持的专项流程可在预算内局部修图。</text>
+<text x="866" y="1146" fill="#3c5244" font-size="16.5" font-weight="400">回到新版本，重新核对受影响的标签。</text>
+</g>
+<g class="card" data-bound="1108"><rect x="158" y="1212" width="964" height="109" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="177" y="1238" fill="#30703a" font-size="15" font-weight="650">用户 / 导出预检</text>
+<text x="177" y="1271" fill="#162b20" font-size="28" font-weight="650">可选人工审核，按训练用途预检</text>
+<text x="177" y="1300" fill="#3c5244" font-size="16.5" font-weight="400">保留、修改或删除标签；预检查验图像版本、尺寸、坐标、审核状态及编辑对关系。</text>
+</g>
+<g class="card" data-bound="1108"><rect x="158" y="1360" width="964" height="110" rx="13" fill="#183627" stroke="#183627"/>
+<text x="177" y="1386" fill="#94e98a" font-size="15" font-weight="650">Harness · 数据导出与读回</text>
+<text x="177" y="1419" fill="#f3fff5" font-size="28" font-weight="650">导出可训练的数据包</text>
+<text x="177" y="1448" fill="#d2e3d4" font-size="16.5" font-weight="400">按用途打包 RGB、JSON、YOLO / COCO 或深度与分割，也可导出编辑对；带清单的工作台数据包可重新导入。</text>
+</g>
+<text x="640" y="1497" text-anchor="middle" fill="#405a48" font-size="16">任一已保存版本均可作为下一次编辑的起点，原版与修订版可成对导出。</text></g></svg>

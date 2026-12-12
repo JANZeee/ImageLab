@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1512" viewBox="0 0 1280 1512" lang="en" role="img" aria-labelledby="title desc"><title id="title">RAZERImageLab workflow</title><desc id="desc">Follow uploads or prompts through versioning, annotation, review, repair and dataset export.</desc><defs>
+<marker id="main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#508553"/></marker>
+<marker id="loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#a5692b"/></marker>
+</defs><rect width="1280" height="1512" fill="#f3f6f2"/><g font-family="Segoe UI, Microsoft YaHei, sans-serif"><rect width="1280" height="100" fill="#111d18"/>
+<text x="64" y="35" fill="#8ee285" font-size="20" font-weight="650">RAZERImageLab</text>
+<text x="64" y="79" fill="#ffffff" font-size="35" font-weight="650">From user input to a training dataset</text>
+<text x="940" y="71" fill="#c1d2c7" font-size="20" font-weight="400">Model roles and data flow</text>
+<path d="M359 246V279" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M921 246V279" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M359 427V446H921V427" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 446V464" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 574V605" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 605H1030" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 605V635" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 605V635" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M1030 605V635" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M249 801V831" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 801V831" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1030 801V831" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 831H1030" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 831V856" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 967V999" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 999H1030" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 999V1032" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 999V1032" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M1030 999V1032" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M65 1100H36V913H134" fill="none" stroke="#a5692b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#loop)" stroke-dasharray="7 5"/>
+<path d="M1214 1100H1246V519H1124" fill="none" stroke="#a5692b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#loop)" stroke-dasharray="7 5"/>
+<path d="M640 1170V1210" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<path d="M640 1321V1358" fill="none" stroke="#508553" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main)"/>
+<g class="card" data-bound="614"><rect x="90" y="134" width="538" height="112" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="109" y="160" fill="#30703a" font-size="15" font-weight="650">User · Upload a screenshot</text>
+<text x="109" y="193" fill="#162b20" font-size="24" font-weight="650">Start with existing pixels</text>
+<text x="109" y="222" fill="#3c5244" font-size="16.5" font-weight="400">Drop in a screenshot to annotate it or request an edit.</text>
+</g>
+<g class="card" data-bound="1176"><rect x="652" y="134" width="538" height="112" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="671" y="160" fill="#30703a" font-size="15" font-weight="650">User · Enter a prompt</text>
+<text x="671" y="193" fill="#162b20" font-size="24" font-weight="650">Create a frame from text</text>
+<text x="671" y="222" fill="#3c5244" font-size="16.5" font-weight="400">Describe the game, screen and content. Review the plan.</text>
+</g>
+<g class="card" data-bound="614"><rect x="90" y="281" width="538" height="146" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="109" y="307" fill="#30703a" font-size="15" font-weight="650">Workbench / Gemini editing and removal models</text>
+<text x="109" y="340" fill="#162b20" font-size="24" font-weight="650">Keep the original or create an edit</text>
+<text x="109" y="369" fill="#3c5244" font-size="16.5" font-weight="400">Plan object placement or select an object and its shadow.</text>
+<text x="109" y="393" fill="#3c5244" font-size="16.5" font-weight="400">Preview and adjust the mask. Save before and after frames.</text>
+</g>
+<g class="card" data-bound="1176"><rect x="652" y="281" width="538" height="146" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="671" y="307" fill="#30703a" font-size="15" font-weight="650">Page planner / reference retrieval / Gemini image model</text>
+<text x="671" y="340" fill="#162b20" font-size="24" font-weight="650">Plan and generate the requested screen</text>
+<text x="671" y="369" fill="#3c5244" font-size="16.5" font-weight="400">Identify the screen type and expected fields. Default to text.</text>
+<text x="671" y="393" fill="#3c5244" font-size="16.5" font-weight="400">Optionally use a real screenshot, the library or game memory.</text>
+</g>
+<g class="card" data-bound="1108"><rect x="158" y="466" width="964" height="108" rx="13" fill="#183627" stroke="#183627"/>
+<text x="177" y="492" fill="#94e98a" font-size="15" font-weight="650">Harness · State and version management</text>
+<text x="177" y="525" fill="#f3fff5" font-size="28" font-weight="650">Save the final RGB frame and bind its version</text>
+<text x="177" y="554" fill="#d2e3d4" font-size="16.5" font-weight="400">Bind dimensions, source and labels to the image hash. Track prompts, references, masks and parent versions when available.</text>
+</g>
+<g class="card" data-bound="418"><rect x="65" y="637" width="367" height="164" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="84" y="663" fill="#30703a" font-size="15" font-weight="650">Gemini · OCR / HUD reader</text>
+<text x="84" y="696" fill="#162b20" font-size="20" font-weight="650">Read text and identify its owner</text>
+<text x="84" y="725" fill="#3c5244" font-size="15.5" font-weight="400">Transcribe visible words and locate each box.</text>
+<text x="84" y="749" fill="#3c5244" font-size="15.5" font-weight="400">Identify the value, widget and owner,</text>
+<text x="84" y="773" fill="#3c5244" font-size="15.5" font-weight="400">keeping repeated values at separate positions.</text>
+</g>
+<g class="card" data-bound="809"><rect x="456" y="637" width="367" height="164" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="475" y="663" fill="#30703a" font-size="15" font-weight="650">Gemini · Player detector and reviewer</text>
+<text x="475" y="696" fill="#162b20" font-size="20" font-weight="650">Locate visible players</text>
+<text x="475" y="725" fill="#3c5244" font-size="15.5" font-weight="400">Propose boxes and verify visible body bounds.</text>
+<text x="475" y="749" fill="#3c5244" font-size="15.5" font-weight="400">Exclude HUD portraits and first-person hands.</text>
+<text x="475" y="773" fill="#3c5244" font-size="15.5" font-weight="400">Inspect a crop when coverage is uncertain.</text>
+</g>
+<g class="card" data-bound="1200"><rect x="847" y="637" width="367" height="164" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="866" y="663" fill="#30703a" font-size="15" font-weight="650">Local perception models · When applicable</text>
+<text x="866" y="696" fill="#162b20" font-size="20" font-weight="650">Estimate depth and segmentation</text>
+<text x="866" y="725" fill="#3c5244" font-size="15.5" font-weight="400">Estimate relative depth, classes and instances.</text>
+<text x="866" y="749" fill="#3c5244" font-size="15.5" font-weight="400">Mask HUD occlusion. For interface-only pages,</text>
+<text x="866" y="773" fill="#3c5244" font-size="15.5" font-weight="400">keep layout and readings where appropriate.</text>
+</g>
+<g class="card" data-bound="1130"><rect x="136" y="858" width="1008" height="109" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="155" y="884" fill="#30703a" font-size="15" font-weight="650">Gemini reviewer / Harness pixel and geometry checks</text>
+<text x="155" y="917" fill="#162b20" font-size="28" font-weight="650">Check task completion, visual fidelity and label evidence</text>
+<text x="155" y="946" fill="#3c5244" font-size="16.5" font-weight="400">Check camera scale, HUD layout, cropped digits, field ownership and player coverage. Use independent references where supported.</text>
+</g>
+<g class="card" data-bound="418"><rect x="65" y="1034" width="367" height="136" rx="13" fill="#fff9ef" stroke="#dbbb92"/>
+<text x="84" y="1060" fill="#8b551c" font-size="15" font-weight="650">Label issue · Return to review</text>
+<text x="84" y="1093" fill="#162b20" font-size="20" font-weight="650">Correct labels on the same frame</text>
+<text x="84" y="1122" fill="#3c5244" font-size="15.5" font-weight="400">Re-read a crop and correct its owner or box.</text>
+<text x="84" y="1146" fill="#3c5244" font-size="15.5" font-weight="400">Flag fields that still lack sufficient evidence.</text>
+</g>
+<g class="card" data-bound="809"><rect x="456" y="1034" width="367" height="136" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="475" y="1060" fill="#30703a" font-size="15" font-weight="650">Meets the training-purpose criteria</text>
+<text x="475" y="1093" fill="#162b20" font-size="20" font-weight="650">Admit eligible frames or fields</text>
+<text x="475" y="1122" fill="#3c5244" font-size="15.5" font-weight="400">Admit each output separately. Verified HUD</text>
+<text x="475" y="1146" fill="#3c5244" font-size="15.5" font-weight="400">may be used while segmentation is pending.</text>
+</g>
+<g class="card" data-bound="1200"><rect x="847" y="1034" width="367" height="136" rx="13" fill="#fff9ef" stroke="#dbbb92"/>
+<text x="866" y="1060" fill="#8b551c" font-size="15" font-weight="650">Image issue · Optional local repair</text>
+<text x="866" y="1093" fill="#162b20" font-size="20" font-weight="650">Create and recheck a revision</text>
+<text x="866" y="1122" fill="#3c5244" font-size="15.5" font-weight="400">Supported workflows can repair a region</text>
+<text x="866" y="1146" fill="#3c5244" font-size="15.5" font-weight="400">within budget and recheck affected labels.</text>
+</g>
+<g class="card" data-bound="1108"><rect x="158" y="1212" width="964" height="109" rx="13" fill="#fff" stroke="#bdcfc0"/>
+<text x="177" y="1238" fill="#30703a" font-size="15" font-weight="650">User / Export preflight</text>
+<text x="177" y="1271" fill="#162b20" font-size="28" font-weight="650">Optionally review labels, then run export preflight</text>
+<text x="177" y="1300" fill="#3c5244" font-size="16.5" font-weight="400">Keep, edit or remove labels. Check the frame version, dimensions, boxes, review status and edit-pair links.</text>
+</g>
+<g class="card" data-bound="1108"><rect x="158" y="1360" width="964" height="110" rx="13" fill="#183627" stroke="#183627"/>
+<text x="177" y="1386" fill="#94e98a" font-size="15" font-weight="650">Harness · Dataset export and readback</text>
+<text x="177" y="1419" fill="#f3fff5" font-size="28" font-weight="650">Export a training dataset</text>
+<text x="177" y="1448" fill="#d2e3d4" font-size="16.5" font-weight="400">Package RGB, JSON, YOLO / COCO, dense maps or edit pairs by purpose. Reimport supported bundles using their manifests.</text>
+</g>
+<text x="640" y="1497" text-anchor="middle" fill="#405a48" font-size="16">Any saved version can start another edit. Source and edited frames can be exported as a pair.</text></g></svg>

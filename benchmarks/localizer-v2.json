@@ -1,0 +1,424 @@
+{
+  "schema_version": 1,
+  "protocol": "paired-grounding-v1",
+  "study_id": "c116921280c548e89d7a29db544335c3",
+  "study_finished_at": "2026-12-02T10:38:07.955690+00:00",
+  "purpose": "Compare geometric localization of changes on the original 24 paired images. Eight MagicBrush pairs have edit masks but no object boxes.",
+  "hypothesis_from_dev": "In game-dock-02 a single robot was split into two boxes around a low-contrast gap. Use weak pixel evidence connected to high-contrast seeds, without reading references, categories or target counts.",
+  "algorithm": "Close the low-threshold maximum absolute RGB-channel difference mask. Keep 8-connected components of sufficient area only if one of their own pixels crosses the high threshold in the unclosed difference map.",
+  "selection_rule": "highest dev micro F1@0.5; then TP mean IoU; then earliest grid entry",
+  "grid_file": "benchmarks/localizer-v2-grid.json",
+  "grid_sha256": "59aeb5cac6ca44df5b99e553a5a47526ce550a4a1ed124ca9ab860e9330fdf93",
+  "reproduce": "uv run --locked game-edit study --dataset datasets --runs-dir runs/reproduce-localizer-v2 --grid benchmarks/localizer-v2-grid.json",
+  "reproduction_condition": "Use a run directory without local pairs or human label overrides. Confirm split fingerprints before comparing.",
+  "input": {
+    "manifest": "datasets/pairs.json",
+    "manifest_sha256": "844ffa002a3a805d5e0cc17de15606b2f46ee5a5399cc950bdf5ce5f9b01f956",
+    "snapshot_sha256": "234c3085554a445219a0cb1465ab783ca666ffe9cbba4224537394a7e3aa3e9b",
+    "dev_sha256": "f300929070276ea767bb744adc55407418d351ef32230bec917fb2b5bde62dc1",
+    "test_sha256": "d865959652c00180a98dff7bfcd5a1a3883d29b8d9a59c92a3b147e98c1f2058",
+    "pillow_version": "13.0.0"
+  },
+  "development": [
+    {
+      "run_id": "6e4d6bdc3fc6497bb0e152115c170984",
+      "strategy": "components",
+      "revision": "1",
+      "params": {
+        "channel_threshold": 24,
+        "closing_window": 5,
+        "min_area_px": 48
+      },
+      "metrics": {
+        "case_count": 12,
+        "scored_cases": 8,
+        "reference_count": 9,
+        "scored_prediction_count": 10,
+        "tp": 9,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.9,
+        "recall": 1.0,
+        "f1": 0.9473684210526315,
+        "mean_iou": 0.8941166727908745
+      }
+    },
+    {
+      "run_id": "4dd0f6286cb3400e8d05fe66924f3e1f",
+      "strategy": "hysteresis-components",
+      "revision": "1",
+      "params": {
+        "channel_threshold": 24,
+        "low_threshold": 4,
+        "closing_window": 5,
+        "min_area_px": 48
+      },
+      "metrics": {
+        "case_count": 12,
+        "scored_cases": 8,
+        "reference_count": 9,
+        "scored_prediction_count": 9,
+        "tp": 9,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "mean_iou": 0.9235815847923816
+      }
+    },
+    {
+      "run_id": "6560bcee8af745b08a755b2fcd8d8c6d",
+      "strategy": "hysteresis-components",
+      "revision": "1",
+      "params": {
+        "channel_threshold": 24,
+        "low_threshold": 8,
+        "closing_window": 5,
+        "min_area_px": 48
+      },
+      "metrics": {
+        "case_count": 12,
+        "scored_cases": 8,
+        "reference_count": 9,
+        "scored_prediction_count": 9,
+        "tp": 9,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "mean_iou": 0.9123173615813135
+      }
+    },
+    {
+      "run_id": "4bdd6f96e68b46f4bb1caee27e685404",
+      "strategy": "hysteresis-components",
+      "revision": "1",
+      "params": {
+        "channel_threshold": 24,
+        "low_threshold": 12,
+        "closing_window": 5,
+        "min_area_px": 48
+      },
+      "metrics": {
+        "case_count": 12,
+        "scored_cases": 8,
+        "reference_count": 9,
+        "scored_prediction_count": 9,
+        "tp": 9,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "mean_iou": 0.9092311900313903
+      }
+    }
+  ],
+  "frozen_choice": {
+    "strategy": "hysteresis-components",
+    "params": {
+      "channel_threshold": 24,
+      "low_threshold": 4,
+      "closing_window": 5,
+      "min_area_px": 48
+    },
+    "development_run_id": "4dd0f6286cb3400e8d05fe66924f3e1f",
+    "rationale": "All three hysteresis thresholds achieved development F1=1. The low threshold 4 had the highest matched mean IoU."
+  },
+  "test": {
+    "baseline_source": "benchmarks/offline-baseline.json; existing frozen test result read only for comparison",
+    "baseline": {
+      "run_id": "a66a1c372ec24d59a83bcf118c661451",
+      "strategy": "components",
+      "revision": "1",
+      "params": {
+        "channel_threshold": 24,
+        "closing_window": 5,
+        "min_area_px": 48
+      },
+      "metrics": {
+        "case_count": 12,
+        "scored_cases": 8,
+        "reference_count": 9,
+        "scored_prediction_count": 12,
+        "tp": 9,
+        "fp": 3,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571428571428571,
+        "mean_iou": 0.8483223615550068
+      }
+    },
+    "frozen_candidate": {
+      "run_id": "ffca6d20bd1948ebbf92e087b5b76b60",
+      "strategy": "hysteresis-components",
+      "revision": "1",
+      "params": {
+        "channel_threshold": 24,
+        "low_threshold": 4,
+        "closing_window": 5,
+        "min_area_px": 48
+      },
+      "metrics": {
+        "case_count": 12,
+        "scored_cases": 8,
+        "reference_count": 9,
+        "scored_prediction_count": 9,
+        "tp": 9,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "mean_iou": 0.9297988956812725
+      }
+    },
+    "new_test_evaluations_in_study": 1,
+    "paired_iou_regressions": [
+      {
+        "case_id": "game-meridian-01",
+        "reference_index": 0,
+        "prior_iou": 0.955371680234886,
+        "candidate_iou": 0.9247726030120781
+      },
+      {
+        "case_id": "game-relay-04",
+        "reference_index": 0,
+        "prior_iou": 0.8956937799043062,
+        "candidate_iou": 0.8844404003639672
+      }
+    ]
+  },
+  "breakdown": {
+    "dev_baseline": {
+      "single_instance": {
+        "case_count": 4,
+        "scored_cases": 4,
+        "reference_count": 4,
+        "tp": 4,
+        "fp": 1,
+        "fn": 0,
+        "f1": 0.8888888888888888,
+        "mean_iou": 0.8363536255398524
+      },
+      "hud_control": {
+        "case_count": 3,
+        "scored_cases": 3,
+        "reference_count": 3,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 0.9963768115942028
+      },
+      "multi_instance_stress": {
+        "case_count": 1,
+        "scored_cases": 1,
+        "reference_count": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 0.8562525590879256
+      },
+      "unlabeled_public": {
+        "case_count": 4,
+        "scored_cases": 0,
+        "reference_count": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "f1": null,
+        "mean_iou": null
+      }
+    },
+    "dev_candidate": {
+      "single_instance": {
+        "case_count": 4,
+        "scored_cases": 4,
+        "reference_count": 4,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 0.8980268241732328
+      },
+      "hud_control": {
+        "case_count": 3,
+        "scored_cases": 3,
+        "reference_count": 3,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 1.0
+      },
+      "multi_instance_stress": {
+        "case_count": 1,
+        "scored_cases": 1,
+        "reference_count": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 0.8600634832192519
+      },
+      "unlabeled_public": {
+        "case_count": 4,
+        "scored_cases": 0,
+        "reference_count": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "f1": null,
+        "mean_iou": null
+      }
+    },
+    "test_baseline": {
+      "hud_control": {
+        "case_count": 3,
+        "scored_cases": 3,
+        "reference_count": 3,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 1.0
+      },
+      "single_instance": {
+        "case_count": 4,
+        "scored_cases": 4,
+        "reference_count": 4,
+        "tp": 4,
+        "fp": 2,
+        "fn": 0,
+        "f1": 0.8,
+        "mean_iou": 0.7602672940546038
+      },
+      "multi_instance_stress": {
+        "case_count": 1,
+        "scored_cases": 1,
+        "reference_count": 2,
+        "tp": 2,
+        "fp": 1,
+        "fn": 0,
+        "f1": 0.8,
+        "mean_iou": 0.7969160388883233
+      },
+      "unlabeled_public": {
+        "case_count": 4,
+        "scored_cases": 0,
+        "reference_count": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "f1": null,
+        "mean_iou": null
+      }
+    },
+    "test_candidate": {
+      "hud_control": {
+        "case_count": 3,
+        "scored_cases": 3,
+        "reference_count": 3,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 1.0
+      },
+      "single_instance": {
+        "case_count": 4,
+        "scored_cases": 4,
+        "reference_count": 4,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 0.904500777801658
+      },
+      "multi_instance_stress": {
+        "case_count": 1,
+        "scored_cases": 1,
+        "reference_count": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "f1": 1.0,
+        "mean_iou": 0.8750934749624102
+      },
+      "unlabeled_public": {
+        "case_count": 4,
+        "scored_cases": 0,
+        "reference_count": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "f1": null,
+        "mean_iou": null
+      }
+    }
+  },
+  "postfreeze_stress_example": {
+    "scope": "Illustrative counterexample, excluded from development and test statistics.",
+    "inputs": "64x32 RGB constant (40,40,40). The two 12x12 references are filled (120,40,40); bridge [20,13,28,15) is (48,40,40). All coordinates are xyxy half-open.",
+    "references_xyxy": [
+      [
+        8,
+        8,
+        20,
+        20
+      ],
+      [
+        28,
+        8,
+        40,
+        20
+      ]
+    ],
+    "methods": {
+      "components": {
+        "predictions_xyxy": [
+          [
+            8,
+            8,
+            20,
+            20
+          ],
+          [
+            28,
+            8,
+            40,
+            20
+          ]
+        ],
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "hysteresis-components": {
+        "predictions_xyxy": [
+          [
+            8,
+            8,
+            40,
+            20
+          ]
+        ],
+        "tp": 0,
+        "fp": 1,
+        "fn": 2
+      }
+    }
+  },
+  "limitations": [
+    "Programming-derived boxes on a small regression split. A high score does not establish semantic localization on natural model edits.",
+    "Weak contrast linking nearby distinct objects can merge their boxes. Lower-threshold support can include shadows and lower per-target IoU.",
+    "Pixel retention on a fixed pair is independent of which localizer is used. Unlabeled public cases do not affect detection precision, recall or F1."
+  ],
+  "generation_calls": 0,
+  "scoring_api_calls": 0
+}

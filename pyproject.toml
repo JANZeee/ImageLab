@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "razerimagelab"
+dynamic = ["version"]
+description = "RAZERImageLab local game image editing and annotation workbench"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["Pillow>=10.1", "numpy>=1.26,<3", "onnxruntime>=1.23,<2"]
+
+[project.optional-dependencies]
+people = ["numpy>=1.26,<3", "onnxruntime>=1.23,<2"]
+inpaint = ["numpy>=1.26,<3", "onnxruntime>=1.23,<2"]
+
+[dependency-groups]
+release = ["pyinstaller==6.22.3; sys_platform == 'win32'"]
+
+[project.scripts]
+RAZERImageLab = "game_edit.desktop:main"
+game-edit = "game_edit.cli:entrypoint"
+
+[tool.setuptools.dynamic]
+version = {attr = "game_edit.__version__"}
+
+[tool.setuptools]
+packages = ["game_edit", "game_edit_data"]
+package-dir = {game_edit_data = "datasets"}
+
+[tool.setuptools.package-data]
+game_edit = ["static/*", "gameplay_references.json", "hud_ocr_words.ps1"]
+game_edit_data = ["*.json", "*.md", "**/*.json", "**/*.md", "**/*.png", "**/*.jpg", "**/*.jpeg", "**/*.webp", "**/*.txt", "**/rebuild.py"]
+
+[tool.setuptools.exclude-package-data]
+game_edit_data = ["reference-library/*", "reference-library/**/*", "packs/pubg-review-01/*", "packs/pubg-review-01/**/*"]

@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "environment": "Windows x64, single-user HTTP over loopback",
+  "fixture": {
+    "pack": "base",
+    "shipped_cases": 24,
+    "temporary_label_revisions": 12,
+    "media_bytes": 17091
+  },
+  "protocol": {
+    "warmups_per_route": 3,
+    "connection": "new TCP connection for every GET",
+    "file_cache": "warm"
+  },
+  "milliseconds": [
+    {
+      "request": "GET media",
+      "samples_per_version": 36,
+      "before": {"median": 20.88, "p95": 41.52},
+      "after": {"median": 2.77, "p95": 3.29}
+    },
+    {
+      "request": "GET /api/cases",
+      "samples_per_version": 12,
+      "before": {"median": 172.09, "p95": 203.91},
+      "after": {"median": 61.64, "p95": 87.39}
+    }
+  ],
+  "conditional_media": {"status": 304, "body_bytes": 0, "median_ms": 2.81}
+}

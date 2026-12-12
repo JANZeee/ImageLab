@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0d0f0e" />
+    <title>RAZERImageLab · 游戏图像工作台</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/static/favicon.svg?v=2" />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script src="/static/intent.js" defer></script>
+    <script src="/static/layout.js" defer></script>
+    <script src="/static/app.js" defer></script>
+    <script src="/static/composite.js" defer></script>
+  </head>
+  <body class="workbench">
+    <a class="skip-link" href="#main-content">打开主内容</a>
+    <aside class="task-sidebar" id="task-sidebar" aria-label="任务导航">
+      <div class="sidebar-brand">
+        <a href="#workspace" class="brand" aria-label="RAZERImageLab 工作台">
+          <img class="brand-lockup" src="/static/favicon.svg?v=3#studio" width="1122" height="275" alt="RAZERImageLab" />
+        </a>
+      </div>
+      <div class="sidebar-navigation">
+        <button type="button" id="new-task" class="new-task" data-act="new-task">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>新建任务</span>
+        </button>
+        <nav aria-label="主导航" id="main-nav"></nav>
+      </div>
+      <section class="sidebar-history" aria-labelledby="history-heading">
+        <h2 id="history-heading">最近任务</h2>
+        <nav id="task-list" aria-label="任务列表"></nav>
+      </section>
+      <div class="sidebar-footer">
+        <div id="research-nav"></div>
+        <button type="button" id="game-memory-nav" class="sidebar-settings" data-act="game-memory" aria-haspopup="dialog" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>游戏记忆</span>
+        </button>
+        <button type="button" class="sidebar-settings" data-act="api-settings" aria-haspopup="dialog">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h8m4 0h6M3 12h3m4 0h11M3 18h11m4 0h3"/><circle cx="13" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>
+          <span>API 与模型设置</span>
+        </button>
+        <div class="engine-state" id="engine-state" aria-live="polite">
+          <i aria-hidden="true"></i><span>本地运行</span>
+        </div>
+      </div>
+    </aside>
+    <div class="task-stage">
+      <header class="studio-topbar">
+        <div class="project-controls">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <label for="pack-select" class="side-label">数据包</label>
+          <span class="context-divider" aria-hidden="true">/</span>
+          <select id="pack-select" aria-label="当前数据包">
+            <option value="base">基础配对集</option>
+          </select>
+        </div>
+        <div class="header-utilities">
+          <label class="language-choice">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+            <select id="ui-language" aria-label="界面语言">
+              <option value="zh-CN" lang="zh-CN" data-i18n-skip>简体中文</option>
+              <option value="en" lang="en" data-i18n-skip>English</option>
+            </select>
+          </label>
+        </div>
+      </header>
+    <main class="shell" id="main-content" tabindex="-1">
+      <section class="page-head">
+        <div>
+          <h1 id="page-heading">图像工作台</h1>
+          <p id="page-meta" class="page-meta">正在读取本地数据…</p>
+        </div>
+        <div class="page-actions" id="page-actions"></div>
+      </section>
+      <div id="page-body" aria-busy="true">
+        <div class="loading-panel" role="status">正在读取图像与实验记录…</div>
+      </div>
+    </main>
+    </div>
+    <dialog id="modal" aria-labelledby="modal-heading"><div id="modal-body"></div></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript>请启用 JavaScript 以查看本地实验工作台。</noscript>
+  </body>
+</html>

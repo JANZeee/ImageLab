@@ -1,0 +1,251 @@
+"""Exercise the portable Windows workbench, Gemini configuration and local image tools."""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import zipfile
+from contextlib import contextmanager
+from io import BytesIO
+from pathlib import Path
+from queue import Empty, Queue
+from urllib.error import HTTPError
+from urllib.parse import unquote, urlsplit
+from urllib.request import Request, urlopen
+
+
+def verify_scene_docs(app):
+    app = app.resolve()
+    pack = app / "_internal/datasets/packs/generated-scenes-01"
+    for document in (app / "README.md", pack / "README.md", pack / "guide.md"):
+        for target in re.findall(r"\[[^\]\n]+\]\(([^)\s]+)\)", document.read_text(encoding="utf-8")):
+            link = urlsplit(target)
+            if link.scheme or not link.path:
+                continue
+            path = (document.parent / unquote(link.path)).resolve()
+            assert path.is_relative_to(app) and path.is_file(), f"Broken link in {document.name}: {target}"
+    assert (app / "scripts/generate_scene_trials.py").is_file()
+    print("PASS  release guide, prompt templates, sample links and batch runner")
+
+
+def verify_scene_examples(api, get, config):
+    generation = config["scene_generation"]
+    providers = generation["providers"]
+    assert set(providers) == {"gemini"}
+    enabled = config["gemini_available"]
+    assert isinstance(enabled, bool) and providers["gemini"]["available"] == enabled
+    agents = config["agents"]
+    assert agents["provider"] == "gemini"
+    assert all(agents[role] == "nano-banana" or agents[role].startswith(("gemini-", "nano-banana-"))
+               for role in ("planner", "generation", "edit", "removal", "review", "recheck"))
+    assert agents["generation"] == providers["gemini"]["model"]
+    assert config["gemini_image_model"] == agents["edit"] and config["gemini_planner_model"] == agents["planner"]
+    assert config["gemini_review_model"] == agents["review"] and config["case_recheck_available"] == enabled
+    presets = generation["presets"]
+    ids = {preset["id"] for preset in presets}
+    assert presets and len(ids) == len(presets)
+    assert all(preset["title"] and preset["title_en"] and preset["prompt"] for preset in presets)
+
+    assert {item["id"] for item in config["packs"]} == {"base", "public-scenes-01", "generated-scenes-01"}
+    base = api("/api/cases")["cases"]
+    assert base and all(case["source_kind"] == "procedural_game" for case in base)
+    pack = "?pack=generated-scenes-01"
+    assert api("/api/config" + pack)["pack"] == "generated-scenes-01"
+    examples = api("/api/cases" + pack)["cases"]
+    assert examples
+    frame = examples[0]
+    assert api("/api/gameplay-fidelity/" + frame["id"] + pack) == {"report": None}
+    if not enabled:
+        try:
+            api("/api/gameplay-fidelity" + pack, {"case_id": frame["id"], "after_sha256": frame["after_sha256"],
+                                                   "game": "asphalt", "repair": False})
+        except HTTPError as error:
+            with error:
+                assert error.code == 400 and "Gemini" in json.load(error)["error"]
+        else:
+            raise AssertionError("Expected an unconfigured screenshot audit to stop before search.")
+    for case in examples:
+        assert case["source_kind"] == "generated_scene" and case["has_object_reference"] is False
+        assert case["split"] == "unassigned" and case["objects"] == []
+        provenance = case["generation"]
+        assert all(provenance[key] for key in ("provider", "model", "prompt"))
+        raw = get(case["after_url"])
+        assert raw.startswith(b"\x89PNG\r\n\x1a\n") and raw == get(case["before_url"])
+        assert hashlib.sha256(raw).hexdigest() == case["after_sha256"]
+        width, height = (int.from_bytes(raw[i:i + 4], "big") for i in (16, 20))
+        assert (width, height) == (case["width"], case["height"])
+
+    for provider in ("openai", "local"):
+        try:
+            api("/api/generations" + pack, {"provider": provider, "prompt": presets[0]["prompt"]})
+        except HTTPError as error:
+            with error:
+                assert error.code == 400 and json.load(error)["error"], f"Unexpected {provider} response"
+        else:
+            raise AssertionError(f"Unsupported generation provider accepted: {provider}")
+    assert api("/api/cases" + pack)["cases"] == examples
+    print(f"PASS  {len(presets)} scene presets, cloud provider status, "
+          f"{len(examples)} example records, original PNG downloads and hashes")
+
+
+@contextmanager
+def running_server(command, root, env, log):
+    server = subprocess.Popen([*command, "--port", "0"], cwd=root, env=env, stdout=subprocess.PIPE, stderr=log)
+    lines = Queue(maxsize=1)
+    reader = threading.Thread(target=lambda: lines.put(server.stdout.readline()), daemon=True)
+    reader.start()
+    try:
+        line = lines.get(timeout=45).decode().strip()
+        started = re.search(r"http://127\.0\.0\.1:(\d+)/", line)
+        if not started:
+            raise RuntimeError("Workbench failed to start: " + (root / "server.log").read_text(errors="replace"))
+        yield started[0].rstrip("/"), started[1]
+    except Empty as exc:
+        raise RuntimeError("Workbench startup timed out") from exc
+    finally:
+        if server.poll() is None:
+            server.terminate()
+        try:
+            server.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=5)
+        reader.join(timeout=2)
+        server.stdout.close()
+
+
+def verify(archive):
+    checksum, filename = archive.with_suffix(".sha256").read_text(encoding="ascii").split()
+    with archive.open("rb") as source:
+        assert filename == archive.name and hashlib.file_digest(source, "sha256").hexdigest() == checksum
+    with tempfile.TemporaryDirectory(prefix="razerimagelab-check-") as temp:
+        root = Path(temp)
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(root)
+        exe = root / "RAZERImageLab" / "RAZERImageLab.exe"
+        verify_scene_docs(exe.parent)
+        product, version = subprocess.check_output([str(exe), "--version"], cwd=root, timeout=20).decode().split()
+        assert archive.name == f"{product}-{version}-windows-x64.zip"
+        print(f"PASS  archive checksum and executable version {version}")
+        setup = subprocess.run([str(exe), "--help"], cwd=root, capture_output=True, check=True, timeout=30)
+        assert b"--configure-gemini" in setup.stdout
+        assert b"--install-models" not in setup.stdout and b"--install-scene-model" not in setup.stdout
+        runs = root / "user data" / "runs"
+        command = [str(exe), "--no-browser", "--runs-dir", str(runs)]
+        offline_env = os.environ.copy()
+        offline_env["RAZERIMAGELAB_SETTINGS_DIR"] = str(root / "settings")
+        for key in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            offline_env.pop(key, None)
+        with (root / "server.log").open("wb") as log:
+            with running_server(command, root, offline_env, log) as (url, port):
+
+                def get(path, payload=None, *, timeout=120):
+                    body = json.dumps(payload).encode() if payload is not None else None
+                    req = Request(url + path, data=body, headers={"Content-Type": "application/json"})
+                    with urlopen(req, timeout=timeout) as response:
+                        return response.read()
+
+                def api(path, payload=None, *, timeout=120):
+                    return json.loads(get(path, payload, timeout=timeout))
+
+                health = api("/api/health")
+                assert health["version"] == version
+                assert health["app"] == "RAZERImageLab" and health["agent_policy"] == "gemini-only-v1"
+                config = api("/api/config")
+                assert config["portable_build"] and config["screenshot_import_available"]
+                assert config["pubg_validation_available"] == config["gemini_available"]
+                shell = get("/")
+                assert b"RAZERImageLab" in shell and b'id="task-list"' in shell
+                settings = api("/api/settings")
+                assert settings["provider"] == "gemini" and not settings["configured"] and not settings["verified"]
+                assert settings["roles"] == {role: model for role, model in config["agents"].items() if role != "provider"}
+                assert settings["revision"] and "api_key" not in settings
+                assert config["hud_readings_model"] == settings["roles"]["review"]
+                assert config["hud_readings_available"] is False
+                assert config["gameplay_fidelity_available"] is False
+                probe = Request(url + "/api/settings/models", method="POST", data=b"{}",
+                                headers={"Origin": "https://example.invalid", "Content-Type": "application/json"})
+                try:
+                    urlopen(probe, timeout=5).close()
+                except HTTPError as error:
+                    with error:
+                        assert error.code == 403
+                else:
+                    raise AssertionError("The settings endpoint accepted a cross-origin write")
+                print("PASS  isolated API settings, six agent roles and same-origin access control")
+                verify_scene_examples(api, get, config)
+                reused = subprocess.run([*command, "--port", port], cwd=root, env=offline_env, capture_output=True, timeout=12)
+                assert reused.returncode == 0 and url.encode() in reused.stdout, "Launcher failed to reuse its service"
+                pack = "?pack=public-scenes-01"
+                room = next(row for row in api("/api/cases" + pack)["cases"] if row["id"] == "room-players")
+                original = get(room["after_url"])
+                task = api("/api/tasks" + pack, {"request_id": "4274bfb6-2cba-4979-843a-04fff5927303"})["task"]
+                assert task["status"] == "draft"
+                screenshot = api("/api/screenshots" + pack, {
+                    "task_id": task["id"],
+                    "title": "Windows release check", "source_image": "data:image/png;base64," + base64.b64encode(original).decode(),
+                })["case"]
+                hud = api("/api/edits/hud" + pack, {
+                    "case_id": screenshot["id"], "frame": "after", "x": 32, "y": 40, "width": 100, "hp": 70,
+                })["case"]
+                assert hud["objects"] and hud["parent_case_id"] == screenshot["id"]
+                assert hashlib.sha256(get(hud["after_url"])).hexdigest() == hud["after_sha256"]
+                assert get(screenshot["after_url"]) == get(hud["before_url"])
+                reopened = api("/api/tasks/" + task["id"] + pack)["task"]
+                assert reopened["status"] == "active" and reopened["root_case_id"] == screenshot["id"]
+                assert reopened["latest_case_id"] == hud["id"] and reopened["case_ids"] == [screenshot["id"], hud["id"]]
+                assert api("/api/tasks")["tasks"] == []
+                scenes_pack = "?pack=generated-scenes-01"
+                generated = api("/api/cases" + scenes_pack)["cases"][0]
+                inserted = api("/api/edits/hud" + scenes_pack, {
+                    "case_id": generated["id"], "frame": "after", "x": 10, "y": 12, "width": 80, "hp": 65,
+                })["case"]
+                removed = api("/api/edits/remove" + scenes_pack, {
+                    "provider": "restore_source", "case_id": inserted["id"], "frame": "after",
+                    "after_sha256": inserted["after_sha256"], "annotation_revision": None,
+                    "target_id": inserted["restore_target_id"],
+                })["case"]
+                assert removed["generation_origin"]["case_id"] == generated["id"]
+                assert removed["parent_case_id"] == inserted["id"] and removed["removal"]["inference_calls"] == 0
+                assert removed["pixel_checks"]["source_restored_exactly"] and removed["objects"] == []
+                review_route = "/api/human-review/" + hud["id"] + pack
+                review = api(review_route)["review"]
+                assert review["status"] == "pending" and review["revision"] == 0 and review["labels"]
+                approved = api("/api/human-review" + pack, {
+                    "case_id": hud["id"], "after_sha256": review["after_sha256"], "source_digest": review["source_digest"],
+                    "base_revision": 0, "status": "approved", "labels": [{"id": r["id"], "action": "keep"} for r in review["labels"]],
+                })["review"]
+                print("PASS  launch, task draft, screenshot, linked edits, pack isolation, generation provenance and downloads")
+            with running_server(command, root, offline_env, log) as (url, port):
+                assert api("/api/health")["workspace_id"] == health["workspace_id"]
+                restored = api("/api/tasks/" + task["id"] + pack)["task"]
+                assert restored["case_ids"] == reopened["case_ids"] and restored["latest_case_id"] == hud["id"]
+                saved = next(c for c in api("/api/cases" + pack)["cases"] if c["id"] == hud["id"])
+                assert saved["objects"] == hud["objects"] and saved["parent_case_id"] == screenshot["id"]
+                assert hashlib.sha256(get(saved["after_url"])).hexdigest() == hud["after_sha256"]
+                assert api(review_route)["review"] == approved
+                validation_path = "/api/pubg-validation/" + hud["id"] + pack
+                assert api(validation_path) == {"report": None}
+                offline = api("/api/pubg-validation" + pack, {"case_id": hud["id"], "after_sha256": hud["after_sha256"]})["report"]
+                assert offline["status"] == "unavailable" and offline["calls"] == 0
+                assert offline["fidelity"]["status"] == "uncertain" and api(validation_path)["report"] == offline
+                with zipfile.ZipFile(BytesIO(get("/api/human-review/export.zip" + pack + "&scope=pack&format=yolo"))) as dataset:
+                    manifest = json.loads(dataset.read("manifest.json"))
+                    assert [s["case_id"] for s in manifest["samples"]] == [hud["id"]]
+                    sample = manifest["samples"][0]
+                    assert hashlib.sha256(dataset.read(sample["image"])).hexdigest() == hud["after_sha256"]
+                    assert json.loads(dataset.read(sample["annotations"]))["objects"] == hud["objects"]
+                print("PASS  approved-only dataset export after restarting the portable workbench")
+                print("PASS  fresh process restored task versions, final image bytes and object labels")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    args = parser.parse_args()
+    verify(args.archive)

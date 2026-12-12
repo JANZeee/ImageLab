@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "protocol": "paired-grounding-v1",
+  "study_id": "34ac30e66b87496fb98279cf4f4cc6cb",
+  "completed_at": "2026-12-02T10:11:24.498755+00:00",
+  "command": "uv run --locked game-edit study",
+  "pillow_version": "13.0.0",
+  "dataset": {
+    "bundled_manifest": "datasets/pairs.json",
+    "bundled_manifest_sha256": "844ffa002a3a805d5e0cc17de15606b2f46ee5a5399cc950bdf5ce5f9b01f956",
+    "evaluation_snapshot_sha256": "234c3085554a445219a0cb1465ab783ca666ffe9cbba4224537394a7e3aa3e9b",
+    "coverage": {
+      "dev": {
+        "input_sha256": "f300929070276ea767bb744adc55407418d351ef32230bec917fb2b5bde62dc1",
+        "pairs_by_group": {
+          "game": 8,
+          "public": 4
+        },
+        "case_count": 12,
+        "scored_cases": 8,
+        "reference_count": 9,
+        "masked_cases": 12,
+        "incompatible_cases": 0
+      },
+      "test": {
+        "input_sha256": "d865959652c00180a98dff7bfcd5a1a3883d29b8d9a59c92a3b147e98c1f2058",
+        "pairs_by_group": {
+          "game": 8,
+          "public": 4
+        },
+        "case_count": 12,
+        "scored_cases": 8,
+        "reference_count": 9,
+        "masked_cases": 12,
+        "incompatible_cases": 0
+      }
+    }
+  },
+  "selection_rule": "highest dev micro F1@0.5; then TP mean IoU; then earliest grid entry",
+  "iou_threshold": 0.5,
+  "coord_format": "absolute_pixels_xyxy_half_open",
+  "mean_iou_denominator": "true-positive matches only",
+  "scoring_scope": "Class-agnostic localization on fixed edited image pairs; the 8 MagicBrush pairs have no object references.",
+  "development": [
+    {
+      "experiment_id": "314f761566a44d87ac0845121162a9eb",
+      "strategy": "diff-envelope",
+      "strategy_revision": "1",
+      "params": {},
+      "scores": {
+        "tp": 7,
+        "fp": 1,
+        "fn": 2,
+        "precision": 0.875,
+        "recall": 0.7777777777777778,
+        "f1": 0.8235294117647058,
+        "mean_iou": 0.9685538171970753,
+        "background_preservation": 0.9040997680103631
+      }
+    },
+    {
+      "experiment_id": "c53e7162bd2f4e9885659438956fba79",
+      "strategy": "components",
+      "strategy_revision": "1",
+      "params": {
+        "channel_threshold": 16,
+        "closing_window": 3,
+        "min_area_px": 12
+      },
+      "scores": {
+        "tp": 9,
+        "fp": 4,
+        "fn": 0,
+        "precision": 0.6923076923076923,
+        "recall": 1.0,
+        "f1": 0.8181818181818182,
+        "mean_iou": 0.8901944280934586,
+        "background_preservation": 0.9040997680103631
+      }
+    },
+    {
+      "experiment_id": "899801b7a7d440e9aaa5cdbe128cbfde",
+      "strategy": "components",
+      "strategy_revision": "1",
+      "params": {
+        "channel_threshold": 16,
+        "closing_window": 3,
+        "min_area_px": 48
+      },
+      "scores": {
+        "tp": 9,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.9,
+        "recall": 1.0,
+        "f1": 0.9473684210526315,
+        "mean_iou": 0.8901944280934586,
+        "background_preservation": 0.9040997680103631
+      }
+    },
+    {
+      "experiment_id": "c11673733f024e6d8dc6b3ab6697d119",
+      "strategy": "components",
+      "strategy_revision": "1",
+      "params": {
+        "channel_threshold": 24,
+        "closing_window": 5,
+        "min_area_px": 48
+      },
+      "scores": {
+        "tp": 9,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.9,
+        "recall": 1.0,
+        "f1": 0.9473684210526315,
+        "mean_iou": 0.8941166727908745,
+        "background_preservation": 0.9040997680103631
+      }
+    }
+  ],
+  "frozen": {
+    "selected_dev_experiment": "c11673733f024e6d8dc6b3ab6697d119",
+    "strategy": "components",
+    "strategy_revision": "1",
+    "params": {
+      "channel_threshold": 24,
+      "closing_window": 5,
+      "min_area_px": 48
+    }
+  },
+  "test": {
+    "experiment_id": "a66a1c372ec24d59a83bcf118c661451",
+    "strategy": "components",
+    "strategy_revision": "1",
+    "params": {
+      "channel_threshold": 24,
+      "closing_window": 5,
+      "min_area_px": 48
+    },
+    "scores": {
+      "tp": 9,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1": 0.8571428571428571,
+      "mean_iou": 0.8483223615550068,
+      "background_preservation": 0.8638155206212084
+    }
+  },
+  "usage": {
+    "development_runs": 4,
+    "frozen_test_runs": 1,
+    "generation_calls": 0,
+    "scoring_api_calls": 0,
+    "model_calls": 0,
+    "api_cost_usd": 0
+  }
+}

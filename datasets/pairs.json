@@ -1,0 +1,674 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "game-apex-01",
+      "title": "霞谷赛道 · 橙色跑车",
+      "instruction": "在近处赛道上添加一辆橙色跑车，保持天空和路面标线。",
+      "group": "game",
+      "split": "dev",
+      "scene_group": "apex",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/apex.png",
+      "after": "game-apex-01/after.png",
+      "mask": "game-apex-01/allowed.png",
+      "before_sha256": "053f52005fbbdc7853a25677cc30bae1b10c97c16b41b4807a9df865e3459251",
+      "after_sha256": "187b958e511e0b234b8675dc49979fb64c773529a1da15fe423d04b7f95a2496",
+      "mask_sha256": "80ff2ea8835ade51987ca68d2803c26f6417723ab359ee4762fb9a797edfd606",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "vehicle-1"
+      ],
+      "task_scope": "single_instance",
+      "objects": [
+        {
+          "id": "vehicle-1",
+          "category": "vehicle",
+          "bbox_xyxy": [
+            373,
+            325,
+            668,
+            452
+          ],
+          "attributes": {
+            "color": "orange"
+          },
+          "source": "renderer_alpha"
+        }
+      ],
+      "featured": true
+    },
+    {
+      "id": "game-apex-02",
+      "title": "霞谷赛道 · 远处车辆",
+      "instruction": "在远处赛道上添加一辆小型橙色跑车。",
+      "group": "game",
+      "split": "dev",
+      "scene_group": "apex",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/apex.png",
+      "after": "game-apex-02/after.png",
+      "mask": "game-apex-02/allowed.png",
+      "before_sha256": "053f52005fbbdc7853a25677cc30bae1b10c97c16b41b4807a9df865e3459251",
+      "after_sha256": "5f999a8a4eb456139b57d56b39f68a20e538a3b23ea2820652da6736141cd41b",
+      "mask_sha256": "3c79f582a447aea761006cb7d54fae08d0e12eb01088b52baa0f828b9bcb008f",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "vehicle-1"
+      ],
+      "task_scope": "single_instance",
+      "objects": [
+        {
+          "id": "vehicle-1",
+          "category": "vehicle",
+          "bbox_xyxy": [
+            551,
+            264,
+            638,
+            304
+          ],
+          "attributes": {
+            "color": "orange"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-apex-03",
+      "title": "霞谷赛道 · 65% 能量表",
+      "instruction": "在画面左上角添加显示 65% 的薄荷绿色能量表，保留场景。",
+      "group": "game",
+      "split": "dev",
+      "scene_group": "apex",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/apex.png",
+      "after": "game-apex-03/after.png",
+      "mask": "game-apex-03/allowed.png",
+      "before_sha256": "053f52005fbbdc7853a25677cc30bae1b10c97c16b41b4807a9df865e3459251",
+      "after_sha256": "3bec197fa2b644f1619b6e9d507697e2494adefe4cbb91548a6e96316ca552f4",
+      "mask_sha256": "1c9a17d05edad3fa5bb9e0c4da732557c0e5ed3568c808f02563138bed2f32e3",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "hud-1"
+      ],
+      "task_scope": "hud_control",
+      "objects": [
+        {
+          "id": "hud-1",
+          "category": "hud",
+          "bbox_xyxy": [
+            53,
+            52,
+            237,
+            91
+          ],
+          "attributes": {
+            "resource": "energy",
+            "value": 65,
+            "maximum": 100
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-apex-04",
+      "title": "霞谷赛道 · 双目标",
+      "instruction": "在画面远处左右两侧各添加一辆橙色跑车。",
+      "group": "game",
+      "split": "dev",
+      "scene_group": "apex",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/apex.png",
+      "after": "game-apex-04/after.png",
+      "mask": "game-apex-04/allowed.png",
+      "before_sha256": "053f52005fbbdc7853a25677cc30bae1b10c97c16b41b4807a9df865e3459251",
+      "after_sha256": "047f6f37c160628acecce56dcc625fd8c76f2a2ff8facccb7c834121b6818500",
+      "mask_sha256": "79375809a355ff33b985d49313a5c34befb8ba722bb4e44f5f3d94f790aecb4a",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "vehicle-1",
+        "vehicle-2"
+      ],
+      "task_scope": "multi_instance_stress",
+      "objects": [
+        {
+          "id": "vehicle-1",
+          "category": "vehicle",
+          "bbox_xyxy": [
+            385,
+            284,
+            487,
+            330
+          ],
+          "attributes": {
+            "color": "orange"
+          },
+          "source": "renderer_alpha"
+        },
+        {
+          "id": "vehicle-2",
+          "category": "vehicle",
+          "bbox_xyxy": [
+            578,
+            270,
+            665,
+            310
+          ],
+          "attributes": {
+            "color": "orange"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-meridian-01",
+      "title": "暮蓝山口 · 橙色跑车",
+      "instruction": "在近处赛道上添加一辆橙色跑车，保持天空和路面标线。",
+      "group": "game",
+      "split": "test",
+      "scene_group": "meridian",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/meridian.png",
+      "after": "game-meridian-01/after.png",
+      "mask": "game-meridian-01/allowed.png",
+      "before_sha256": "c9ff5a4f1bce70282a0291bb241e702defd4d7941d9b1cf96be24dfbd0d56520",
+      "after_sha256": "84d332a173a763d6916128000411f8d4748c37ad4b4ca75cfa292ce7426bb393",
+      "mask_sha256": "6f17560e529c0effae6900a34f307f1740ad0c4f655a145239a12e4ca944962c",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "vehicle-1"
+      ],
+      "task_scope": "single_instance",
+      "objects": [
+        {
+          "id": "vehicle-1",
+          "category": "vehicle",
+          "bbox_xyxy": [
+            258,
+            325,
+            553,
+            452
+          ],
+          "attributes": {
+            "color": "orange"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-meridian-02",
+      "title": "暮蓝山口 · 远处车辆",
+      "instruction": "在远处赛道上添加一辆小型橙色跑车。",
+      "group": "game",
+      "split": "test",
+      "scene_group": "meridian",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/meridian.png",
+      "after": "game-meridian-02/after.png",
+      "mask": "game-meridian-02/allowed.png",
+      "before_sha256": "c9ff5a4f1bce70282a0291bb241e702defd4d7941d9b1cf96be24dfbd0d56520",
+      "after_sha256": "1bafbe3496c7e1625ba30d532d6c3bc8965ed5e4a016e27d60e972235d55ddd7",
+      "mask_sha256": "f34fb959fffde7c8c3b840dd160cebb51a1892915f3487f9f58ab30577ea6128",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "vehicle-1"
+      ],
+      "task_scope": "single_instance",
+      "objects": [
+        {
+          "id": "vehicle-1",
+          "category": "vehicle",
+          "bbox_xyxy": [
+            518,
+            264,
+            605,
+            304
+          ],
+          "attributes": {
+            "color": "orange"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-meridian-03",
+      "title": "暮蓝山口 · 30% 能量表",
+      "instruction": "在画面左上角添加显示 30% 的薄荷绿色能量表，保留场景。",
+      "group": "game",
+      "split": "test",
+      "scene_group": "meridian",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/meridian.png",
+      "after": "game-meridian-03/after.png",
+      "mask": "game-meridian-03/allowed.png",
+      "before_sha256": "c9ff5a4f1bce70282a0291bb241e702defd4d7941d9b1cf96be24dfbd0d56520",
+      "after_sha256": "ee6499757040ce8d51c74de1709736885a575df39e65d22b05121974a43d7f83",
+      "mask_sha256": "1c9a17d05edad3fa5bb9e0c4da732557c0e5ed3568c808f02563138bed2f32e3",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "hud-1"
+      ],
+      "task_scope": "hud_control",
+      "objects": [
+        {
+          "id": "hud-1",
+          "category": "hud",
+          "bbox_xyxy": [
+            53,
+            52,
+            237,
+            91
+          ],
+          "attributes": {
+            "resource": "energy",
+            "value": 30,
+            "maximum": 100
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-dock-01",
+      "title": "露天机库 · 巡检机器人",
+      "instruction": "在机库地面中央添加一名琥珀色巡检机器人。",
+      "group": "game",
+      "split": "dev",
+      "scene_group": "dock",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/dock.png",
+      "after": "game-dock-01/after.png",
+      "mask": "game-dock-01/allowed.png",
+      "before_sha256": "10af2eb645831d4d95a2e63bc66a02d6ade2ff4f126bfb67f93e74c236d067a3",
+      "after_sha256": "db0f54b742bb1e89e9f01bd4ea6b9999c94d149cd5e5ecee48fa3b0690d613af",
+      "mask_sha256": "7506a3e945fea67fcb91074271db53dbebd6e4920cd81d2c320df826ce631654",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "robot-1"
+      ],
+      "task_scope": "single_instance",
+      "objects": [
+        {
+          "id": "robot-1",
+          "category": "robot",
+          "bbox_xyxy": [
+            434,
+            233,
+            556,
+            413
+          ],
+          "attributes": {
+            "color": "amber"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-dock-02",
+      "title": "露天机库 · 远处巡检机器人",
+      "instruction": "在远处地坪右侧添加一名小型巡检机器人。",
+      "group": "game",
+      "split": "dev",
+      "scene_group": "dock",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/dock.png",
+      "after": "game-dock-02/after.png",
+      "mask": "game-dock-02/allowed.png",
+      "before_sha256": "10af2eb645831d4d95a2e63bc66a02d6ade2ff4f126bfb67f93e74c236d067a3",
+      "after_sha256": "12390d3af74f0bb992e439ee87d90a8f5af08508d76a345d38c4ee851e405749",
+      "mask_sha256": "28f8e48bff0b5466b9862cf6b736ed3b742f66a5a63c9e77fe49a71c790cb08a",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "robot-1"
+      ],
+      "task_scope": "single_instance",
+      "objects": [
+        {
+          "id": "robot-1",
+          "category": "robot",
+          "bbox_xyxy": [
+            564,
+            258,
+            611,
+            325
+          ],
+          "attributes": {
+            "color": "amber"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-dock-03",
+      "title": "露天机库 · 65% 能量表",
+      "instruction": "在画面左上角添加显示 65% 的薄荷绿色能量表，保留场景。",
+      "group": "game",
+      "split": "dev",
+      "scene_group": "dock",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/dock.png",
+      "after": "game-dock-03/after.png",
+      "mask": "game-dock-03/allowed.png",
+      "before_sha256": "10af2eb645831d4d95a2e63bc66a02d6ade2ff4f126bfb67f93e74c236d067a3",
+      "after_sha256": "29a3e15d4a690bbd6f64f8eeb3a525459cc78f4f65655caa2fcfdeffb5240031",
+      "mask_sha256": "1c9a17d05edad3fa5bb9e0c4da732557c0e5ed3568c808f02563138bed2f32e3",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "hud-1"
+      ],
+      "task_scope": "hud_control",
+      "objects": [
+        {
+          "id": "hud-1",
+          "category": "hud",
+          "bbox_xyxy": [
+            53,
+            52,
+            237,
+            91
+          ],
+          "attributes": {
+            "resource": "energy",
+            "value": 65,
+            "maximum": 100
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-relay-01",
+      "title": "夜幕中继站 · 巡检机器人",
+      "instruction": "在机库地面中央添加一名琥珀色巡检机器人。",
+      "group": "game",
+      "split": "test",
+      "scene_group": "relay",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/relay.png",
+      "after": "game-relay-01/after.png",
+      "mask": "game-relay-01/allowed.png",
+      "before_sha256": "e7a3cdb424bb61da7a83e541a4813fba8727b5039b3d4e85a1828ebf00aead59",
+      "after_sha256": "29d60615bde154fbe3de4fd01fd96cf6fd55b40342fae14091386be36aaab10d",
+      "mask_sha256": "b35a6628776d039b7b5d852ae1d7be950f6e7061953b7973c589f26bdbb2a6a9",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "robot-1"
+      ],
+      "task_scope": "single_instance",
+      "objects": [
+        {
+          "id": "robot-1",
+          "category": "robot",
+          "bbox_xyxy": [
+            354,
+            233,
+            476,
+            413
+          ],
+          "attributes": {
+            "color": "amber"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-relay-02",
+      "title": "夜幕中继站 · 远处巡检机器人",
+      "instruction": "在远处地坪右侧添加一名小型巡检机器人。",
+      "group": "game",
+      "split": "test",
+      "scene_group": "relay",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/relay.png",
+      "after": "game-relay-02/after.png",
+      "mask": "game-relay-02/allowed.png",
+      "before_sha256": "e7a3cdb424bb61da7a83e541a4813fba8727b5039b3d4e85a1828ebf00aead59",
+      "after_sha256": "fd549a8ae0d18e55f46fd39e88e62794bcb2693bb675d71390ef0a74c73aa14b",
+      "mask_sha256": "28f8e48bff0b5466b9862cf6b736ed3b742f66a5a63c9e77fe49a71c790cb08a",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "robot-1"
+      ],
+      "task_scope": "single_instance",
+      "objects": [
+        {
+          "id": "robot-1",
+          "category": "robot",
+          "bbox_xyxy": [
+            564,
+            258,
+            611,
+            325
+          ],
+          "attributes": {
+            "color": "amber"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-relay-03",
+      "title": "夜幕中继站 · 30% 能量表",
+      "instruction": "在画面左上角添加显示 30% 的薄荷绿色能量表，保留场景。",
+      "group": "game",
+      "split": "test",
+      "scene_group": "relay",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/relay.png",
+      "after": "game-relay-03/after.png",
+      "mask": "game-relay-03/allowed.png",
+      "before_sha256": "e7a3cdb424bb61da7a83e541a4813fba8727b5039b3d4e85a1828ebf00aead59",
+      "after_sha256": "2c6a84cda890d6f941cb2200d7f0e388d1b8209058d8aa83bd5480c75ff67d18",
+      "mask_sha256": "1c9a17d05edad3fa5bb9e0c4da732557c0e5ed3568c808f02563138bed2f32e3",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "hud-1"
+      ],
+      "task_scope": "hud_control",
+      "objects": [
+        {
+          "id": "hud-1",
+          "category": "hud",
+          "bbox_xyxy": [
+            53,
+            52,
+            237,
+            91
+          ],
+          "attributes": {
+            "resource": "energy",
+            "value": 30,
+            "maximum": 100
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    },
+    {
+      "id": "game-relay-04",
+      "title": "夜幕中继站 · 双目标",
+      "instruction": "在画面远处左右两侧各添加一名巡检机器人。",
+      "group": "game",
+      "split": "test",
+      "scene_group": "relay",
+      "operation": "insert",
+      "source_kind": "procedural_game",
+      "source": "Harness Studio",
+      "license": "Project original",
+      "license_url": "",
+      "source_url": "",
+      "attribution": "Original scenery and sprites drawn by scripts/prepare_pairs.py. No separate external license specified.",
+      "width": 960,
+      "height": 540,
+      "before": "scenes/relay.png",
+      "after": "game-relay-04/after.png",
+      "mask": "game-relay-04/allowed.png",
+      "before_sha256": "e7a3cdb424bb61da7a83e541a4813fba8727b5039b3d4e85a1828ebf00aead59",
+      "after_sha256": "8568d7686f4141fdedf6fb18bf7d052df6b4b441ce39fcb0f268409b110e5bc7",
+      "mask_sha256": "0132292c3ca58704afc706bf33d4ea2bc855c0605e39cb2067294711988e10b9",
+      "mask_evidence": "predeclared_region",
+      "has_object_reference": true,
+      "target_ids": [
+        "robot-1",
+        "robot-2"
+      ],
+      "task_scope": "multi_instance_stress",
+      "objects": [
+        {
+          "id": "robot-1",
+          "category": "robot",
+          "bbox_xyxy": [
+            385,
+            280,
+            423,
+            335
+          ],
+          "attributes": {
+            "color": "amber"
+          },
+          "source": "renderer_alpha"
+        },
+        {
+          "id": "robot-2",
+          "category": "robot",
+          "bbox_xyxy": [
+            578,
+            267,
+            610,
+            314
+          ],
+          "attributes": {
+            "color": "amber"
+          },
+          "source": "renderer_alpha"
+        }
+      ]
+    }
+  ]
+}

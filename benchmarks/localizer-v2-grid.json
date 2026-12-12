@@ -1,0 +1,6 @@
+[
+  {"strategy": "components", "params": {"channel_threshold": 24, "closing_window": 5, "min_area_px": 48}},
+  {"strategy": "hysteresis-components", "params": {"channel_threshold": 24, "low_threshold": 4, "closing_window": 5, "min_area_px": 48}},
+  {"strategy": "hysteresis-components", "params": {"channel_threshold": 24, "low_threshold": 8, "closing_window": 5, "min_area_px": 48}},
+  {"strategy": "hysteresis-components", "params": {"channel_threshold": 24, "low_threshold": 12, "closing_window": 5, "min_area_px": 48}}
+]

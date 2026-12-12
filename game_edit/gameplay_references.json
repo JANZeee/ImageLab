@@ -1,0 +1,92 @@
+{
+  "supertuxkart": {
+    "game": "SuperTuxKart",
+    "page": "https://flathub.org/apps/net.supertuxkart.SuperTuxKart",
+    "source_url": "https://dl.flathub.org/media/net/supertuxkart/SuperTuxKart/028ae02b599fe94c187b4956f39b6245/screenshots/image-1_orig.png",
+    "original_sha256": "0a3453aa9aec09b816d4d8f1a4377ac6b5d8557e4b913cbf69fb9eee4cab5d98"
+  },
+  "openttd": {
+    "game": "OpenTTD",
+    "page": "https://flathub.org/apps/org.openttd.OpenTTD",
+    "source_url": "https://dl.flathub.org/media/org/openttd/OpenTTD/cf50e926adf1b7da3c604ea4a38c39e6/screenshots/image-2_orig.png",
+    "original_sha256": "98c370acb03ed7add11f23a7c2a9720e2157281c6e89c4510c9b32d35fc3eed2"
+  },
+  "wesnoth": {
+    "game": "The Battle for Wesnoth",
+    "page": "https://flathub.org/apps/org.wesnoth.Wesnoth",
+    "source_url": "https://dl.flathub.org/media/org/wesnoth/Wesnoth/c28ef1cedc39d7dd0725c0d6aaeaaa7e/screenshots/image-4_orig.png",
+    "original_sha256": "6d3a3039c8f7566d44a6286ee00b6553bf2dadd32939090704e1c9c804cb5887"
+  },
+  "0ad": {
+    "game": "0 A.D.",
+    "page": "https://flathub.org/apps/com.play0ad.zeroad",
+    "source_url": "https://dl.flathub.org/media/com/play0ad/zeroad/fc68768a9464543510de651f0390401c/screenshots/image-1_orig.png",
+    "original_sha256": "2d9459e6650024d845a14c074f0ab3d8b2d77f65dc167b9c54be918b5ae06c5e"
+  },
+  "xonotic": {
+    "game": "Xonotic",
+    "page": "https://flathub.org/apps/org.xonotic.Xonotic",
+    "source_url": "https://dl.flathub.org/media/org/xonotic/Xonotic/f2d9cb80cb249597a5c113fcfe95b8e2/screenshots/image-1_orig.png",
+    "original_sha256": "20f2830ea77d36f69e118eab83f47522b7728d8c3958cfdf1903ab21da20bbb7"
+  },
+  "mindustry": {
+    "game": "Mindustry",
+    "page": "https://flathub.org/apps/com.github.Anuken.Mindustry",
+    "source_url": "https://dl.flathub.org/media/com/github/Anuken.Mindustry/d7ceef244b58291d78ddd2b10e347338/screenshots/image-1_orig.png",
+    "original_sha256": "69e5be3faf3cc8848505550082fc87869748bb0c6dcb6a0e711588eb3f29e16f"
+  },
+  "neverball": {
+    "game": "Neverball",
+    "page": "https://flathub.org/apps/org.neverball.Neverball",
+    "source_url": "https://dl.flathub.org/media/org/neverball/Neverball/a4876fb41e1d9ff1ac68427653fecc10/screenshots/image-1_orig.png",
+    "original_sha256": "eea02e38a99f967a071eaf1860d7a41419095f2a77c513ce3fed0051436e2c7b"
+  },
+  "endless-sky": {
+    "game": "Endless Sky",
+    "page": "https://flathub.org/apps/io.github.endless_sky.endless_sky",
+    "source_url": "https://dl.flathub.org/media/io/github/endless_sky.endless_sky/654834f99c22e66de2dc7e665f3a24e2/screenshots/image-1_orig.png",
+    "original_sha256": "8ccf425829f10feb7602f648040a30442c6d3a2f5873e6d19240f0285df76b9c"
+  },
+  "flightgear": {
+    "game": "FlightGear",
+    "page": "https://flathub.org/apps/org.flightgear.FlightGear",
+    "source_url": "https://dl.flathub.org/media/org/flightgear/FlightGear/4402216194a84189c542e9d25ea2b745/screenshots/image-1_orig.png",
+    "original_sha256": "62e388d149ec53e5da5b2c3a0ea6a74091357852315cadd20a0e209c342469d0"
+  },
+  "stepmania": {
+    "game": "StepMania",
+    "page": "https://flathub.org/apps/com.stepmania.StepMania",
+    "source_url": "https://dl.flathub.org/media/com.stepmania.StepMania-stable/1248x702/com.stepmania.StepMania-0a8a8286be619f950045676d9db468cd.png",
+    "original_sha256": "445575d5e0f42c40037c8f188155644204681a10cf6c84baf56af8b8e30795c4"
+  },
+  "powder-toy": {
+    "game": "The Powder Toy",
+    "page": "https://powdertoy.co.uk/",
+    "source_url": "https://powdertoy.co.uk/Themes/Next/Design/Images/Screen2.png",
+    "original_sha256": "f83bc15b23e6e8302d78a190de13cddd5d05808d8c68ab4883ef284e55da0d65"
+  },
+  "crawl": {
+    "game": "Dungeon Crawl Stone Soup",
+    "page": "https://flathub.org/apps/org.develz.Crawl",
+    "source_url": "https://dl.flathub.org/media/org/develz/Crawl/dd1cf0a7eec2e8eda3056d2ecbaf0cd3/screenshots/image-1_orig.png",
+    "original_sha256": "72ebadc12defa3553dc34856337177d4ad81d81ffb9b696b513f1ab3a0988487"
+  },
+  "hedgewars": {
+    "game": "Hedgewars",
+    "page": "https://flathub.org/apps/org.hedgewars.Hedgewars",
+    "source_url": "https://dl.flathub.org/media/org/hedgewars/Hedgewars/244b5e974f8f158d8385b32bfcc75421/screenshots/image-1_orig.png",
+    "original_sha256": "f08d506800de631387fa751bbc16c8363eb27558b9a3df8362f42783ece5e9fc"
+  },
+  "freeciv": {
+    "game": "Freeciv",
+    "page": "https://screenshots.debian.net/package/freeciv",
+    "source_url": "https://screenshots.debian.net/screenshot/freeciv/28278",
+    "original_sha256": "2afb8354b6e58e26595e1400090b1cd43836973a8fdab31177712b89536afc23"
+  },
+  "supertux": {
+    "game": "SuperTux",
+    "page": "https://flathub.org/apps/org.supertuxproject.SuperTux",
+    "source_url": "https://dl.flathub.org/media/org/supertuxproject/SuperTux/a408be3bb2036fd9c6c7d52ecc1675bc/screenshots/image-1_orig.png",
+    "original_sha256": "8fadc138144ac7b544a2894f50b1020ef49aee5807f11a0efe32b43a79597e09"
+  }
+}

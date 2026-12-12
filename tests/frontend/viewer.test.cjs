@@ -1,0 +1,155 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+const {join} = require("node:path");
+const vm = require("node:vm");
+
+function viewer(cases, href = "http://localhost/") {
+  const clicks = [];
+  const controls = Object.fromEntries(["compare", "difference", "after"].map(mode => [mode, {
+    dataset: {mode}, attributes: {}, classList: {toggle() {}},
+    setAttribute(key, value) { this.attributes[key] = String(value); },
+  }]));
+  const cutStyle = new Map();
+  const viewport = {
+    style: {setProperty: (key, value) => cutStyle.set(key, value)}, querySelectorAll: () => [],
+    insertAdjacentHTML(_position, markup) { this.innerHTML += markup; },
+  };
+  const range = {addEventListener(event, handler) { this[event] = handler; }};
+  const overlay = {style: {}, clientWidth: 640, clientHeight: 480};
+  const container = {addEventListener() {}, setAttribute() {}};
+  const elements = {"#viewport": viewport, "#modal": container, "#new-task": container, "#page-body": container, ".boxes": overlay};
+  const document = {
+    addEventListener(event, handler) { if (event === "click") clicks.push(handler); },
+    querySelector: s => s === ".split-range" && viewport.innerHTML?.includes("split-range") ? range : elements[s],
+    querySelectorAll: s => s === "[data-mode]" ? Object.values(controls) : [],
+  };
+  const location = new URL(href);
+  const setUrl = (_state, _title, url) => { location.href = new URL(url, location.href).href; };
+  const context = vm.createContext({
+    document, window: {addEventListener() {}}, location, history: {replaceState: setUrl, pushState: setUrl},
+    URL, URLSearchParams, ResizeObserver: class {observe() {} disconnect() {}},
+    FrameI18n: {add() {}, t: text => text},
+    consumeSettingsLink: () => false, FrameExport: {isReferenceBox: () => true},
+    fetch: () => new Promise(() => {}),
+  });
+  for (const name of ["frame-annotations", "tasks", "workspace"]) {
+    vm.runInContext(readFileSync(join(__dirname, "../../frontend", name + ".js"), "utf8"), context);
+  }
+  const state = vm.runInContext("state", context);
+  state.cases = cases;
+  state.activeId = cases[0].id;
+  context.details = () => "";
+  context.render = context.bindViewer;
+  context.selectViewer(cases[0], location.searchParams);
+  context.bindViewer();
+  async function click(mode) {
+    const target = {closest: () => controls[mode]};
+    for (const handler of clicks) await handler({target});
+  }
+  return {state, controls, viewport, overlay, range, cutStyle, context, location, click};
+}
+
+function edit(id) {
+  return {id, source_kind: "model_edit", width: 640, height: 480, before_width: 640, before_height: 480,
+    before_url: "/before.png", after_url: "/after.png", objects: [{id: "player", bbox_xyxy: [10, 20, 40, 60]}]};
+}
+
+test("the comparison button toggles both ways, preserves labels and remembers the divider per edit", async () => {
+  const {context, viewport, overlay, controls, range, cutStyle, location, click} =
+    viewer([edit("first"), edit("second")], "http://localhost/?case=first&boxes=1#workspace");
+  assert.match(context.workspace(), /<button\b[^>]*data-mode="compare"/);
+  assert.equal(viewport.className, "viewport after");
+  assert.equal(controls.compare.attributes["aria-pressed"], "false");
+  assert.doesNotMatch(viewport.innerHTML, /split-range|before-layer/);
+  assert.match(overlay.innerHTML, /player/);
+
+  await click("compare");
+  assert.equal(controls.compare.attributes["aria-pressed"], "true");
+  assert.equal(location.searchParams.get("view"), "compare");
+  assert.match(viewport.innerHTML, /before-layer[^>]+\/before\.png/);
+  assert.match(viewport.innerHTML, /after-layer[^>]+\/after\.png/);
+  assert.match(viewport.innerHTML, /split-range/);
+  assert.equal(cutStyle.get("--cut"), "50%");
+  range.input({target: {value: "73"}});
+  assert.equal(cutStyle.get("--cut"), "73%");
+  assert.match(overlay.style.clipPath, /--cut/);
+  assert.match(overlay.innerHTML, /player/);
+
+  context.showWorkspaceSelection(null, "second");
+  assert.equal(viewport.className, "viewport after");
+  await click("compare");
+  assert.equal(cutStyle.get("--cut"), "50%");
+  context.showWorkspaceSelection(null, "first");
+  assert.equal(viewport.className, "viewport compare");
+  assert.equal(cutStyle.get("--cut"), "73%");
+
+  await click("compare");
+  assert.equal(viewport.className, "viewport after");
+  assert.equal(controls.compare.attributes["aria-pressed"], "false");
+  assert.doesNotMatch(viewport.innerHTML, /before-layer|split-range/);
+  assert.equal(overlay.style.clipPath, "none");
+  assert.match(overlay.innerHTML, /player/);
+  assert.notEqual(location.searchParams.get("view"), "compare");
+});
+
+test("a historical split-view link opens directly with the button pressed", () => {
+  const {controls, viewport} = viewer([edit("edit")], "http://localhost/?case=edit&view=compare#workspace");
+  assert.equal(viewport.className, "viewport compare");
+  assert.equal(controls.compare.attributes["aria-pressed"], "true");
+  assert.match(viewport.innerHTML, /split-range/);
+});
+
+test("a frame without an independent comparison source opens as a single image even on a comparison link", () => {
+  const single = {id: "single", width: 640, height: 480, after_url: "/only.png"};
+  const generated = {...single, source_kind: "generated_scene", before_url: "/only.png"};
+  for (const frame of [
+    {...single, source_kind: "screenshot", before_url: "/only.png"},
+    {...single, source_kind: "model_edit"},
+    generated,
+    {...generated, reference_url: "/only.png"},
+    {...generated, reference_url: "/alias.png", reference_sha256: "identical", after_sha256: "identical"},
+  ]) {
+    const {context, viewport} = viewer([frame], "http://localhost/?case=single&view=compare#workspace");
+    assert.equal(viewport.className, "viewport after");
+    assert.doesNotMatch(context.workspace(), /data-mode="(?:compare|difference)"/);
+    assert.doesNotMatch(viewport.innerHTML, /split-range|before-layer/);
+    assert.match(viewport.innerHTML, /\/only\.png/);
+  }
+});
+
+test("a generated frame can compare its independent reference without offering pixel difference", async () => {
+  const frame = {id: "generated", source_kind: "generated_scene", width: 640, height: 480,
+    before_url: "/output.png", after_url: "/output.png", reference_url: "/reference.png"};
+  const {context, viewport, controls, click} = viewer([frame]);
+  const toolbar = context.workspace();
+  assert.match(toolbar, /data-mode="compare"/);
+  assert.ok(!toolbar.includes('data-mode="difference"') || controls.difference.disabled);
+  assert.equal(viewport.className, "viewport after");
+  await click("compare");
+  assert.match(viewport.innerHTML, /before-layer[^>]+\/reference\.png/);
+  assert.match(viewport.innerHTML, /after-layer[^>]+\/output\.png/);
+  assert.match(viewport.innerHTML, /参考图/);
+  await click("compare");
+  assert.equal(viewport.className, "viewport after");
+  const differenceLink = viewer([frame], "http://localhost/?case=generated&view=difference#workspace");
+  assert.equal(differenceLink.viewport.className, "viewport after");
+});
+
+test("different-size frames retain the split view and explain pixel differences only at the control", () => {
+  const frame = {...edit("edit"), before_height: 360};
+  const {context, viewport, controls} = viewer([frame], "http://localhost/?case=edit&view=difference#workspace");
+  const control = controls.difference;
+  assert.equal(viewport.className, "viewport compare");
+  assert.match(viewport.innerHTML, /split-range/);
+  assert.doesNotMatch(viewport.innerHTML, /align-note|尺寸不同|适应画布/);
+  assert.equal(control.disabled, true);
+  assert.match(control.title, /尺寸不同/);
+
+  vm.runInContext('getCase().before_height = 480; state.mode = "difference"; bindViewer();', context);
+  assert.equal(viewport.className, "viewport difference");
+  assert.equal(control.disabled, false);
+  assert.doesNotMatch(control.title, /尺寸不同/);
+});
