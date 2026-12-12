@@ -1,45 +1,14 @@
-# ImageLab (RAZERImageLab)
+# ImageLab
 
 English · [简体中文](README.zh-CN.md)
 
-ImageLab is a local workbench for editing game screenshots and preparing training data. Import a screenshot or start with a procedural example, then edit HUD values, add or remove objects, and compare the original and edited images. Review and export OCR, HUD values, player boxes, and optional model-derived depth and segmentation in YOLO, COCO, native JSON, or perception datasets, depending on the task.
+**ImageLab is a local workbench for editing game screenshots and turning them into training data.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
 
-## From image edit to training data
+![ImageLab workbench showing a reviewed player box, OCR overlays and perception previews on a storm survival scene](docs/images/workbench.webp)
 
-| Before | After |
-| --- | --- |
-| ![Procedural racing scene before editing](datasets/scenes/apex.png) | ![Same procedural racing scene with an orange car added](datasets/game-apex-01/after.png) |
+*Vesper Ash Relay, an original synthetic scene. The Labels panel shows OCR, player boxes and estimated depth and segmentation for the edited frame.*
 
-This bundled example adds one vehicle on a procedurally drawn track. The catalog records the edit instruction, expected object box, and allowed edit region. [Example catalog](datasets/pairs.json) · [Edit-region mask](datasets/game-apex-01/allowed.png)
-
-```mermaid
-flowchart LR
-    A["Import a screenshot or generate a scene"] --> B["Edit a HUD field or scene object"]
-    B --> C["Review original, edit and labels together"]
-    C --> D["Select exports for training or evaluation"]
-    D --> E["YOLO, COCO, JSON or perception dataset"]
-```
-
-| Workflow | What the workbench records |
-| --- | --- |
-| Versioned edits | Source and edited images, edit instructions, and task-level review |
-| Annotation review | OCR text, HUD fields, player boxes, and eligible model-derived depth and masks |
-| Dataset export | Format-specific assets and metadata for downstream training |
-
-[Detailed workflow diagram](docs/harness-data-workflow.en.svg) · [Annotation schema](docs/multimodal-annotations.zh-CN.md)
-
-## Fictional game benchmark
-
-Both recorded runs validated **40 exported frames across 20 before-and-after pairs** using the same frozen prompts. The median background change below is the median across pairs of mean absolute RGB differences outside the independently located target widget, on a 0–255 scale.
-
-| Metric | Nano Banana 2.1 | Nano Banana 3 |
-| --- | ---: | ---: |
-| Validated exported frames | 40 | 40 |
-| Target localized automatically | 39/40 | 40/40 |
-| Verified HUD fields | 120 | 170 |
-| Median RGB difference outside target widget | 3.2411 | 1.1226 |
-
-Each model generated its own source images, so the pixel differences reflect both edit preservation and variation in starting images. The export audit measures file and label consistency. [Study and commands](experiments/game-coverage-20/README.md) · [Aggregate results](benchmarks/fictional-game-coverage.json)
+[Quick start](#quick-start) · [How the harness works](#how-the-harness-works) · [What you can export](#what-you-can-export) · [Benchmark](#benchmark)
 
 ## Quick start
 
@@ -50,22 +19,71 @@ uv sync --locked
 uv run --locked RAZERImageLab --runs-dir ./runs
 ```
 
-Open the local address printed in the terminal. The repository includes 14 original procedurally drawn before-and-after examples for offline review. Cloud model features require credentials configured locally in **API & Model Settings**.
+Open the local address printed in the terminal. The [bundled examples](datasets/pairs.json) include 14 original procedural before-and-after pairs for offline review. For cloud generation, model-assisted editing and automatic text review, enter a Gemini credential in **API & Model Settings**.
+
+1. Choose **New task**, then upload a screenshot or generate a scene from a prompt.
+2. Edit a HUD value, place an object or remove it with a point, box or mask. Use the compare slider or difference view to inspect what changed.
+3. Open **Labels** to inspect OCR, HUD values, player boxes and available perception layers. Use **Review** for the human decision.
+4. Download a single frame and its labels, or use training export to check which samples qualify for a particular task.
+
+## How the harness works
+
+- **Plan and generate.** The prompt is classified by page type, such as gameplay, a shop, settings, or results. Use text only or provide a reference. Page type guides which text fields to inspect and whether depth and segmentation apply. [Page planner](game_edit/page_plan.py) · [Reference library](game_edit/reference_library.py)
+- **Edit and annotate.** Each edit saves a new frame. Background workers inspect the new image for visible text, HUD values and players. Applicable frames also get estimated depth and masks. The saved RGB is used for the preview and export, with boxes and masks available on separate layers. [Frame annotation pipeline](game_edit/frame_annotations.py) · [Perception pipeline](game_edit/perception.py)
+- **Review and export.** Model checks record evidence and unresolved candidates. The workbench lets a reviewer correct labels or decide whether a frame belongs in the dataset. Training preflight checks eligibility for the selected task. [Human review](game_edit/human_review.py) · [Training preflight](game_edit/training_export.py)
+
+## One scene, two versions
+
+![Before and after crops of the same frame showing FILTER changing from 64 percent to 48 percent while WATER remains at 82 percent](docs/images/hud-edit.webp)
+
+This example was captured from a fresh Nano Banana 3 run on ImageLab 0.13.0. Both 1344 × 756 frames were exported and read back. Image hashes, source lineage and map dimensions passed the archive checks.
+
+| Annotated output | Generated frame | Edited frame |
+| --- | --- | --- |
+| `FILTER` OCR value | `64%` | `48%` |
+| `WATER` OCR value | `82%` | `82%` |
+| Player candidates supported by review | 1 of 2 | 1 of 2 |
+| Relative depth, semantic and instance maps | Available | Available |
+
+Both archives include the player review record. The uncertain second candidate kept both frames below the threshold for a player YOLO file.
+
+![The edited scene beside its relative depth map, semantic segmentation and instance segmentation](docs/images/perception.webp)
+
+Relative depth and masks are model estimates. The package records which layers are available and which pixels are valid for training. Screens that consist entirely of menus or HUD are handled by the page policy. [Workflow diagram](docs/harness-data-workflow.en.svg) · [Annotation details](docs/multimodal-annotations.zh-CN.md)
+
+## What you can export
+
+| Export | Contents |
+| --- | --- |
+| **Image and annotations** | Final RGB, localized OCR, HUD fields, player records and confidence or review evidence. A player YOLO file is included when its coverage meets the export criteria. |
+| **Perception dataset** | Shape-aligned relative depth, semantic classes and instance IDs where applicable, with validity masks, previews and a manifest. |
+| **Human-reviewed dataset** | Accepted labels for a frame or pack in YOLO, COCO or native JSON. |
+| **Training export** | Preflight and package samples by purpose, including detection, HUD OCR, depth, segmentation and edit pairs. Related versions stay in the same data split. |
+
+[File formats and coordinate conventions](docs/data-exports.md)
+
+## Benchmark
+
+The fictional game study ran the same 20 prompt pairs with Nano Banana 2.1 and 3. Each model generated its own source frames. RGB change was measured outside the independently located target widget and summarized across pairs on a 0–255 scale.
+
+| Result | Nano Banana 2.1 | Nano Banana 3 |
+| --- | ---: | ---: |
+| Exported frames validated | 40/40 | 40/40 |
+| Target text localized automatically | 39/40 | 40/40 |
+| Verified HUD fields | 120 | 170 |
+| Median mean RGB difference outside the target | 3.24 | 1.12 |
+
+Scene and label quality vary across inputs. These results measure archive consistency and edit preservation on this prompt set. [Method and reproduction commands](experiments/game-coverage-20/README.md) · [Recorded results](benchmarks/fictional-game-coverage.json)
 
 ## Project layout
 
-| Path | Contents |
+| Path | What lives there |
 | --- | --- |
-| `game_edit/` | Local server, editing workflows, annotation, evaluation and export |
-| `frontend/` | Workbench controls and language resources |
-| `datasets/` | Procedural examples with an image and mask manifest |
-| `benchmarks/` | Historical summaries with their original evaluation scope |
-| `tests/` | Application and research tests |
-| `docs/` | Workflow diagram and annotation reference |
-
-Generated runs, real gameplay recordings, research datasets, model weights and credentials are kept in the originating environments. Tests that exercise optional datasets or experiment artifacts require the corresponding source fixtures.
-
-Run the development checks from the repository root. The Python suite skips fixture-dependent tests when optional research data is unavailable.
+| [`game_edit/`](game_edit/) | Local service, generating and editing, annotation queues, review and dataset export |
+| [`frontend/`](frontend/) | Workbench controls and English and Chinese translations |
+| [`datasets/`](datasets/) | Original offline examples, edit masks and their manifest |
+| [`experiments/`](experiments/) and [`benchmarks/`](benchmarks/) | Reproduction scripts and saved evaluation summaries |
+| [`tests/`](tests/) | Python and frontend checks |
 
 ```powershell
 uv run --locked python -m unittest discover -s tests
@@ -73,6 +91,4 @@ node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 ```
 
-[Workflow diagram](docs/harness-data-workflow.en.svg) · [Annotation schema (Chinese)](docs/multimodal-annotations.zh-CN.md)
-
-[20-scenario fictional game study, prompt setup and export checks](experiments/game-coverage-20/README.md)
+Generated runs, real gameplay recordings, model weights and credentials live outside the repository. Tests that depend on optional research datasets skip when those fixtures are absent.
