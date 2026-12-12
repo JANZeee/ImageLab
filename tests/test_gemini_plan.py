@@ -17,6 +17,8 @@ from game_edit.gemini_plan import infer_bar_plan
 
 class GeminiPlannerTests(unittest.TestCase):
     def setUp(self):
+        if not (default_dataset() / "packs/stunt-rally/pairs.json").is_file():
+            self.skipTest("Requires the optional Stunt Rally fixture pack")
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.catalog = Catalog(default_dataset(), Path(folder.name))

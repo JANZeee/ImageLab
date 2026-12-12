@@ -13,9 +13,15 @@ class ReleasePackagingTests(unittest.TestCase):
             data = Path(temporary) / "datasets"
             demo_dataset(data)
             catalog = Catalog(data, Path(temporary) / "runs")
-            self.assertEqual({pack["id"] for pack in catalog.available_packs()},
-                             {"base", "public-scenes-01", "generated-scenes-01"})
-            self.assertIn("room-players", catalog.select_pack("public-scenes-01").entries())
+            source_packs = ROOT / "datasets/packs"
+            optional = {name for name in ("public-scenes-01", "generated-scenes-01")
+                        if (source_packs / name).is_dir()}
+            self.assertEqual({pack["id"] for pack in catalog.available_packs()}, {"base", *optional})
+            self.assertIn("game-apex-01", catalog.entries())
+            if "public-scenes-01" in optional:
+                self.assertIn("room-players", catalog.select_pack("public-scenes-01").entries())
+            if "generated-scenes-01" not in optional:
+                return
             scenes = catalog.select_pack("generated-scenes-01").entries()
             self.assertTrue(scenes)
             for pair in scenes.values():
@@ -31,7 +37,11 @@ class ReleasePackagingTests(unittest.TestCase):
         expected = (
             ("game_edit", ROOT / "game_edit", [ROOT / "game_edit/static" / name for name in
                                                ("scene-presets.json", "scene-runtime.json")]),
-            ("game_edit_data", ROOT / "datasets", [path for path in examples.rglob("*") if path.is_file()]),
+            ("game_edit_data", ROOT / "datasets", [
+                ROOT / "datasets/pairs.json",
+                ROOT / "datasets/scenes/apex.png",
+                *(path for path in examples.rglob("*") if path.is_file()),
+            ]),
         )
         for package, directory, required in expected:
             included = {file for pattern in packages[package] for file in directory.glob(pattern) if file.is_file()}

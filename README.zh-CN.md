@@ -21,12 +21,14 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 生成记录、真实游戏录像、研究数据、模型权重和凭据保存在各自原环境。涉及额外数据集或实验产物的测试需要相应源文件。
 
-在仓库根目录运行以下命令，检查本地服务、前端逻辑及前端构建。
+在仓库根目录运行以下命令，检查 Python 后端、前端逻辑及前端构建。缺少可选研究数据时，Python 测试会报告跳过依赖该数据的用例。
 
 ```powershell
-uv run --locked python -m unittest discover -s tests -p "test_lab.py"
+uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 ```
 
 [工作流程图](docs/harness-data-workflow.zh-CN.svg) · [标注格式](docs/multimodal-annotations.zh-CN.md)
+
+[20 组虚构游戏实验、提示词与导出核验](experiments/game-coverage-20/README.zh-CN.md)

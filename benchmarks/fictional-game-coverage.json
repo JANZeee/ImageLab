@@ -1,0 +1,24 @@
+{
+  "shared_prompt_sha256": "babb88e4bda0f466dd5422dab6eff90aaebac2d59c68bcc7f3c6f951883c0a64",
+  "nano_banana_2_1": {
+    "validated_frames": 40,
+    "validated_pairs": 20,
+    "ocr_words": 498,
+    "verified_hud": 120,
+    "supported_players": 31,
+    "yolo_rows": 28,
+    "target_localized_auto": 39,
+    "outside_widget_median_mean_abs_rgb": 3.2411
+  },
+  "nano_banana_3": {
+    "validated_frames": 40,
+    "validated_pairs": 20,
+    "ocr_words": 726,
+    "verified_hud": 170,
+    "supported_players": 34,
+    "yolo_rows": 28,
+    "target_localized_auto": 40,
+    "outside_widget_median_mean_abs_rgb": 1.1226
+  },
+  "pairs_with_outside_widget_comparison": 20
+}

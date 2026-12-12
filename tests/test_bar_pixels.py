@@ -18,6 +18,8 @@ def png(image, **options):
 class BarPixelsTests(unittest.TestCase):
     def test_rally_update_matches_frozen_source_and_target_for_every_update_pair(self):
         data = default_dataset() / "packs" / "stunt-rally"
+        if not (data / "pairs.json").is_file():
+            self.skipTest("Requires the optional Stunt Rally fixture pack")
         cases = json.loads((data / "pairs.json").read_bytes())["cases"]
         cases = [case for case in cases if case["task_scope"] == "energy_update"]
         self.assertGreater(len(cases), 0)

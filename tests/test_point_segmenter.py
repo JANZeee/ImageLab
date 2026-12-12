@@ -138,6 +138,8 @@ class PointSegmenterTests(unittest.TestCase):
     )
     def test_installed_model_selects_the_mounted_subject_from_a_torso_click(self):
         source = Path(__file__).resolve().parents[1] / "datasets/scenes/desert.png"
+        if not source.is_file():
+            self.skipTest("Requires the optional desert-scene fixture")
         with Image.open(source) as image:
             mask = segmenter.segment_subject(image, (480, 291))
             self.assertEqual(mask.size, image.size)

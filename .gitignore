@@ -6,5 +6,9 @@ runs/
 build/
 dist/
 .ruff_cache/
-experiments/
+/experiments/*
+!/experiments/game-coverage-20/
+!/experiments/multigame-edits/
+/experiments/multigame-edits/*
+!/experiments/multigame-edits/judge.py
 .uv-cache/

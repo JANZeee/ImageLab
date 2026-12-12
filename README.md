@@ -28,12 +28,14 @@ Open the local address printed in the terminal. The repository includes 14 origi
 
 Generated runs, real gameplay recordings, research datasets, model weights and credentials are kept in the originating environments. Tests that exercise optional datasets or experiment artifacts require the corresponding source fixtures.
 
-Run the offline smoke suite from the repository root.
+Run the development checks from the repository root. The Python suite skips fixture-dependent tests when optional research data is unavailable.
 
 ```powershell
-uv run --locked python -m unittest discover -s tests -p "test_lab.py"
+uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 ```
 
 [Workflow diagram](docs/harness-data-workflow.en.svg) · [Annotation schema (Chinese)](docs/multimodal-annotations.zh-CN.md)
+
+[20-scenario fictional game study, prompt setup and export checks](experiments/game-coverage-20/README.md)

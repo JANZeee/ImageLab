@@ -45,6 +45,8 @@ class CS2ReferenceTests(unittest.TestCase):
 
     def test_ten_intents_and_mismatch_controls(self):
         briefs = Path(__file__).resolve().parents[1]/"experiments/cs2-pages-10/briefs.json"
+        if not briefs.is_file():
+            self.skipTest("Requires the optional CS2 page-study fixture")
         for row in json.loads(briefs.read_bytes()):
             with self.subTest(page=row["slug"]):
                 self.assertEqual(page_plan.classify(row["prompt"])["page_subtype"],row["slug"])

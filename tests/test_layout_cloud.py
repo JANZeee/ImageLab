@@ -149,6 +149,8 @@ class CloudSpriteTests(unittest.TestCase):
 
     def test_opaque_scenery_and_scenery_with_a_magenta_frame_are_rejected(self):
         path = Path(__file__).resolve().parents[1] / "datasets/packs/stunt-rally/upstream/Can1-Hairpins.jpg"
+        if not path.is_file():
+            self.skipTest("Requires the optional Stunt Rally scenery fixture")
         with Image.open(path) as source:
             scene = source.convert("RGB").resize((256, 256))
         framed = Image.new("RGB", (276, 276), "#ff00ff")

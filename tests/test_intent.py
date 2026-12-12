@@ -184,6 +184,8 @@ class IntentTests(unittest.TestCase):
             verify_case(self.catalog, saved["id"])
 
     def test_cli_persists_pack_scoped_energy_and_rechecks(self):
+        if not (default_dataset() / "packs/stunt-rally/pairs.json").is_file():
+            self.skipTest("Requires the optional Stunt Rally fixture pack")
         opts = ["--runs-dir", str(self.catalog.runs), "--pack", "stunt-rally"]
         reply = [{"type": "text", "text": '{"operation":"set_energy","requested_percent":65}'}]
         with (contextlib.redirect_stdout(io.StringIO()),
@@ -216,6 +218,8 @@ class IntentTests(unittest.TestCase):
         self.assertNotIn(case.data["id"], self.catalog.entries())
 
     def test_cli_rules_mode_skips_model_inference(self):
+        if not (default_dataset() / "packs/stunt-rally/pairs.json").is_file():
+            self.skipTest("Requires the optional Stunt Rally fixture pack")
         with contextlib.redirect_stdout(io.StringIO()), patch("game_edit.gemini.interact") as planner:
             self.assertEqual(main(["intent", "sr3-aln1-alienbase", "--pack", "stunt-rally", "--rules",
                                    "--intent", "把能量条改为65%", "--runs-dir", str(self.catalog.runs)]), 0)

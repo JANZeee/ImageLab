@@ -16,6 +16,8 @@ PACK = ROOT / "datasets" / "packs" / "stunt-rally"
 class StuntRallyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if not (PACK / "pairs.json").is_file():
+            raise unittest.SkipTest("Requires the optional Stunt Rally fixture pack")
         cls.cases = json.loads((PACK / "pairs.json").read_bytes())["cases"]
         cls.index = json.loads((PACK / "upstream/sources.json").read_bytes())
 
