@@ -1,64 +1,89 @@
-# ImageLab（RAZERImageLab）
+# ImageLab
 
 [English](README.md) · 简体中文
 
-ImageLab 是用于编辑游戏截图和准备训练数据的本地工作台。可以导入截图或打开程序绘制的示例，修改 HUD 数值、增删对象，并排检查编辑前后的版本。复核后的 OCR、HUD 数值、玩家框，以及模型生成的深度与分割标注，可按任务导出为 YOLO、COCO、原生 JSON 或感知数据包。
+**ImageLab 是用于编辑游戏截图和准备训练数据的本地工作台。** 可以导入一张截图，也可以从提示词生成场景。编辑后对照版本，检查最终画面上的标签，再按任务导出。
 
-## 从画面编辑到训练数据
+![ImageLab 工作台在风暴生存画面上显示已复核的玩家框、OCR 框和感知预览](docs/images/workbench.webp)
 
-| 编辑前 | 编辑后 |
-| --- | --- |
-| ![程序绘制的赛道原图](datasets/scenes/apex.png) | ![在同一赛道添加橙色车辆后的参考图](datasets/game-apex-01/after.png) |
+*原创合成场景 Vesper Ash Relay。右侧标注面板显示编辑版的文字、玩家框、估计深度和分割。*
 
-这是一个随仓库提供的程序绘制样例。在赛道上添加一辆车后，可以对照编辑指令、车辆参考框和允许修改的区域。[样例清单](datasets/pairs.json) · [允许编辑区域掩膜](datasets/game-apex-01/allowed.png)
-
-```mermaid
-flowchart LR
-    A["导入截图或生成场景"] --> B["编辑 HUD 字段或画面对象"]
-    B --> C["对照原图、编辑图与标注"]
-    C --> D["选择用于训练或评测的产物"]
-    D --> E["导出 YOLO、COCO、JSON 或感知数据包"]
-```
-
-| 环节 | 工作台记录 |
-| --- | --- |
-| 版本化编辑 | 原图、编辑后图像、编辑指令及任务审核结果 |
-| 标注复核 | OCR 转写、HUD 字段、玩家框，以及可用的相对深度和分割预测 |
-| 训练导出 | 按目标格式组织图像、标签和关联元数据 |
-
-[详细工作流程图](docs/harness-data-workflow.zh-CN.svg) · [标注格式](docs/multimodal-annotations.zh-CN.md)
-
-## 20 组虚构游戏实验
-
-两轮使用相同的冻结提示词，均通过 **20 对、40 帧**的导出核验。下表的背景差异为排除独立定位的目标控件后，对每对图像计算平均绝对 RGB 差，再取 20 对的中位数，像素量程为 0–255。
-
-| 指标 | Nano Banana 2.1 | Nano Banana 3 |
-| --- | ---: | ---: |
-| 通过读回的导出帧数 | 40 | 40 |
-| 自动定位到目标 | 39/40 | 40/40 |
-| 核验通过的 HUD 字段数 | 120 | 170 |
-| 控件以外的 RGB 差异中位数 | 3.2411 | 1.1226 |
-
-两个模型分别生成各自的原图，像素差同时受编辑保留程度和初始图像差异影响。导出读回用于检查文件与标签的一致性。[实验方法和命令](experiments/game-coverage-20/README.zh-CN.md) · [汇总数据](benchmarks/fictional-game-coverage.json)
+[快速开始](#快速开始) · [Harness 如何运行](#harness-如何运行) · [可以导出什么](#可以导出什么) · [实验结果](#实验结果)
 
 ## 快速开始
 
-安装 Python 3.11 或更新版本以及 uv，在仓库根目录运行下列命令。
+安装 Python 3.11 或更新版本和 uv，在仓库根目录运行。
 
 ```powershell
 uv sync --locked
 uv run --locked RAZERImageLab --runs-dir ./runs
 ```
 
-打开终端显示的本地地址。仓库提供 14 组原创程序绘制的编辑前后样例，可用于离线复核。云端模型功能需要在「API 与模型设置」中配置本地凭据。
+打开终端显示的本地地址。仓库的[内置样例](datasets/pairs.json)提供 14 组原创程序绘制的前后图，支持离线查看。使用云端生成、模型辅助编辑或文字复核时，可在「API 与模型设置」中配置 Gemini 凭据。
+
+1. 点「新任务」，导入截图或输入提示词生成一张画面。
+2. 修改 HUD 数值、放置对象，或用点选、框选和蒙版移除对象。通过对比滑块或差异视图检查改动。
+3. 在「数据标注」里查看 OCR、HUD、玩家框和可用的感知图层，在「质量复核」里保存人工决定。
+4. 下载单帧图像与标签，或按检测、OCR 等用途预检并导出训练样本。
+
+## Harness 如何运行
+
+- **规划和生成。** 系统从提示词判断页面类型，例如对战、商城、设置和结算。用户可以用纯文本生成，也可以提供参考图。页面类型影响需要检查哪些字段，以及深度和分割是否适用。[页面规划](game_edit/page_plan.py) · [参考图库](game_edit/reference_library.py)
+- **编辑和标注。** 每次编辑保存为一个新的图像版本。后台任务读取新帧里的文字、HUD 数值和玩家。适用的画面还会生成估计深度和分割。成图按原样预览和导出，框与掩膜可以单独查看。[帧标注流程](game_edit/frame_annotations.py) · [感知流程](game_edit/perception.py)
+- **复核和导出。** 模型复核保留证据和待确认项，审核者可以纠正标签或决定是否收录。训练导出会按选定用途预检样本。[人工审核](game_edit/human_review.py) · [训练导出预检](game_edit/training_export.py)
+
+## 同一场景的两个版本
+
+![同一画面编辑前后，FILTER 从 64% 改为 48%，WATER 保持 82%](docs/images/hud-edit.webp)
+
+这组图用 ImageLab 0.13.0 和 Nano Banana 3 重新实测得到。生成版和编辑版均为 1344 × 756，导出后逐帧回读，校验了图像哈希、版本关系和感知图尺寸。
+
+| 标注项 | 生成版 | 编辑版 |
+| --- | --- | --- |
+| 滤芯 `FILTER` OCR 读数 | `64%` | `48%` |
+| 水量 `WATER` OCR 读数 | `82%` | `82%` |
+| 通过复核的玩家候选 | 1 / 2 | 1 / 2 |
+| 相对深度、语义及实例分割 | 已导出 | 已导出 |
+
+两份标签包都保留了玩家复核记录。第二个候选缺少充分证据，玩家覆盖未达到 YOLO 导出门槛。
+
+![编辑后的原图，以及同一帧的相对深度、语义分割和实例分割](docs/images/perception.webp)
+
+深度和分割来自模型估计。清单会列出可用的图层和可用于训练的像素范围，纯菜单或 HUD 画面则按页型处理。[工作流程图](docs/harness-data-workflow.zh-CN.svg) · [详细标注说明](docs/multimodal-annotations.zh-CN.md)
+
+## 可以导出什么
+
+| 导出方式 | 内容 |
+| --- | --- |
+| **单帧图像与标注** | 最终成图、OCR 框、HUD 字段、玩家记录和复核证据。玩家覆盖满足导出条件时附带 YOLO 标签。 |
+| **感知数据包** | 对应同一分辨率的相对深度、语义类别和实例 ID，以及有效像素掩膜、预览和清单。 |
+| **人工审核数据集** | 将单帧或整个包里审核通过的标注导出为 YOLO、COCO 或原生 JSON。 |
+| **训练导出** | 按检测、HUD OCR、深度、分割或前后编辑对预检并打包。同一张图衍生的版本留在同一数据切分。 |
+
+[导出文件与坐标约定](docs/data-exports.md)
+
+## 实验结果
+
+虚构游戏实验用 Nano Banana 2.1 和 3 分别运行同样的 20 组提示词。两个模型各自生成起始画面。表中的 RGB 差异在独立定位的目标控件以外计算，像素量程为 0–255。
+
+| 指标 | Nano Banana 2.1 | Nano Banana 3 |
+| --- | ---: | ---: |
+| 通过读回校验的导出帧 | 40/40 | 40/40 |
+| 自动定位到目标文字 | 39/40 | 40/40 |
+| 核验通过的 HUD 字段 | 120 | 170 |
+| 目标区域外平均 RGB 像素差的中位数 | 3.24 | 1.12 |
+
+实验衡量这批提示词下局部编辑的保留效果和导出一致性。画面质量及标注精度会随输入变化。[实验方法和运行命令](experiments/game-coverage-20/README.zh-CN.md) · [汇总数据](benchmarks/fictional-game-coverage.json)
 
 ## 代码结构
 
-`game_edit/` 包含本地服务、编辑、标注、评估和导出流程。`frontend/` 提供工作台界面和语言资源。`datasets/` 包含程序绘制样例与图像、掩膜清单。`benchmarks/` 存放保留原评测口径的历史汇总。
-
-生成记录、真实游戏录像、研究数据、模型权重和凭据保存在各自原环境。涉及额外数据集或实验产物的测试需要相应源文件。
-
-在仓库根目录运行以下命令，检查 Python 后端、前端逻辑及前端构建。缺少可选研究数据时，Python 测试会报告跳过依赖该数据的用例。
+| 路径 | 内容 |
+| --- | --- |
+| [`game_edit/`](game_edit/) | 本地服务、生成与编辑、标注队列、复核和导出 |
+| [`frontend/`](frontend/) | 工作台交互及中英文资源 |
+| [`datasets/`](datasets/) | 原创离线样例、编辑掩膜与清单 |
+| [`experiments/`](experiments/) 和 [`benchmarks/`](benchmarks/) | 复现实验脚本与评测汇总 |
+| [`tests/`](tests/) | Python 后端和前端检查 |
 
 ```powershell
 uv run --locked python -m unittest discover -s tests
@@ -66,6 +91,4 @@ node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 ```
 
-[工作流程图](docs/harness-data-workflow.zh-CN.svg) · [标注格式](docs/multimodal-annotations.zh-CN.md)
-
-[20 组虚构游戏实验、提示词与导出核验](experiments/game-coverage-20/README.zh-CN.md)
+生成记录、真实游戏录像、模型权重和凭据保存在各自原环境。缺少可选研究数据时，测试会跳过依赖该数据的用例。
