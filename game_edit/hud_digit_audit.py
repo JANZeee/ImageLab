@@ -4,15 +4,15 @@ import json
 import logging
 import math
 import re
-import threading
 from datetime import UTC, datetime
 from statistics import median
 
-from . import agent_settings, gemini
+from . import gemini
 from .catalog import RevisionConflict, digest
 from .gemini_people import displayed_frame
 from .hud_glyph_inspection import _read_regions
 from .hud_reader import _image_part
+from .job_progress import Cancelled, checkpoint
 from .layout import _render_lock
 from .model_policy import gemini_key, vision_model
 from .workflow import write_json
@@ -179,11 +179,13 @@ def _path(catalog, case, sha, memory=None, revision=REVISION):
     return catalog.runs / "hud-digit-audits" / version / (uid + ".json")
 
 
-def get(catalog, cid, *, current_only=False):
+def get(catalog, cid, *, current_only=False, prefer_pending=False):
     pair = catalog.get(cid)
     sha = pair.data.get("after_sha256")
     memory = frame_memory(pair.data)
     path = _path(catalog, cid, sha or "", memory)
+    if prefer_pending and (catalog.imports / cid / (MEMORY_PENDING if memory else PENDING)).is_file():
+        return {"case_id": cid, "image_sha256": sha, "status": "pending"}
     if path.is_file():
         report = json.loads(path.read_bytes())
         if report.get("image_sha256") == sha and report.get("case_id") == cid:
@@ -199,6 +201,24 @@ def get(catalog, cid, *, current_only=False):
     return None
 
 
+def _located(path, image, model, memory, sha):
+    """Resume the region read after a failed/cancelled audit of the identical frame."""
+    identity = digest(json.dumps([sha, model, memory, REVISION, _LOCATE], sort_keys=True).encode())
+    try:
+        cached = json.loads(path.read_bytes())
+        if cached["identity"] == identity and cached["regions"]:
+            checksum = digest(json.dumps([cached["layout"], cached["regions"], cached["more"]]).encode())
+            if checksum == cached["checksum"]:
+                return cached["layout"], cached["regions"], cached["more"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    layout, rows, more = _locate(image, model, memory) if memory else _locate(image, model)
+    if rows:
+        write_json(path, {"identity": identity, "layout": layout, "regions": rows, "more": more,
+                          "checksum": digest(json.dumps([layout, rows, more]).encode())})
+    return layout, rows, more
+
+
 def run(catalog, cid, sha, *, retry=False):
     pair = catalog.get(cid)
     raw = pair.asset("after").read_bytes()
@@ -210,11 +230,13 @@ def run(catalog, cid, sha, *, retry=False):
     marker = catalog.imports / cid / (MEMORY_PENDING if memory else PENDING)
     with _render_lock(path.with_suffix(".lock"), "这张图的数字检查正在运行。"):
         previous = get(catalog, cid, current_only=True)
-        if previous and previous["status"] not in (("pending", "error") if retry else ("pending",)):
+        if previous and previous["status"] not in (("pending", "error", "incomplete") if retry else ("pending",)):
             marker.unlink(missing_ok=True)
             return previous
         base = {"schema_version": REVISION, "case_id": cid, "image_sha256": sha, "frame": "after",
                 "created_at": datetime.now(UTC).isoformat(), "regions": [], "region_limit": 12}
+        locator = path.with_suffix(".regions.json")
+        checkpoint("locate", 0, 3)
         try:
             image = displayed_frame(raw)
             model = vision_model("recheck")
@@ -222,14 +244,16 @@ def run(catalog, cid, sha, *, retry=False):
             if memory:
                 base["memory_source_hashes"] = memory["source_hashes"]
                 base["memory_check_hashes"] = memory.get("check_hashes", [])
-            layout, rows, more = _locate(image, model, memory) if memory else _locate(image, model)
+            layout, rows, more = _located(locator, image, model, memory, sha)
             timer = _requested_timer(pair.data)
             if rows:
+                checkpoint("digits", 1, 3)
                 if layout == "pubg_squad":
                     _align_badges(image, rows)
                 # Present tiles in content-bound order, with no locator roles or expected values in the reading.
                 order = sorted(range(len(rows)), key=lambda i: digest(f"{sha}:{rows[i]['bbox_xyxy']}".encode()))
                 readings = _read_regions(image, [rows[i]["bbox_xyxy"] for i in order], model)
+                checkpoint("verify", 2, 3)
                 for i, reading in zip(order, readings, strict=True):
                     rows[i].update(reading)
                 _classify(layout, rows, timer)
@@ -240,43 +264,20 @@ def run(catalog, cid, sha, *, retry=False):
                       "checked" if rows else "incomplete" if more else "no_digits")
             report = {**base, "layout": layout, "more_visible": more, "regions": rows, "status": status,
                       "frame_issues": frame_issues, "requested_timer": timer}
-        except RevisionConflict:
+        except (Cancelled, RevisionConflict):
             raise
         except Exception as exc:
             logging.getLogger(__name__).warning("HUD digit audit incomplete (%s)", type(exc).__name__)
             report = {**base, "status": "error", "error": str(exc) if isinstance(exc, (gemini.GeminiError, ValueError))
                       else "数字检查未完成，可对已保存的图像重试。"}
+        checkpoint("verify", 2, 3)
         write_json(path, report)
         marker.unlink(missing_ok=True)
+        if report["status"] != "error":
+            locator.unlink(missing_ok=True)
         return report
 
 
-def start_worker(catalog):
-    """Drain markers atomically published with their images. Restart resumes unfinished cases."""
-    stop = threading.Event()
-
-    def work():
-        while not stop.is_set():
-            try:
-                markers = []
-                for name in (PENDING, MEMORY_PENDING):
-                    markers.extend(catalog.imports.glob("local-*/" + name))
-                    markers.extend((catalog.runs / "packs").glob("*/pairs/local-*/" + name))
-                for marker in sorted(markers):
-                    if stop.is_set():
-                        return
-                    try:
-                        local = (catalog if marker.parent.parent == catalog.imports
-                                 else catalog.select_pack(marker.parents[2].name))
-                        with agent_settings.runtime_snapshot():
-                            run(local, marker.parent.name, marker.read_text("ascii"))
-                    except (FileNotFoundError, RevisionConflict):
-                        continue
-                    except Exception as exc:
-                        logging.getLogger(__name__).warning("HUD digit audit queue (%s)", type(exc).__name__)
-            except OSError as exc:
-                logging.getLogger(__name__).warning("HUD digit audit scan (%s)", type(exc).__name__)
-            stop.wait(2)
-
-    threading.Thread(target=work, name="hud-digit-auditor", daemon=True).start()
-    return stop
+def start_worker(root):
+    from .job_scheduler import start_worker as start
+    return start(root, "digits")

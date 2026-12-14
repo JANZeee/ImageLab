@@ -5,7 +5,7 @@ from pathlib import Path
 import os
 
 PRODUCT_NAME = "RAZERImageLab"
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 
 
 def workspace_id(runs: Path) -> str:

@@ -90,7 +90,7 @@ function renderVideoAnnotations(task) {
   const src = file => packUrl("/api/videos/" + task.id + "/" + file);
   const current = videoFeatures(a);
   if (videoBusy(task)) {
-    const stages = {queued:"等待标注",analyzing:"正在逐帧标注",exporting:"正在合成预览并打包"};
+    const stages = {cancelling:"正在取消",queued:"等待标注",analyzing:"正在逐帧标注",exporting:"正在合成预览并打包"};
     panel.innerHTML = `<div class="video-analysis-row"><strong>${stages[a.status]}</strong>
       <progress aria-label="标注进度" ${a.total ? `value="${a.done}" max="${a.total}"` : ""}></progress>
       <span>${a.total ? `${a.done} / ${a.total}` : ""}</span></div>
@@ -101,7 +101,7 @@ function renderVideoAnnotations(task) {
   const saved = (a.cached_features || []).map(features => videoFeatures({features})).filter(list => list.length);
   const ready = a.status === "ready";
   panel.innerHTML = (ready ? videoResult(a, current, task.id, src)
-    : a.status === "idle" ? "" : '<small role="alert">标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。</small>') +
+    : a.status === "idle" ? "" : a.status === "cancelled" ? '<small role="status">已取消分析，原视频和已完成的帧已保留。</small>' : '<small role="alert">标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。</small>') +
     videoPicker(a, current, saved);
   const showOriginal = bindVideoPreview(panel, src);
   const picker = panel.querySelector("[data-video-picker]");

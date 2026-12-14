@@ -3,7 +3,6 @@
 import json
 import logging
 import re
-import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
@@ -15,6 +14,7 @@ from . import acceptance, annotation_policy, annotation_targets
 from . import agent_settings, cs2_page_audit as audit, hud_annotations, hud_reader, settings_store, people_plan
 from .catalog import RevisionConflict, digest, visible_image_key
 from .gemini_people import _pixel_box, displayed_frame
+from .job_progress import Branches, Cancelled, checkpoint
 from .layout import _render_lock
 from .model_policy import gemini_key, vision_model, provider_for
 from .people_annotations import annotate_people
@@ -39,16 +39,25 @@ def _source(catalog, cid, sha):
     return pair, raw, catalog.runs / DIRECTORY / cid / sha
 
 
-def enqueue(catalog, cid, sha, *, retry=False):
+def enqueue(catalog, cid, sha, *, retry=False, retry_only=False):
+    """Allow the task center to retry this lane without starting another one."""
     pair, _, folder = _source(catalog, cid, sha)
     annotation_policy.policy(catalog,pair,freeze=True)
     folder.mkdir(parents=True, exist_ok=True)
-    if not retry and ((folder / "report.json").is_file() or (folder / "pending.json").is_file()):
+    def already_submitted():
+        return any((folder / name).is_file() for name in ("report.json", "pending.json", "failure.json"))
+
+    if not retry and already_submitted():
         return
     try:
         with _render_lock(folder / "job.lock"):
-            if retry or not (folder / "report.json").is_file():
-                write_json(folder / "pending.json", {"case_id": cid, "image_sha256": sha})
+            if retry or not already_submitted():
+                request = {"case_id": cid, "image_sha256": sha}
+                if retry and retry_only:
+                    request["retry_only"] = True
+                write_json(folder / "pending.json", request)
+                from .job_scheduler import notify
+                notify(catalog, "annotations", cid, sha, folder / "pending.json")
     except RevisionConflict:
         # An active worker already owns this frame.
         return
@@ -118,7 +127,7 @@ def apply_policy(catalog, data):
     return {"policy":config, "queued":len(ready)}
 
 
-def status(catalog, cid, sha):
+def status(catalog, cid, sha, *, published=False):
     pair, _, folder = _source(catalog, cid, sha)
     record = folder / "report.json"
     if (folder / "pending.json").is_file():
@@ -127,6 +136,7 @@ def status(catalog, cid, sha):
         errors = json.loads((folder / "failure.json").read_bytes())
     except FileNotFoundError:
         errors = {}
+    cancelled = errors.pop("cancelled", False) is True
     if not record.is_file():
         record = catalog.runs / "frame-labels-v4" / cid / sha / "report.json"
     if record.is_file():
@@ -134,13 +144,18 @@ def status(catalog, cid, sha):
         if (result.get("case_id"), result.get("image_sha256")) != (cid, sha):
             raise RevisionConflict("自动标注与当前图像不一致。")
         if "annotation_policy" in result and result["annotation_policy"] != annotation_policy.policy(catalog, pair):
-            return {"status":"failed", "case_id":cid, "image_sha256":sha,
+            return {"status":"cancelled" if cancelled else "failed", "case_id":cid, "image_sha256":sha,
                     "errors":{"policy":"标注规则已变更，请重新标注。", **errors}}
         if _hud_edit_parent(pair.data) and result.get("players", {}).get("recipe") != HUD_PLAYER_RECIPE:
             result["player_stability_upgrade_available"] = True
+        if cancelled:
+            if published:
+                return result
+            return {**result, "status": "cancelled", "previous_status": result["status"],
+                    "errors": {**result.get("errors", {}), **errors}}
         return {**result, "status":"partial", "errors":{**result.get("errors", {}), **errors}} if errors else result
-    if errors:
-        return {"status": "failed", "case_id": cid, "image_sha256": sha, "errors": errors}
+    if errors or cancelled:
+        return {"status": "cancelled" if cancelled else "failed", "case_id": cid, "image_sha256": sha, "errors": errors}
     return {"status": "not_started", "case_id": cid, "image_sha256": sha}
 
 
@@ -214,13 +229,16 @@ def _ocr(catalog, pair, image):
         record["hud"] = reading
         if reading.get("detail_status") == "partial":
             record["error"] = "部分 HUD 区域尚未读完，可对原图重试。"
+        checkpoint()
         gen = pair.data.get("generation") or {}
         subtype = (gen.get("page_plan") or {}).get("page_subtype") or reading.get("screen_type") or "unclassified"
         existing = audit.saved(catalog, pair.data)
         checks = _check_numbers(image, reading["fields"], subtype, existing)
         confirmed = [c["claim"] for c in checks if c["status"] == "supported"]
+        checkpoint()
         try:
             extra = _discover_numbers(image, subtype, confirmed)
+            checkpoint()
             offset = len(reading["fields"])
             extra_checks = _check_numbers(image, extra, subtype, None)
             reading["fields"].extend(extra)
@@ -288,6 +306,7 @@ def _ground_words(image, proposals, model):
               "ink bounding box [top,left,bottom,right] in 0..1000 relative to that numbered image only. "
               "Exclude outlines of HUD panels, backgrounds and adjacent words. Return each ID exactly once.")
     for start in range(0,len(proposals),10):
+        checkpoint()
         batch = proposals[start:start+10]
         patches = []
         parts = [{"type":"text","text":prompt}]
@@ -564,6 +583,7 @@ def _players(catalog, pair, image):
         if carried is not None:
             return carried
     detection = annotate_people(catalog, {"case_id": cid, "after_sha256": sha})["people_detection"]
+    checkpoint()
     objects = detection["objects"]
     model = vision_model("recheck")
     plan = _initial_plan(pair.data)
@@ -577,6 +597,7 @@ def _players(catalog, pair, image):
         initial = people_plan.compare(plan, image.size, checked["objects"])
         regions = [r["planned_xyxy"] for r in initial["checks"] if r["status"] in ("unconfirmed", "offset")]
     if checked["coverage"] == "possibly_missing" or regions:
+        checkpoint()
         recovery = {"initial":checked["coverage_evidence"], "proposals":[]}
         try:
             options = {**scope, "regions":regions}
@@ -584,6 +605,7 @@ def _players(catalog, pair, image):
                                          checked.get("missing_region"), **options)
             recovery["proposals"] = recovered
             if recovered:
+                checkpoint()
                 checked = _verify_players(image, objects + recovered, model, **scope)
         except (ValueError, OSError, RuntimeError):
             recovery["error"] = "远处角色补检未取得可核对证据。"
@@ -604,9 +626,13 @@ def _read_branch(folder, name, recipe, call):
         return cached
     try:
         result = call()
+    except Cancelled:
+        raise
     except Exception as exc:
         LOG.warning("Automatic %s annotation unavailable (%s)", name, type(exc).__name__)
         result = {"error": "自动标注未完成，可对原图重试。", "objects": [], "words": [], "numeric_checks": []}
+    if not result.get("error"):
+        result.setdefault("recipe", recipe)
     write_json(path, result)
     return result
 
@@ -617,6 +643,7 @@ def process(catalog, cid, sha):
     with _render_lock(folder / "job.lock"):
         if not pending.is_file():
             return
+        retry_only = json.loads(pending.read_bytes()).get("retry_only") is True
         config = annotation_policy.policy(catalog,pair,freeze=True)
         scope, engine = config["targets"], config["ocr_engine"]
         parent = _tracking_parent(catalog, pair)
@@ -647,26 +674,31 @@ def process(catalog, cid, sha):
                                          lambda: _gemini_words(image, model))
                 if proposals.get("error"):
                     return model, proposals
+                checkpoint()
                 return model, _read_branch(folder, "word-geometry", WORD_GEOMETRY+"/"+model,
                                            lambda: _ground_words(image, proposals["words"], model))
 
+        def vehicles():
+            with agent_settings.runtime_snapshot(settings):
+                recipe = "road-vehicle-1/"+vision_model("review")+"/"+vision_model("recheck")
+                return _read_branch(folder, "vehicles", recipe, lambda: annotation_targets.vehicles(image, recipe))
+
+        people_enabled = scope not in ("vehicles", "none")
+        cars_enabled = "vehicle" in annotation_policy.CLASSES[scope]
+        progress = Branches(3 + int(people_enabled) + int(cars_enabled))
         with ThreadPoolExecutor(max_workers=3) as pool:
-            text = pool.submit(branch, "ocr", OCR_RECIPE, _ocr)
-            transcript = pool.submit(transcribe)
-            players = (branch("players", _player_recipe(pair.data), _players)
-                       if scope not in ("vehicles","none") else {"objects":[],"coverage":"disabled"})
-            cars = {}
-            if "vehicle" in annotation_policy.CLASSES[scope]:
-                with agent_settings.runtime_snapshot(settings):
-                    car_recipe = "road-vehicle-1/"+vision_model("review")+"/"+vision_model("recheck")
-                    cars = _read_branch(folder,"vehicles",car_recipe,
-                                        lambda: annotation_targets.vehicles(image, car_recipe))
+            text = progress.submit(pool, "hud", branch, "ocr", OCR_RECIPE, _ocr)
+            transcript = progress.submit(pool, "ocr", transcribe)
+            players = (progress.run("people", branch, "players", _player_recipe(pair.data), _players)
+                       if people_enabled else {"objects":[],"coverage":"disabled"})
+            cars = progress.run("vehicles", vehicles) if cars_enabled else {}
             model, word_result = transcript.result()
             source = provider_for(model) if engine=="vlm" else {"windows":"windows_ocr","ppocr":"local_ppocr"}[engine]
             ocr = {**text.result(), "words":word_result["words"], "word_source":source,
                    "word_geometry":WORD_GEOMETRY if engine=="vlm" else word_result.get("recipe"),
                    "unresolved_words":word_result.get("unresolved_words",[]),
                    "word_model":model, "word_status":"partial" if word_result.get("error") else "ready"}
+        checkpoint("labels", progress.done, progress.total)
         errors = {name: row["error"] for name, row in (("ocr", ocr), ("players", players)) if row.get("error")}
         if word_result.get("error"):
             errors["words"] = word_result["error"]
@@ -675,7 +707,7 @@ def process(catalog, cid, sha):
         previous = None
         if parent:
             prior = status(catalog,*parent)
-            if prior.get("status") in ("ready","partial"):
+            if prior.get("previous_status", prior.get("status")) in ("ready","partial"):
                 previous = prior.get("targets")
                 if previous and (previous.get("case_id"),previous.get("image_sha256")) != parent:
                     previous = None
@@ -688,9 +720,12 @@ def process(catalog, cid, sha):
         _source(catalog, cid, sha)
         if annotation_policy.policy(catalog,pair) != config:
             return  # A new selection arrived mid-run. Keep pending and reuse completed branches.
+        checkpoint()
         write_json(folder / "report.json", manifest)
         (folder / "failure.json").unlink(missing_ok=True)
         pending.unlink()
+        if retry_only:
+            return
         from . import perception
         try:
             perception.enqueue(catalog, cid, sha)
@@ -699,39 +734,13 @@ def process(catalog, cid, sha):
 
 
 def start_worker(root):
-    stop = threading.Event()
-
-    def work():
-        while not stop.is_set():
-            jobs = list(root.runs.glob(f"{DIRECTORY}/*/*/pending.json"))
-            jobs.extend(root.runs.glob(f"packs/*/{DIRECTORY}/*/*/pending.json"))
-            for job in sorted(jobs):
-                if stop.is_set():
-                    return
-                try:
-                    runs = job.parents[3]
-                    catalog = root if runs == root.runs else root.select_pack(runs.name)
-                    process(catalog, job.parents[1].name, job.parent.name)
-                except RevisionConflict:
-                    continue  # Another process is already handling this frame.
-                except Exception as exc:
-                    LOG.warning("Automatic annotation job unavailable (%s)", type(exc).__name__)
-                    try:
-                        with _render_lock(job.parent / "job.lock"):
-                            if job.is_file():
-                                write_json(job.parent / "failure.json", {"job": "自动标注未完成，可对原图重试。"})
-                                job.unlink(missing_ok=True)
-                    except (OSError, RevisionConflict):
-                        LOG.debug("Automatic annotation failure could not be saved")
-            stop.wait(1)
-
-    threading.Thread(target=work, name="frame-annotations", daemon=True).start()
-    return stop
+    from .job_scheduler import start_worker as start
+    return start(root, "annotations")
 
 
 def export(catalog, cid, sha):
     pair, raw, _ = _source(catalog, cid, sha)
-    result = status(catalog, cid, sha)
+    result = status(catalog, cid, sha, published=True)
     if result["status"] not in {"ready", "partial"}:
         raise RevisionConflict("自动标注尚未完成。")
     w, h = result["image_size"]

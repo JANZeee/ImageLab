@@ -311,7 +311,10 @@ async function bindFrameAnnotations(c) {
       } else if (report.status === "ready" || report.status === "partial") {
         show(report);
         void syncHud(report);
-      } else if (report.status === "failed") {
+      } else if (report.status === "cancelled" && report.previous_status) {
+        show({...report, status:"partial"});
+        setStatus("标注已取消");
+      } else if (report.status === "failed" || report.status === "cancelled") {
         panel.hidden = false;
         if (policy) {
           c.reviewedTargets = [];
@@ -319,7 +322,7 @@ async function bindFrameAnnotations(c) {
           frameLabelFocus = null;
           renderOverlay();
         }
-        setStatus("自动标注未完成");
+        setStatus(report.status === "cancelled" ? "标注已取消" : "自动标注未完成");
         output.innerHTML = options(report) + Object.values(report.errors || {}).map(error => `<p role="status">${h(error)}</p>`).join("") + retryButton;
         bindOptions();
         bindRetry();

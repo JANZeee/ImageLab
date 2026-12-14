@@ -28,6 +28,7 @@ from .workflow import publish_path, write_json
 MAX_UPLOAD = 8 * 1024 * 1024
 MAX_PIXELS = 16_000_000
 SINGLE_FRAME_KINDS = {"screenshot", "generated_scene"}
+FRAME_REQUEST = "frame-analysis.pending"
 
 
 class RevisionConflict(ValueError):
@@ -252,6 +253,18 @@ class Catalog:
         self.imports = self.runs / "pairs"
         self.labels = self.runs / "labels"
         self.root_catalog = root_catalog
+        self._queue = None
+        self._queue_lock = threading.Lock()
+
+    @property
+    def job_queue(self):
+        from .job_queue import JobQueue
+        if self.root_catalog is not None:
+            return self.root_catalog.job_queue
+        with self._queue_lock:
+            if self._queue is None:
+                self._queue = JobQueue(self.runs)
+            return self._queue
 
     def available_packs(self) -> list[dict]:
         packs = [{"id": "base", "title": "基础配对集"}]
@@ -401,7 +414,12 @@ class Catalog:
                 )
             # Publish the pending inspection with the frame so a server restart
             # cannot lose the job, including intermediate model-generated versions.
+            marker = None
             kind = record.get("source_kind")
+            # A task upload is already the selected image. Generated candidates
+            # become eligible only after the workbench selects its final result.
+            if kind == "screenshot" and record.get("task_input_sha256"):
+                (bundle / FRAME_REQUEST).write_text(record["after_sha256"], encoding="ascii")
             if (kind in {"generated_scene", "model_edit"} or record.get("editor_provider") in {"gemini", "openai"}
                     or kind == "local_inpaint"):
                 record["hud_digit_audit_scheduled"] = True
@@ -410,6 +428,9 @@ class Catalog:
                 (bundle / marker).write_text(record["after_sha256"], encoding="ascii")
             write_json(bundle / "case.json", record)
             publish_path(bundle, self.imports / cid)
+        if marker:
+            from .job_scheduler import notify
+            notify(self, "digits", cid, record["after_sha256"], self.imports / cid / marker)
         return Pair(record, self.imports / cid).public()
 
     def known_origin(self, images: tuple[bytes, ...], *, allow_unassigned: bool = False) -> dict:

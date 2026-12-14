@@ -2,9 +2,11 @@
 
 import base64
 import json
+import logging
 import re
 import threading
 import time
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from http.client import HTTPException
 from urllib.error import HTTPError
@@ -22,6 +24,21 @@ MODEL = "gemini-omni-1.2-flash"
 DURATIONS = (3, 5, 8, 10)
 REVISION = "2026-05-20"
 _SLOT = threading.BoundedSemaphore(2)
+_PENDING = ("queued", "in_progress", "running")
+_LIMIT = 64 * 1024**2
+_LOG = logging.getLogger(__name__)
+
+
+class _TransientPoll(gemini.GeminiError):
+    """Only a read can be retried automatically."""
+
+
+class _Deferred(gemini.GeminiError):
+    """Keep the operation handle for another read-only attempt on startup."""
+
+
+class _Stopping(Exception):
+    """Leave the receipt running for the next startup."""
 
 
 def config():
@@ -31,30 +48,61 @@ def config():
             "durations": list(DURATIONS), "resolution": "720p"}
 
 
+def _validate_id(ident):
+    if not isinstance(ident, str) or ident in (".", "..") or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,1024}", ident):
+        raise gemini.GeminiError("视频任务编号无效，未自动重新提交。")
+
+
 def _poll(key, ident):
-    if not isinstance(ident, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,1024}", ident):
-        raise gemini.GeminiError("视频任务编号无效。")
+    _validate_id(ident)
     req = Request(gemini.INTERACTIONS_URL + "/" + quote(ident, safe=""), headers={"Api-Revision": REVISION})
     req.add_unredirected_header("x-goog-api-key", key)
-    limit = 64 * 1024**2
     try:
         with urlopen(req, timeout=90) as response:
-            raw = response.read(limit + 1)
-        if len(raw) <= limit:
+            raw = response.read(_LIMIT + 1)
+        if len(raw) <= _LIMIT:
             result = json.loads(raw)
             if isinstance(result, dict):
-                if result.get("status") not in ("queued", "in_progress", "running"):
+                if result.get("id", ident) != ident:
+                    raise gemini.GeminiError("返回的视频任务编号不匹配。")
+                if result.get("status") not in _PENDING:
                     from . import api_usage
                     api_usage.record("gemini", MODEL, "video", result)
                 return result
     except HTTPError as exc:
-        raise gemini.GeminiError(gemini.http_error_summary(exc)) from None
+        summary = gemini.http_error_summary(exc)
+        if exc.code in (408, 429) or 500 <= exc.code < 600:
+            raise _TransientPoll(summary) from None
+        if exc.code in (401, 403):
+            raise _Deferred(summary + " 请检查 Google 连接后重启工作台继续查询。") from None
+        raise gemini.GeminiError(summary) from None
     except (ValueError, OSError, HTTPException, RecursionError):
-        pass
+        raise _TransientPoll("无法读取视频生成结果。") from None
     raise gemini.GeminiError("无法读取视频生成结果。")
 
 
-def generate(key, prompt, seconds, image):
+def _wait_for_video(key, ident, deadline, *, stop=None):
+    delay, retries = (0 if stop is not None else 5), 0
+    while True:
+        if stop is None:
+            time.sleep(delay)
+        elif stop.wait(delay):
+            raise _Stopping
+        if time.monotonic() >= deadline:
+            raise _Deferred("等待视频超时，重启工作台可继续查询，未自动重新提交。")
+        try:
+            result = _poll(key, ident)
+        except _TransientPoll:
+            if retries >= 2:
+                raise _Deferred("视频查询连续失败，网络恢复后重启工作台可继续查询，未自动重新提交。") from None
+            delay, retries = 2**retries, retries + 1
+            continue
+        if result.get("status") not in _PENDING:
+            return _decode(result)
+        delay, retries = 5, 0
+
+
+def generate(key, prompt, seconds, image, *, checkpoint=None):
     body = {"model": MODEL, "input": prompt,
             "response_format": {"type": "video", "aspect_ratio": "16:9", "resolution": "720p",
                                 "duration": f"{seconds}s"}}
@@ -63,11 +111,21 @@ def generate(key, prompt, seconds, image):
                     generation_config={"video_config": {"task": "image_to_video"}})
     deadline = time.monotonic() + 900
     result = gemini._post(gemini.INTERACTIONS_URL, body, key, timeout=750, **{"Api-Revision": REVISION})
-    while result.get("status") in ("in_progress", "queued", "running"):
-        if time.monotonic() >= deadline:
-            raise gemini.GeminiError("视频生成超时，请检查 Google 任务记录。")
-        time.sleep(5)
-        result = _poll(key, result.get("id"))
+    if result.get("id") is not None or result.get("status") in _PENDING:
+        ident = result.get("id")
+        _validate_id(ident)
+        if checkpoint:
+            checkpoint(ident)
+        if result.get("status") in _PENDING:
+            return _wait_for_video(key, ident, deadline)
+    return _decode(result)
+
+
+def _valid_clip(raw):
+    return raw[4:8] == b"ftyp" and b"moov" in raw and b"mdat" in raw
+
+
+def _decode(result):
     if result.get("status") == "completed":
         for step in result.get("steps", []):
             if step.get("type") != "model_output":
@@ -78,26 +136,159 @@ def generate(key, prompt, seconds, image):
                         raw = base64.b64decode(part["data"], validate=True)
                     except ValueError:
                         break
-                    if raw[4:8] == b"ftyp" and b"moov" in raw and b"mdat" in raw:
+                    if _valid_clip(raw):
                         return raw
     raise gemini.GeminiError("模型未返回有效的 MP4 视频。")
 
 
-def _render(folder, receipt, key, image):
+def is_recoverable(folder):
+    return (folder / "operation.json").is_file() or (folder / "clip.mp4").is_file()
+
+
+def _operation(folder, receipt, ident):
+    # Separate from the public video.json. Bind a handle to the original task and inputs.
+    inputs = [folder.name, ident, *(receipt.get(k) for k in ("prompt", "seconds", "model", "source_sha256"))]
+    return {"id": ident, "request_sha256": digest(json.dumps(inputs).encode())}
+
+
+def _save(folder, receipt, status, **fields):
+    receipt.update(status=status, updated_at=datetime.now(UTC).isoformat(), **fields)
+    write_json(folder / "video.json", receipt)
+
+
+def _resume(folder, receipt, stop):
+    clip = folder / "clip.mp4"
+    if clip.is_file():
+        with clip.open("rb") as stream:
+            data = stream.read(_LIMIT + 1)
+        if (len(data) > _LIMIT or not _valid_clip(data) or receipt.get("size", len(data)) != len(data)
+                or ("sha256" in receipt and receipt["sha256"] != digest(data))):
+            raise gemini.GeminiError("本地视频损坏或摘要不匹配，未自动重新提交。")
+        return data
+    path = folder / "operation.json"
+    if not path.is_file():
+        raise gemini.GeminiError("视频请求状态未知，未自动重新提交，请检查 Google 任务记录。")
     try:
+        handle = video_annotations.read_receipt(path)
+    except (ValueError, RecursionError):
+        raise gemini.GeminiError("视频任务恢复记录损坏，未自动重新提交。") from None
+    ident = handle.get("id") if isinstance(handle, dict) else None
+    _validate_id(ident)
+    if handle != _operation(folder, receipt, ident):
+        raise gemini.GeminiError("视频任务恢复记录与请求不匹配，未自动重新提交。")
+    key = model_key(DEFAULT_VISION_MODEL)
+    if not key:
+        raise _Deferred("请重新连接 Google Gemini 后重启工作台继续查询，未自动重新提交。")
+    data = _wait_for_video(key, ident, time.monotonic() + 900, stop=stop)
+    publish_bytes(data, clip)
+    return data
+
+
+def _render(gate, folder, receipt, *, key=None, image=None, stop=None):
+    """The submitter alone may POST. A recovery worker can only read a clip or poll."""
+    with gate:
+        operation = folder / "operation.json"
+        clip = folder / "clip.mp4"
+
+        def checkpoint(ident):
+            write_json(operation, _operation(folder, receipt, ident))
+
         try:
-            data = generate(key, receipt["prompt"], receipt["seconds"], image)
-            publish_bytes(data, folder / "clip.mp4")
-            receipt.update(status="ready", size=len(data), sha256=digest(data))
+            if stop is None:
+                data = generate(key, receipt["prompt"], receipt["seconds"], image, checkpoint=checkpoint)
+                publish_bytes(data, clip)
+            else:
+                receipt.pop("error", None)
+                _save(folder, receipt, "running")
+                data = _resume(folder, receipt, stop)
+        except _Stopping:
+            return  # Shutdown during recovery. Leave the request resumable.
+        except _Deferred as exc:
+            _save(folder, receipt, "failed", error=str(exc))
+            return
         except gemini.GeminiError as exc:
-            receipt.update(status="failed", error=str(exc))
-        except Exception:
-            # Never expose provider bodies, authorization headers or image bytes.
-            receipt.update(status="failed", error="视频生成失败，请检查网络和本地存储空间。")
-        receipt["updated_at"] = datetime.now(UTC).isoformat()
-        write_json(folder / "video.json", receipt)
-    finally:
-        _SLOT.release()
+            error = str(exc)
+            if stop is None and not operation.is_file():
+                error += " 未自动重新提交，请检查 Google 任务记录。"
+            _save(folder, receipt, "failed", error=error)
+        except Exception:  # noqa: BLE001 - never expose provider bodies, headers or image bytes
+            _save(folder, receipt, "failed", error="视频生成失败，未自动重新提交，请检查网络和本地存储空间。")
+            return
+        else:
+            _save(folder, receipt, "ready", size=len(data), sha256=digest(data))
+        operation.unlink(missing_ok=True)
+
+
+def _claim(folder, stop=None):
+    # Acquire before publishing 'running' and hand ownership to the render thread.
+    # The OS drops the file lock on process exit, including hard crashes.
+    if stop is None:
+        if not _SLOT.acquire(blocking=False):
+            raise RevisionConflict("已有两个视频正在生成，请稍后再试。")
+    else:
+        while not _SLOT.acquire(timeout=.2):
+            if stop.is_set():
+                raise _Stopping
+    gate = ExitStack()
+    gate.callback(_SLOT.release)
+    try:
+        gate.enter_context(_render_lock(folder / "generation.lock", "视频任务正在处理，请稍后查看。"))
+        return gate
+    except BaseException:
+        gate.close()
+        raise
+
+
+def _needs_recovery(folder, receipt):
+    return receipt["status"] == "running" or (receipt["status"] == "failed" and is_recoverable(folder))
+
+
+def _recover_pending(root, stop):
+    for pattern in ("videos/task-*/video.json", "packs/*/videos/task-*/video.json"):
+        for path in root.runs.glob(pattern):
+            if stop.is_set():
+                return
+            folder = path.parent
+            try:
+                task_file = folder.parent.parent / "tasks" / (folder.name + ".json")
+                if (not re.fullmatch(r"task-[a-f0-9]{32}", folder.name) or not task_file.is_file()
+                        or not path.resolve().is_relative_to(root.runs.resolve())):
+                    continue
+                if not _needs_recovery(folder, video_annotations.read_receipt(path)):
+                    continue
+                with _claim(folder, stop) as gate:
+                    receipt = video_annotations.read_receipt(path)
+                    if not stop.is_set() and _needs_recovery(folder, receipt):
+                        _render(gate.pop_all(), folder, receipt, stop=stop)
+            except (RevisionConflict, _Stopping):
+                continue
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+                _LOG.warning("Unable to recover local video task %s", folder.name)
+
+
+def start_worker(root):
+    stop = threading.Event()
+    threading.Thread(target=_recover_pending, args=(root, stop), daemon=True, name="video-recovery").start()
+    return stop
+
+
+def retry_recovery(folder, expected_update):
+    """Only resume a recorded operation or a local clip. Never re-enter submit."""
+    with _claim(folder) as gate:
+        receipt = video_annotations.read_receipt(folder / "video.json")
+        if (receipt["updated_at"] != expected_update or receipt["status"] != "failed"
+                or not is_recoverable(folder)):
+            raise RevisionConflict("视频任务已变更，或没有可以恢复的生成记录。")
+        receipt.pop("error", None)
+        _save(folder, receipt, "running")
+        owned = gate.pop_all()
+        try:
+            threading.Thread(target=_render, args=(owned, folder, receipt),
+                             kwargs={"stop": threading.Event()}, name="video-retry", daemon=True).start()
+        except RuntimeError:
+            with owned:
+                _save(folder, receipt, "failed", error="无法启动查询，请稍后重试。")
+            raise
 
 
 def submit(catalog, data):
@@ -120,15 +311,14 @@ def submit(catalog, data):
         previous = tasks.get(catalog, tid)
         if previous.get("video") and all(previous["video"].get(k) == v for k, v in options.items()):
             return previous
-        if previous["status"] != "draft":
+        if previous["status"] != "draft" or is_recoverable(folder):
             raise RevisionConflict("此任务已有内容，请新建任务。")
         key = model_key(DEFAULT_VISION_MODEL)
         if not key:
             raise ValueError("请先在设置中连接 Google Gemini。")
-        if not _SLOT.acquire(blocking=False):
-            raise RevisionConflict("已有两个视频正在生成，请稍后再试。")
+        folder.mkdir(parents=True, exist_ok=True)
+        gate = _claim(folder)
         try:
-            folder.mkdir(parents=True, exist_ok=True)
             if image:
                 source_path = folder / "source.png"
                 if not source_path.exists():
@@ -137,10 +327,10 @@ def submit(catalog, data):
                     raise RevisionConflict("此任务已有内容，请新建任务。")
             receipt = {**options, "status": "running", "updated_at": datetime.now(UTC).isoformat()}
             write_json(folder / "video.json", receipt)
-            threading.Thread(target=_render, args=(folder, receipt.copy(), key, image),
+            threading.Thread(target=_render, args=(gate, folder, receipt.copy()), kwargs={"key": key, "image": image},
                              name="video-" + tid, daemon=True).start()
         except Exception:
-            _SLOT.release()
+            gate.close()
             raise
     return tasks.get(catalog, tid)
 

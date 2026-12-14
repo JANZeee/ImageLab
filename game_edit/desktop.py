@@ -115,7 +115,7 @@ def open_server(catalog, requested_port):
         except OSError:
             server.server_close()
             raise
-        server.start_digit_worker()
+        server.start_workers()
         return server, server.server_port
     raise OSError("Port unavailable. Use --port 0 to select a free local port.")
 

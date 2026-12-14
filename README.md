@@ -59,11 +59,19 @@ For an optional two-candidate edit, use `python -m game_edit edit input.png --in
 
 Open **API & Model Settings → API Usage and Price** to see recorded model calls, token counts and estimated costs. Missing usage or pricing information can make this total incomplete. Check the provider invoice for actual charges.
 
+### Task center
+
+Open **Task center** in the sidebar to track background work by image version or video. Expand a row to inspect completed steps, waiting reasons and frame counts. **Cancel** stops a queued step immediately or lets in-flight inference reach a checkpoint. **Retry** reuses valid results for the same input. Image processing can incur model charges. For a submitted video request, **Resume poll** checks an existing operation without submitting a new order.
+
+**Auto** adjusts admission based on local capacity. **Eco** admits one analysis at a time. **Queue controls** pauses or resumes individual image queues across packs. [Operations and recovery guide (Chinese)](docs/backend-operations.zh-CN.md)
+
+[View the offline test in the desktop workbench](docs/images/task-center.en.png)
+
 ### Video annotations
 
 Choose **Generate video**, enter a prompt and optionally attach a reference. Video generation uses your Google Gemini connection and may incur charges. Once the clip is ready you can preview or download it immediately. No frame analysis starts until you select at least one layer and click **Start analysis**.
 
-Select people and tracks, OCR boxes, relative depth, or semantic and instance masks in any combination. Processing runs locally and may download model weights on first use. Keep the service open during analysis. Switching back to a completed combination for the same clip reuses the saved export. A new combination may recompute shared layers.
+Select people and tracks, OCR boxes, relative depth, or semantic and instance masks in any combination. Processing runs locally and may download model weights on first use. After a restart, ImageLab resumes interrupted analysis for the selected layers and reuses completed frames. Switching back to a completed combination for the same clip reuses the saved export. A new combination may recompute shared layers.
 
 **Export dataset** contains the original and preview MP4s, a manifest, and RGB and JSON for each frame, plus only the layers you selected. Depth is relative (float32 NPY), masks use frame-local IDs (PNG), and boxes use exclusive right and bottom coordinates. Video OCR requires Windows OCR. Extracting a single frame creates a separate image task whose automatic annotations can use cloud APIs.
 

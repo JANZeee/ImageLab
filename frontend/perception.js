@@ -53,7 +53,7 @@ async function bindPerception(c) {
         Object.values(result.errors || {}).map(note => `<p class="fine" role="status">${h(note)}</p>`).join("") +
         (result.status === "not_started" && c.perception_error ? `<p role="status" class="fine">${h(c.perception_error)}</p>` : "") +
         (result.status === "processing" ? '<p class="fine">正在生成深度与分割…</p>' : "") +
-        (!result.archived && ["partial", "failed", "not_started"].includes(result.status)
+        (!result.archived && ["partial", "failed", "cancelled", "not_started"].includes(result.status)
           ? `<button class="btn secondary" type="button" data-build-perception>${result.status === "not_started" ? "生成感知数据" : "重试感知标注"}</button>` : "");
       if (result.status === "processing") setTimeout(() => refresh(), 1800);
       const button = panel.querySelector("[data-build-perception]");

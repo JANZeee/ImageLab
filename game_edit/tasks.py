@@ -1,14 +1,18 @@
 """Pack-local workbench tasks. An immutable draft owns one source and its edit tree."""
 
 import json
+import logging
 import re
 from collections import defaultdict
 from datetime import UTC, datetime
 from functools import lru_cache
 
-from .catalog import RevisionConflict, case_user_title, optional_title, timestamp_title, digest
+from . import task_index
+from .catalog import RevisionConflict, digest, optional_title, timestamp_title
 from .images import publish_bytes
 from .layout import _render_lock
+
+_LOG = logging.getLogger(__name__)
 
 
 def _root_id(task_id):
@@ -16,7 +20,7 @@ def _root_id(task_id):
 
 
 def _task_path(catalog, task_id):
-    if not isinstance(task_id, str) or not re.fullmatch(r"task-[a-f0-9]{32}", task_id):
+    if not isinstance(task_id, str) or not task_index.TASK_ID.fullmatch(task_id):
         raise ValueError("无效的任务 ID。")
     return catalog.runs / "tasks" / (task_id + ".json")
 
@@ -34,45 +38,53 @@ def create(catalog, payload):
     try:
         publish_bytes(json.dumps(row, ensure_ascii=False).encode(), path)
     except FileExistsError:
-        row = json.loads(path.read_bytes())
-        if title != row["title"]:
+        archived = json.loads(path.read_bytes())
+        if not isinstance(archived, dict) or archived.get("id") != tid:
+            raise ValueError("任务记录损坏。")
+        if title != archived.get("title"):
             raise RevisionConflict("此请求 ID 已用于不同的任务名称。")
-    return _views(catalog, [row])[0]
+    return get(catalog, tid)
 
 
 @lru_cache(maxsize=2048)
 def _case_summary(path, modified_ns, size):
-    # Published case records are immutable. Cache small fields rather than
-    # reparsing full geometry and model receipts every time the sidebar opens.
-    case = json.loads(path.read_bytes())
-    created = case.get("created_at") or datetime.fromtimestamp(modified_ns / 1e9, UTC).isoformat()
-    return case["id"], case.get("parent_case_id"), created, case_user_title(case)
+    """Compatibility reader for annotation policies on standalone cases."""
+    return task_index.case_summary(path, modified_ns)
 
 
-def _views(catalog, tasks):
+def _video_view(task, path):
+    from . import video_annotations, video_generation
+    video = video_annotations.read_receipt(path)
+    updated = datetime.fromisoformat(video["updated_at"])
+    if video["status"] == "ready":
+        video["annotations"] = video_annotations.status(path.parent, video["sha256"])
+    if (video["status"] == "running" and (datetime.now(UTC) - updated).total_seconds() > 1200
+            and not video_generation.is_recoverable(path.parent)):
+        video.update(status="failed", error="视频任务中断，请检查 Google 任务记录。")
+    return {**task, "title": task["title"] or video["title"] or timestamp_title(task["created_at"]),
+            "status": "active", "root_case_id": None, "latest_case_id": None, "case_ids": [],
+            "video": video, "updated_at": video["updated_at"]}
+
+
+def _views(catalog, task_id=None):
+    tasks, versions = task_index.snapshot(catalog, task_id)
     cases, children = {}, defaultdict(list)
-    if any((catalog.imports / _root_id(t["id"]) / "case.json").is_file() for t in tasks):
-        for path in catalog.imports.glob("local-*/case.json"):
-            info = path.stat()
-            cid, parent, created, title = _case_summary(path, info.st_mtime_ns, info.st_size)
-            cases[cid] = (created, title)
-            if parent:
-                children[parent].append(cid)
+    for row in versions:
+        cid, parent = row["id"], row["parent_case_id"]
+        cases[cid] = (row["created_at"], row["title"])
+        if parent:
+            children[parent].append(cid)
     result = []
     for task in tasks:
         root = _root_id(task["id"])
         video_path = catalog.runs / "videos" / task["id"] / "video.json"
         if video_path.is_file():
-            from . import video_annotations
-            video = video_annotations.read_receipt(video_path)
-            if video["status"] == "ready":
-                video["annotations"] = video_annotations.status(video_path.parent, video["sha256"])
-            if (video["status"] == "running" and
-                    (datetime.now(UTC) - datetime.fromisoformat(video["updated_at"])).total_seconds() > 1200):
-                video.update(status="failed", error="视频任务中断，请检查 Google 任务记录。")
-            result.append({**task, "title": task["title"] or video["title"] or timestamp_title(task["created_at"]),
-                           "status": "active", "root_case_id": None, "latest_case_id": None, "case_ids": [],
-                           "video": video, "updated_at": video["updated_at"]})
+            try:
+                result.append(_video_view(task, video_path))
+            except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
+                if task_id:
+                    raise ValueError("无法读取此任务的视频记录。") from error
+                _LOG.warning("Ignoring unreadable video task %s (%s)", task["id"], type(error).__name__)
             continue
         members = []
         if root in cases:
@@ -93,11 +105,17 @@ def _views(catalog, tasks):
 
 
 def list_tasks(catalog):
-    return _views(catalog, [json.loads(p.read_bytes()) for p in (catalog.runs / "tasks").glob("task-*.json")])
+    return _views(catalog)
 
 
 def get(catalog, task_id):
-    return _views(catalog, [json.loads(_task_path(catalog, task_id).read_bytes())])[0]
+    path = _task_path(catalog, task_id)
+    views = _views(catalog, task_id)
+    if not views:
+        if path.is_file():
+            raise ValueError("任务记录损坏。")
+        raise FileNotFoundError(task_id)
+    return views[0]
 
 
 def start(catalog, task_id, route, payload, produce):

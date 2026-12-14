@@ -201,30 +201,33 @@ class LabServer(ThreadingHTTPServer):
         }
         self.bench_slot = threading.Lock()
         self.smoke_slot = threading.Lock()
+        self._workers = []
         super().__init__(("127.0.0.1", port), LabHandler)
-        self.digit_worker = None
-        self.perception_worker = None
-        self.frame_annotation_worker = None
 
-    def start_digit_worker(self):
-        if self.digit_worker is None:
-            from .hud_digit_audit import start_worker
-            self.digit_worker = start_worker(self.catalog)
-        if self.perception_worker is None:
-            from . import perception
-            self.perception_worker = perception.start_worker(self.catalog)
-        if self.frame_annotation_worker is None:
-            from . import frame_annotations
-            self.frame_annotation_worker = frame_annotations.start_worker(self.catalog)
+    def start_workers(self):
+        """Start dispatch only after a successful bind, once per server."""
+        from . import frame_annotations, hud_digit_audit, perception, video_annotations
+
+        if self._workers:
+            return
+        try:
+            for service in (hud_digit_audit, frame_annotations, perception, video_generation, video_annotations):
+                self._workers.append(service.start_worker(self.catalog))
+        except BaseException:
+            self._stop_workers()
+            raise
+
+    start_digit_worker = start_workers  # Older desktop launchers use this name.
+
+    def _stop_workers(self):
+        while self._workers:
+            self._workers.pop().set()
 
     def server_close(self):
-        if getattr(self, "frame_annotation_worker", None):
-            self.frame_annotation_worker.set()
-        if getattr(self, "perception_worker", None):
-            self.perception_worker.set()
-        if getattr(self, "digit_worker", None):
-            self.digit_worker.set()
-        super().server_close()
+        try:
+            self._stop_workers()
+        finally:
+            super().server_close()
 
     def server_bind(self):
         if os.name == "nt":
@@ -295,10 +298,11 @@ class LabHandler(BaseHTTPRequestHandler):
 
     def published_frame(self, catalog, response, status=201):
         """Queue annotations against the final image selected by a workbench write."""
-        from . import frame_annotations, perception
+        from . import frame_annotations, job_scheduler, perception
         case = response["case"]
         if not (case.get("id") and case.get("after_sha256")):
             return self.json(response, status)
+        request = job_scheduler.remember_selection(catalog, case["id"], case["after_sha256"])
         try:
             frame_annotations.enqueue(catalog, case["id"], case["after_sha256"])
         except (ValueError, OSError, RuntimeError) as exc:
@@ -309,6 +313,8 @@ class LabHandler(BaseHTTPRequestHandler):
         except (ValueError, OSError, RuntimeError) as exc:
             self.log_error("Automatic perception enqueue unavailable (%s)", type(exc).__name__)
             case["perception_error"] = "图像已保存，暂时无法开始感知标注。"
+        if request and not (case.get("frame_annotations_error") or case.get("perception_error")):
+            job_scheduler.acknowledge(request)
         return self.json(response, status)
 
     def json(self, value: dict, status: int = 200):
@@ -462,6 +468,11 @@ class LabHandler(BaseHTTPRequestHandler):
                 return video_generation.stream(self, catalog, match[1], match[2])
             if route == "/api/tasks":
                 return self.json({"tasks": tasks.list_tasks(catalog)})
+            if route == "/api/jobs":
+                if not self.local_settings_request():
+                    return self.json({"error": "工作台只接受同源本地请求。"}, 403)
+                from . import job_center
+                return self.json(job_center.overview(catalog))
             if match := re.fullmatch(r"/api/cs2-page-evidence/([\w-]+)/([a-f0-9]{64})/([a-f0-9]{64})\.png", route):
                 from . import cs2_page_audit
                 cid, frame, source = match.groups()
@@ -617,7 +628,7 @@ class LabHandler(BaseHTTPRequestHandler):
                 return self.json({"report": hud_glyph_inspection.latest(catalog, match[1])})
             if match := re.fullmatch(r"/api/hud-digits/audit/([\w-]+)", route):
                 from . import hud_digit_audit
-                return self.json({"report": hud_digit_audit.get(catalog, match[1])})
+                return self.json({"report": hud_digit_audit.get(catalog, match[1], prefer_pending=True)})
             if match := re.fullmatch(r"/api/annotations/people/([\w-]+)(/preview\.png)?", route):
                 bundle = detection_bundle(catalog, catalog.get(match[1]))
                 if match[2]:
@@ -668,7 +679,7 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             target = urlsplit(self.path)
             route = target.path
-            if route == "/api/frame-annotations/policy" and not self.local_settings_request(writing=True):
+            if route in ("/api/frame-annotations/policy", "/api/jobs/control") and not self.local_settings_request(writing=True):
                 return self.json({"error": "工作台只接受同源本地请求。"}, 403)
             if route in SETTINGS_WRITES:
                 if not self.local_settings_request(writing=True):
@@ -732,6 +743,9 @@ class LabHandler(BaseHTTPRequestHandler):
 
     def workspace_post(self, route, data):
         _, catalog = self.selected_catalog()
+        if route == "/api/jobs/control":
+            from . import job_center
+            return self.json(job_center.control(catalog, data))
         if route == "/api/videos/annotate":
             return self.json({"task": video_generation.annotate(catalog, data)}, 202)
         if route == "/api/videos":
@@ -795,10 +809,12 @@ class LabHandler(BaseHTTPRequestHandler):
             from . import hud_glyph_inspection
             return self.json({"report": hud_glyph_inspection.inspect(catalog, data)})
         if route == "/api/hud-digits/audit":
-            from . import hud_digit_audit
+            from . import hud_digit_audit, job_scheduler
             if set(data) != {"case_id", "after_sha256"} or not all(isinstance(v, str) for v in data.values()):
                 raise ValueError("请指定需要检查的成图及其摘要。")
-            return self.json({"report": hud_digit_audit.run(catalog, data["case_id"], data["after_sha256"], retry=True)})
+            result = hud_digit_audit.run(catalog, data["case_id"], data["after_sha256"], retry=True)
+            job_scheduler.record_digit_retry(catalog, result)
+            return self.json({"report": result})
         if route == "/api/edits/hud-glyphs":
             from . import hud_glyph_edit, hud_glyph_inspection
             recheck = data.pop("recheck", False)
@@ -1069,7 +1085,7 @@ class LabHandler(BaseHTTPRequestHandler):
 def serve(port: int, catalog: Catalog):
     catalog.entries()
     with LabServer(port, catalog) as httpd:
-        httpd.start_digit_worker()
+        httpd.start_workers()
         print(f"{PRODUCT_NAME} 已启动：http://127.0.0.1:{httpd.server_port}/", flush=True)
         try:
             httpd.serve_forever()

@@ -11,6 +11,11 @@ const escapeHTML = (value) =>
       ],
   );
 const icons = {
+  queue: '<path d="M9 5h12M9 12h12M9 19h12M2 5l1.5 1.5L6 3.5M2 12l1.5 1.5L6 10.5"/><circle cx="4" cy="19" r="1"/>',
+  pulse: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
+  reload: '<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="3"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
   work: '<path d="M3 5h18v14H3z M9 5v14 M6 9h0 M6 12h0"/>',
   library:
     '<rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/>',
@@ -53,6 +58,7 @@ const icon = (name) =>
 const h = escapeHTML;
 const routes = {
   workspace: ["工作台", "work", "图像工作台"],
+  jobs: ["任务中心", "queue", "任务中心"],
   library: ["素材库", "library", "素材库"],
   experiments: ["实验记录", "flask", "实验记录"],
 };
@@ -299,6 +305,7 @@ function render() {
   $("#page-heading").textContent = heading;
   document.title = `${named ? heading : FrameI18n.t(heading)} · RAZERImageLab`;
   const sub = {
+    jobs: "",
     workspace: "",
     library: `当前数据包中有 ${state.cases.length} 个素材`,
     experiments: "在固定图像对上比较定位策略。",
@@ -308,6 +315,7 @@ function render() {
   const createActions = btn("打开截图", "import-screenshot", "secondary", "upload") +
     btn("生成场景", "generate-scene", "lime", "scene");
   const actions = {
+    jobs: "",
     workspace: "",
     library: (state.config.dataset_exchange_available && /^data-[a-f0-9]{32}$/.test(packId)
       ? `<a class="btn secondary" href="${h(packUrl("/api/datasets/original.zip"))}" download>下载原始数据包</a>` : "") +
@@ -318,6 +326,11 @@ function render() {
   };
   $("#page-actions").innerHTML = actions[state.route];
   const body = $("#page-body");
+  if (state.route === "jobs") {
+    body.setAttribute("aria-busy", "false");
+    mountJobCenter(body, $("#page-actions"));
+    return;
+  }
   if (!taskLanding && !state.catalogReady) {
     body.setAttribute("aria-busy", String(!state.catalogError));
     body.innerHTML = state.catalogError

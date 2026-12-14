@@ -6,7 +6,7 @@ let videoPollTimer;
 // editor, its unsaved input and an unrelated video player stay untouched.
 function videoBusy(task) {
   return task.video?.status === "running" ||
-    ["queued","analyzing","exporting"].includes(task.video?.annotations?.status);
+    ["queued","analyzing","exporting","cancelling"].includes(task.video?.annotations?.status);
 }
 
 function watchVideoTasks() {

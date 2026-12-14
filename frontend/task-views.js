@@ -46,7 +46,7 @@ function taskSidebarView(tasks, activeId) {
         ${updated !== "—" ? `<time class="task-link-time" datetime="${h(task.updated_at)}">${h(updated)}</time>` : ""}
       </span>
       ${task.video?.status === "running" ? '<small class="task-draft">生成中</small>' : ""}
-      ${["queued","analyzing","exporting"].includes(task.video?.annotations?.status) ? '<small class="task-draft">标注中</small>' : ""}
+      ${["queued","analyzing","exporting","cancelling"].includes(task.video?.annotations?.status) ? '<small class="task-draft">标注中</small>' : ""}
       ${draft ? '<small class="task-draft">草稿</small>' : ""}
     </button>`;
   }).join("");

@@ -4,7 +4,6 @@ import json
 import logging
 import re
 import tempfile
-import threading
 from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
@@ -12,12 +11,14 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import agent_settings, game_segmentation, hud_annotations, hud_plan, perception_models as models, perception_review, perception_pages, pixel_labels
+from . import game_segmentation, hud_annotations, hud_plan, perception_models as models, perception_review, perception_pages, pixel_labels
 from .catalog import MAX_PIXELS, RevisionConflict, _validate_case_id, digest
+from .job_progress import Cancelled, checkpoint
 from .layout import _render_lock
 from .workflow import publish_path, write_json
 
 
+DIRECTORY = "perception-v1"
 SCHEMA = "razerimagelab.perception"
 PAGE_PERCEPTION_REVISION = 2
 PREVIEWS = {"depth-preview.png", "semantic-preview.png", "instances-preview.png", "supported-preview.png", "hud-mask.png", "world-valid.png"}
@@ -37,7 +38,7 @@ def _location(catalog, cid, sha):
     pair = catalog.get(cid)
     if not re.fullmatch("[0-9a-f]{64}", sha or "") or pair.data.get("after_sha256") != sha:
         raise RevisionConflict("感知标注与当前成图的版本不符。")
-    return catalog.runs / "perception-v1" / cid / sha, pair
+    return catalog.runs / DIRECTORY / cid / sha, pair
 
 
 def _published(pair, folder):
@@ -86,19 +87,30 @@ def status(catalog, cid, sha):
             if "modalities" in manifest:
                 reply.update(modalities=manifest["modalities"], page_type=manifest["page_plan"]["page_type"])
             reply["archived"] = bool(pair.data.get("perception_import"))
+        elif manifest:
+            # A refresh may have changed the regions excluded from world estimation.
+            # Do not advertise the stale ZIP, but allow an explicit rebuild.
+            reply.update(stale=True, reason="hud_changed")
     if (folder / "pending.json").exists():
         reply["status"] = "processing"
     elif (folder / "failure.json").exists():
-        reply.update(status="failed", errors=json.loads((folder / "failure.json").read_bytes()))
+        errors = json.loads((folder / "failure.json").read_bytes())
+        cancelled = errors.pop("cancelled", False) is True
+        if cancelled and reply.get("download"):
+            reply["previous_status"] = reply["status"]
+        reply.update(status="cancelled" if cancelled else "failed", errors=errors)
     return reply
 
 
 def enqueue(catalog, cid, sha, *, retry=False):
     folder, _ = _location(catalog, cid, sha)
     state = status(catalog, cid, sha)
-    if not state.get("archived") and (state["status"] == "not_started" or (retry and state["status"] in {"partial", "failed"})):
+    if not state.get("archived") and (state["status"] == "not_started" or
+                                      (retry and state["status"] in {"partial", "failed", "cancelled"})):
         folder.mkdir(parents=True, exist_ok=True)
         write_json(folder / "pending.json", {"case_id": cid, "after_sha256": sha})
+        from .job_scheduler import notify
+        notify(catalog, "perception", cid, sha, folder / "pending.json")
         state["status"] = "processing"
     return state
 
@@ -221,7 +233,43 @@ def _verified_fields(rows, fields, size):
     return [r for r in matched if not inside_panel(r)]
 
 
+def _load_step(path, identity, shape, names):
+    """A private checkpoint is disposable. Never deserialize Python objects from it."""
+    try:
+        with np.load(path, allow_pickle=False) as item:
+            if str(item["identity"]) != identity:
+                return None
+            arrays = [item[name] for name in names]
+            if any(a.shape != shape for a in arrays):
+                return None
+            if names == ("depth",):
+                values, = arrays
+                if values.dtype.kind == "f" and np.isfinite(values).all():
+                    return values
+                return None
+            if any(a.dtype != np.uint16 for a in arrays):
+                return None
+            instances, classes = json.loads(str(item["metadata"]))
+            return (*arrays, {int(k): v for k, v in instances.items()}, {int(k): v for k, v in classes.items()})
+    except (OSError, ValueError, KeyError, AttributeError, TypeError, EOFError, BadZipFile):
+        return None
+
+
+def _save_step(path, identity, **arrays):
+    try:
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            out = Path(tmp) / "stage.npz"
+            # Integer masks compress well. Keep the float depth write fast.
+            save = np.savez if "depth" in arrays else np.savez_compressed
+            save(out, identity=identity, **arrays)
+            publish_path(out, path, replace=True)
+    except OSError as exc:
+        # A cache failure must not invalidate valid inference or hide the old bundle.
+        logging.getLogger(__name__).warning("Cannot save perception checkpoint (%s)", type(exc).__name__)
+
+
 def _build(catalog, pair, folder, sha):
+    checkpoint("layout", 0, 5)
     cid = pair.data["id"]
     raw = pair.asset("after").read_bytes()
     if digest(raw) != sha:
@@ -267,10 +315,14 @@ def _build(catalog, pair, folder, sha):
     survey = None
     scope_reader = reader
     if grounded:
+        checkpoint()
         try:
             survey = game_segmentation.observe(final, sha, plan, folder)
+            checkpoint()
             survey = game_segmentation.layout(final, sha, plan, folder, survey)
             scope_reader = game_segmentation.scoped_reader(reader, game_segmentation.scope_receipt(survey), sha, final.size)
+        except Cancelled:
+            raise
         except Exception as exc:
             logging.getLogger(__name__).warning("Game-world grounding unavailable (%s)", type(exc).__name__)
             survey = None
@@ -297,11 +349,23 @@ def _build(catalog, pair, folder, sha):
     def requested(modality):
         return not plan or states[modality]["status"] == "available"
 
+    # Both masks and depth depend on this exact image, page interpretation and visibility mask.
+    source = [sha, case.get("scene_base_sha256"), _hud_signature(reader), plan,
+              digest(usable.tobytes()), PAGE_PERCEPTION_REVISION]
+    depth_step = folder / "depth.step.npz"
+    segment_step = folder / "segmentation.step.npz"
     if requested("depth"):
+        checkpoint("depth", 1, 5)
         try:
-            values = models.depth(world).copy()
+            depth_key = digest(_json([source, models.DEPTH]))
+            values = _load_step(depth_step, depth_key, usable.shape, ("depth",))
+            computed = values is None
+            if computed:
+                values = models.depth(world).copy()
             if values.shape != usable.shape or not np.isfinite(values).all():
                 raise ValueError("深度输出尺寸或数值无效。")
+            if computed:
+                _save_step(depth_step, depth_key, depth=values)
             values[~usable] = np.nan
             valid = values[usable]
             if not valid.size:
@@ -312,6 +376,8 @@ def _build(catalog, pair, folder, sha):
             buf = BytesIO()
             np.save(buf, values.astype("<f4"), allow_pickle=False)
             files.update({"depth.npy": buf.getvalue(), "depth-preview.png": _feature_png(preview, exclusion)})
+        except Cancelled:
+            raise
         except Exception as exc:
             logging.getLogger(__name__).warning("Depth unavailable (%s): %s", type(exc).__name__, exc)
             errors["depth"] = "深度估计未完成，可单独重试感知标注。"
@@ -319,10 +385,20 @@ def _build(catalog, pair, folder, sha):
                 states["depth"]["status"] = "error"
     semantic_requested, instance_requested = requested("semantic"), requested("instances")
     if semantic_requested or instance_requested:
+        checkpoint("segmentation", 2, 5)
         try:
             if grounded and survey is None:
                 raise ValueError("Missing grounded scene evidence")
             if survey is not None:
+                from . import point_segmenter
+                recipe = [survey, point_segmenter.MODEL_SHA256, game_segmentation.VERSION]
+            else:
+                recipe = [models.PANOPTIC, models.CLASSES]
+            segment_key = digest(_json([source, recipe]))
+            cached = _load_step(segment_step, segment_key, usable.shape, ("semantic", "instances"))
+            if cached is not None:
+                sem, inst, objects, classes = cached
+            elif survey is not None:
                 sem, inst, objects, classes = game_segmentation.panoptic(final, survey, usable)
             else:
                 sem, inst, objects, classes = models.panoptic(world)
@@ -349,6 +425,11 @@ def _build(catalog, pair, folder, sha):
                 files.update({"instances.png": _png(inst), "instances-preview.png": _preview(inst, exclusion)})
             else:
                 labels["instances"] = []
+            if cached is None:
+                _save_step(segment_step, segment_key, semantic=sem, instances=inst,
+                           metadata=json.dumps([objects, classes]))
+        except Cancelled:
+            raise
         except Exception as exc:
             logging.getLogger(__name__).warning("Segmentation unavailable (%s): %s", type(exc).__name__, exc)
             errors["segmentation"] = "分割估计未完成，可单独重试感知标注。"
@@ -361,8 +442,11 @@ def _build(catalog, pair, folder, sha):
                     if requested(name):
                         states[name]["status"] = "error"
     if "instances.png" in files:
+        checkpoint("review", 3, 5)
         try:
             review = perception_review.review(final, labels["instances"], sha, folder)
+        except Cancelled:
+            raise
         except Exception as exc:
             logging.getLogger(__name__).warning("Instance review unavailable (%s)", type(exc).__name__)
             review = {"status":"unavailable", "rows":[]}
@@ -375,6 +459,7 @@ def _build(catalog, pair, folder, sha):
         if review["status"]=="reviewed":
             checked = np.where(np.isin(inst, supported), inst, 0).astype(np.uint16)
             files.update({"supported-instances.png":_png(checked), "supported-preview.png":_preview(checked, exclusion)})
+    checkpoint("bundle", 4, 5)
     files["labels.json"] = _json(labels)
     model_info = {kind: {"model": spec[0], "revision": spec[1], "weight_sha256": spec[-1]}
                   for kind, spec in (("depth", models.DEPTH), ("segmentation", models.PANOPTIC))}
@@ -423,7 +508,14 @@ def _build(catalog, pair, folder, sha):
             z.writestr("manifest.json", _json(manifest))
             for name, content in files.items():
                 z.writestr(name, content)
+        checkpoint()
         publish_path(out, folder / "perception.zip", replace=True)
+    if not errors:
+        for path in (depth_step, segment_step):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).warning("Cannot remove completed perception checkpoint")
 
 
 def process(catalog, cid, sha):
@@ -437,6 +529,8 @@ def process(catalog, cid, sha):
         try:
             _build(catalog, pair, folder, sha)
             (folder / "failure.json").unlink(missing_ok=True)
+        except Cancelled:
+            raise
         except Exception as exc:
             logging.getLogger(__name__).exception("Perception job %s failed", cid)
             write_json(folder / "failure.json", {"bundle": f"生成感知数据包失败 ({type(exc).__name__})。"})
@@ -450,26 +544,8 @@ def process(catalog, cid, sha):
 
 
 def start_worker(root):
-    stop = threading.Event()
-    def work():
-        while not stop.is_set():
-            jobs = list(root.runs.glob("perception-v1/*/*/pending.json"))
-            jobs.extend(root.runs.glob("packs/*/perception-v1/*/*/pending.json"))
-            for job in sorted(jobs):
-                if stop.is_set():
-                    return
-                try:
-                    runs = job.parents[3]
-                    catalog = root if runs == root.runs else root.select_pack(runs.name)
-                    with agent_settings.runtime_snapshot():
-                        process(catalog, job.parents[1].name, job.parent.name)
-                except RevisionConflict:
-                    continue
-                except (KeyError, OSError, ValueError) as exc:
-                    logging.getLogger(__name__).warning("Perception job unavailable (%s)", type(exc).__name__)
-            stop.wait(1.5)
-    threading.Thread(target=work, name="perception", daemon=True).start()
-    return stop
+    from .job_scheduler import start_worker as start
+    return start(root, "perception")
 
 
 def import_frame(z, manifest, directory):
