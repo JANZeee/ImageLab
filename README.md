@@ -83,6 +83,10 @@ The [demo](experiments/game-coverage-20/run_demo.py) generates a scene, edits th
 
 ## How the harness works
 
+![ImageLab architecture from image upload or generation through optional edits, annotation, review and export, with a separate path for video analysis](docs/images/imagelab-architecture.en.png)
+
+[View the full-size diagram](docs/images/imagelab-architecture.en.png)
+
 - **Plan and generate.** The prompt is classified by page type, such as gameplay, a shop, settings, or results. Use text only or provide a reference. Page type guides which text fields to inspect and whether depth and segmentation apply. [Page planner](game_edit/page_plan.py) · [Reference library](game_edit/reference_library.py)
 - **Edit and annotate.** Each edit saves a new frame. Background workers inspect the new image for visible text, HUD values and players. Applicable frames also get estimated depth and masks. The saved RGB is used for the preview and export, with boxes and masks available on separate layers. [Frame annotation pipeline](game_edit/frame_annotations.py) · [Perception pipeline](game_edit/perception.py)
 - **Review and export.** Model checks record evidence and unresolved candidates. The workbench lets a reviewer correct labels or decide whether a frame belongs in the dataset. Training preflight checks eligibility for the selected task. [Human review](game_edit/human_review.py) · [Training preflight](game_edit/training_export.py)
@@ -104,7 +108,7 @@ Both archives include the player review record. The uncertain second candidate k
 
 ![The edited scene beside its relative depth map, semantic segmentation and instance segmentation](docs/images/perception.webp)
 
-Relative depth and masks are model estimates. The package records which layers are available and which pixels are valid for training. Screens that consist entirely of menus or HUD are handled by the page policy. [Workflow diagram](docs/harness-data-workflow.en.svg) · [Annotation details](docs/multimodal-annotations.zh-CN.md)
+Relative depth and masks are model estimates. The package records which layers are available and which pixels are valid for training. Screens that consist entirely of menus or HUD are handled by the page policy. [Image annotation workflow (SVG)](docs/harness-data-workflow.en.svg) · [Annotation details](docs/multimodal-annotations.zh-CN.md)
 
 ## What you can export
 
