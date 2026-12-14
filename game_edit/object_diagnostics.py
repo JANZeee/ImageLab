@@ -314,6 +314,12 @@ def repair_once(*, background, scene, sprite, alpha, target, label, label_image_
     result_mask = _read_alpha(new_alpha, frame.size)
     changed = _change_mask(base, result)
     visible = ImageChops.multiply(changed, result_mask.point(_NONZERO)).getbbox()
+    from . import harness_policy
+    strict = harness_policy.enabled()
+    if visible is None and strict:
+        return scene, alpha, label, label_image_sha256, {
+            "action": "rejected", "attempted_action": action, "steps_used": 1, "before": before, "after": before,
+            "rollback_reasons": ["object_no_longer_visible"], "changed_pixels": 0, "outside_object_changed_pixels": 0}
     if visible is None:
         raise ValueError("修复后对象无法定位。")
     updated, binding = _updated_label(target, label, visible), digest(output)
@@ -323,9 +329,22 @@ def repair_once(*, background, scene, sprite, alpha, target, label, label_image_
     allowed = ImageChops.lighter(mask, result_mask).point(_NONZERO)
     outside = ImageChops.subtract(delta, allowed).histogram()[255]
     # Revalidate the proposed edit before publishing a new version.
-    if outside or after["evidence_issues"] or set(after["visual_errors"])-visual or after["annotation_errors"]:
+    remaining = set(after["visual_errors"])
+    reasons = []
+    if outside:
+        reasons.append("protected_pixels_changed")
+    if after["evidence_issues"]:
+        reasons.append("unverified_evidence")
+    if remaining - visual:
+        reasons.append("new_visual_defect")
+    if after["annotation_errors"]:
+        reasons.append("invalid_annotation")
+    if strict and action != "repair_annotation" and not visual - remaining:
+        reasons.append("no_visual_defect_resolved")
+    if reasons:
         return scene, alpha, label, label_image_sha256, {
             "action": "rejected", "attempted_action": action, "steps_used": 1, "before": before, "after": before,
+            **({"rollback_reasons": reasons} if strict else {}),
             "candidate_diagnosis": after, "changed_pixels": 0, "outside_object_changed_pixels": 0}
     return output, new_alpha, updated, binding, {
         "action": action, "steps_used": 1,

@@ -40,7 +40,7 @@ async function bindPerception(c) {
         <img loading="lazy" alt="" src="${url(name)}"><span>${label}</span></a>`).join("");
       const stats = result.counts;
       const metrics = stats ? [...(uiOnly ? [] : [["语义类别", stats.classes], ["实例候选", stats.instances]]),
-        ...(hasReviewed ? [["复查支持", stats.supported_instances]] : []), ["已核对 HUD", stats.verified_hud]] : [];
+        ...(hasReviewed ? [["复查支持", stats.supported_instances]] : []), ["感知包内 HUD", stats.verified_hud]] : [];
       panel.innerHTML = (tiles ? `<div class="perception-previews">${tiles}</div>` : "") +
         (metrics.length ? `<dl class="perception-metrics">${metrics.map(([label, value]) =>
           `<div><dt>${label}</dt><dd>${h(value ?? "—")}</dd></div>`).join("")}</dl>` : "") +

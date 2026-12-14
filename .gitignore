@@ -12,3 +12,11 @@ dist/
 /experiments/multigame-edits/*
 !/experiments/multigame-edits/judge.py
 .uv-cache/
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.onnx
+*.safetensors
+/datasets/reference-library/

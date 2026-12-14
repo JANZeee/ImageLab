@@ -29,29 +29,22 @@ def palette():
     return np.array(colors, np.uint8)
 
 
-def _tile(canvas, image, pos, method=Image.Resampling.BILINEAR):
-    frame = image.copy()
-    frame.thumbnail(TILE, method)
-    canvas.paste(frame, (pos[0]+(TILE[0]-frame.width)//2, pos[1]+(TILE[1]-frame.height)//2))
+def _layout(count):
+    if count == 3:
+        return (720, 405), 3, (2224, 482)
+    return TILE, 2, SIZE if count == 4 else (SIZE[0], 618)
 
 
-def draw(rgb, row, depth, semantic, scale, colors, count):
-    canvas = Image.new("RGB", SIZE, "#0e1416")
-    d = ImageDraw.Draw(canvas)
-    for x, y, i, label in [(16, 30, 1, "Original"), (992, 30, 2, "Dynamic labels"),
-                            (16, 628, 3, "Relative depth"), (992, 628, 4, "Semantic segmentation")]:
-        d.text((x, y), f"{i:02d}", fill=GREEN, font=_font(20), anchor="lm")
-        d.text((x+46, y), label, fill=WHITE, font=_font(25), anchor="lm")
-    d.text((940, 30), f"{row['time_s']:.2f} s      {row['index']+1:03d} / {count:03d}",
-           font=_font(20), fill=WHITE, anchor="rm")
-    d.text((1766, 30), f"People   {len(row['people'])}", fill=GREEN, font=_font(20), anchor="rm")
-    d.text((1948, 30), f"OCR   {len(row['ocr'])}" if row["ocr_available"] else "OCR offline",
-           fill=CYAN, font=_font(20), anchor="rm")
-    d.text((972, 628), "Brighter is closer", fill="#c4cfcd", font=_font(19), anchor="rm")
-    d.text((1948, 628), "Person", fill=tuple(colors[1]), font=_font(20), anchor="rm")
+def size_for(features):
+    count = (1 + int("ocr" in features or "people" in features)
+             + int("depth" in features) + int("segmentation" in features))
+    return _layout(count)[2]
+
+
+def _marked(rgb, row):
     marked = rgb.copy()
     brush = ImageDraw.Draw(marked)
-    for p in row["people"]:
+    for p in row.get("people", ()):
         x, y, r, b = p["bbox_xyxy"]
         brush.rectangle((x, y, r-1, b-1), outline="#082316", width=5)
         brush.rectangle((x, y, r-1, b-1), outline=GREEN, width=3)
@@ -61,26 +54,54 @@ def draw(rgb, row, depth, semantic, scale, colors, count):
         top = min(y, rgb.height-27)
         brush.rounded_rectangle((left, top, left+width, top+26), radius=4, fill=GREEN)
         brush.text((left+6, top+13), label, font=_font(19), fill="#05240e", anchor="lm")
-    for word in row["ocr"]:
+    for word in row.get("ocr", ()):
         x, y, r, b = word["bbox_xyxy"]
         brush.rectangle((x-3, y-3, r+2, b+2), outline="#052530", width=4)
         brush.rectangle((x-3, y-3, r+2, b+2), outline=CYAN, width=2)
-    lo, hi = scale
-    gray = np.clip((depth-lo)/max(hi-lo, 1e-6), 0, 1)**.75
-    _tile(canvas, rgb, (16, 58))
-    _tile(canvas, marked, (992, 58))
-    _tile(canvas, Image.fromarray((gray*255).astype(np.uint8)), (16, 656))
-    _tile(canvas, Image.fromarray(colors[semantic]), (992, 656), Image.Resampling.NEAREST)
-    d.rectangle((16,1204,1952,1207), fill="#2c3939")
-    d.rectangle((16,1204,16+round(1936*(row["index"]+1)/count),1207), fill=GREEN)
+    return marked
+
+
+def draw(rgb, row, depth, semantic, scale, colors, count):
+    panels = [("Original", rgb, f"{row['time_s']:.2f} s      {row['index']+1:03d} / {count:03d}")]
+    if "people" in row or "ocr" in row:
+        counts = []
+        if "people" in row:
+            counts.append(f"People   {len(row['people'])}")
+        if "ocr" in row:
+            counts.append(f"OCR   {len(row['ocr'])}" if row["ocr_available"] else "OCR unavailable")
+        panels.append(("Dynamic labels", _marked(rgb, row), "     ".join(counts)))
+    if depth is not None:
+        lo, hi = scale
+        gray = np.clip((depth-lo)/max(hi-lo, 1e-6), 0, 1)**.75
+        panels.append(("Relative depth", Image.fromarray((gray*255).astype(np.uint8)), "Brighter is closer"))
+    if semantic is not None:
+        panels.append(("Semantic segmentation", Image.fromarray(colors[semantic]), ""))
+
+    tile, columns, size = _layout(len(panels))
+    canvas = Image.new("RGB", size, "#0e1416")
+    d = ImageDraw.Draw(canvas)
+    for i, (label, frame, note) in enumerate(panels):
+        x = 16 + (i % columns)*(tile[0]+16)
+        y = 30 + (i // columns)*(tile[1]+58)
+        d.text((x, y), f"{i+1:02d}", fill=GREEN, font=_font(20), anchor="lm")
+        d.text((x+46, y), label, fill=WHITE, font=_font(25), anchor="lm")
+        d.text((x+tile[0]-4, y), note, fill="#c4cfcd", font=_font(20), anchor="rm")
+        method = Image.Resampling.NEAREST if label == "Semantic segmentation" else Image.Resampling.BILINEAR
+        if frame is rgb:
+            frame = frame.copy()
+        frame.thumbnail(tile, method)
+        canvas.paste(frame, (x+(tile[0]-frame.width)//2, y+28+(tile[1]-frame.height)//2))
+    w, h = size
+    d.rectangle((16,h-12,w-16,h-9), fill="#2c3939")
+    d.rectangle((16,h-12,16+round((w-32)*(row["index"]+1)/count),h-9), fill=GREEN)
     return canvas
 
 
 @contextmanager
-def encoder(src, target, fps):
+def encoder(src, target, fps, size=SIZE):
     import imageio_ffmpeg as ff
     cmd = [ff.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgb24",
-           "-video_size", f"{SIZE[0]}x{SIZE[1]}", "-framerate", str(fps), "-i", "pipe:0", "-i", str(src),
+           "-video_size", f"{size[0]}x{size[1]}", "-framerate", str(fps), "-i", "pipe:0", "-i", str(src),
            "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "aac", "-c:v", "libx264", "-preset", "veryfast",
            "-crf", "17", "-threads", "4", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(target)]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as proc:

@@ -72,6 +72,10 @@ def detect_game(prompt):
     normalized = re.sub(r"[^\w]+", " ", prompt.casefold())
     found = set()
     for name, game in names.items():
+        # The slug alone is valid as a game selection. In prose it usually names
+        # the road surface, so require a title alias such as "Asphalt Legends".
+        if name == "asphalt" and not re.match(r"^asphalt(?:$| gameplay\b)", normalized.strip()):
+            continue
         phrase = re.sub(r"[^\w]+", " ", name).strip()
         if phrase.isascii():
             if re.search(r"(?<![a-z0-9])" + re.escape(phrase) + r"(?![a-z0-9])", normalized):

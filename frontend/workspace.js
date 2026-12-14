@@ -685,7 +685,8 @@ function renderOverlay() {
   const scale = Math.min(svg.clientWidth / c.width, svg.clientHeight / c.height) || 1;
   const stroke = Math.max(c.width / 380, 1.5 / scale),
     font = Math.max(c.width / 85, 11 / scale);
-  function box(o, colour, label, beside = false) {
+  const captions = [];
+  function box(o, colour, label, beside = false, below = false) {
     const b = o.bbox_xyxy;
     if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite))
       return "";
@@ -700,17 +701,52 @@ function renderOverlay() {
       Math.max(font * 2.3, Math.min(22, String(label).length) * font * 0.84),
     );
     let labelX = Math.min(x, c.width - labelWidth);
-    if (beside) {
+    if (below && d + font * 1.65 < c.height) {
+      textY = d + font * 1.25;
+    } else if (beside) {
       const gap = font * 0.3;
       if (r + gap + labelWidth <= c.width || x >= labelWidth + gap) {
         labelX = r + gap + labelWidth <= c.width ? r + gap : x - labelWidth - gap;
         textY = Math.min(c.height - font * 0.35, y + font);
       }
     }
-    return `<g><rect x="${x}" y="${y}" width="${Math.max(0, r - x)}" height="${Math.max(0, d - y)}" fill="none" stroke="${colour}" stroke-width="${stroke}"/><rect x="${labelX}" y="${textY - font}" width="${labelWidth}" height="${font * 1.35}" fill="${colour}"/><text x="${labelX + font * 0.2}" y="${textY}" fill="#172111" font-size="${font}">${caption}</text></g>`;
+    if (o.track_id) {
+      // Keep labels legible when a row of distant targets shares the same horizon.
+      labelX = Math.max(0, Math.min((x+r-labelWidth)/2, c.width-labelWidth));
+      const step = font * 1.55;
+      const fits = top => top >= 0 && top+step < c.height && !captions.some(([l,t,right]) =>
+        l < labelX+labelWidth+stroke && right+stroke > labelX && Math.abs(t-top)<step);
+      for (let i=0; i<12; i++) {
+        const top = y - (i+1)*step;
+        if (fits(top)) { textY=top+font; break; }
+        if (fits(d+stroke+i*step)) { textY=d+stroke+i*step+font; break; }
+      }
+      captions.push([labelX,textY-font,labelX+labelWidth]);
+    }
+    return `<g>${o.track_id ? `<title>${h(o.category)} · ${h(o.track_id)}</title>` : ""}<rect x="${x}" y="${y}" width="${Math.max(0, r - x)}" height="${Math.max(0, d - y)}" fill="none" stroke="${colour}" stroke-width="${stroke}"/><rect x="${labelX}" y="${textY - font}" width="${labelWidth}" height="${font * 1.35}" fill="${colour}"/><text x="${labelX + font * 0.2}" y="${textY}" fill="#172111" font-size="${font}">${caption}</text></g>`;
   }
   const focused = frameLabelFocus?.id === c.id && frameLabelFocus.sha === c.after_sha256 && state.mode === "after"
     ? box(frameLabelFocus, "#72eafa", frameLabelFocus.label, true) : "";
+  const plan = $("[data-layout-toggle][aria-pressed=true]")?.plan;
+  const checks = !state.predRun && plan?.id === c.id && plan.sha === c.after_sha256 ? plan.checks : null;
+  const plannedRects = (checks || []).map((row,i) => {
+    const b = row.planned_xyxy;
+    if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return "";
+    const [x,y,r,d] = b;
+    return `<g><rect data-planned-box x="${x}" y="${y}" width="${r-x}" height="${d-y}" fill="none"
+      stroke="#72eafa" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>
+      <text x="${x}" y="${Math.max(font, y-font*.4)}" font-size="${font}" fill="#72eafa" stroke="#101411"
+      stroke-width="${font*.23}" paint-order="stroke">#${i+1}</text></g>`;
+  }).join("");
+  const people = !state.predRun && (state.boxes || checks)
+    ? (checks ? c.reviewedPlayers : c.reviewedTargets) ?? c.reviewedPlayers ?? peopleDetection(c)?.objects ?? [] : [];
+  const peopleRects = people.map(o => {
+    const n = checks?.findIndex(row=>row.observed_id === o.id) ?? -1;
+    const name = {player:"Player",pedestrian:"Pedestrian",person:"Person",vehicle:"Vehicle"}[o.category] || o.id;
+    const label = o.track_id ? name[0]+" "+o.track_id.slice(-5) : name;
+    const colour = o.track_status==="uncertain" ? "#ff8383" : o.category==="vehicle" ? "#71e4de" : "#ffbd72";
+    return box(o,colour,n < 0 ? label : `#${n+1} ${label}`,true, n >= 0);
+  }).join("");
   const ocrRects = state.ocr && !state.predRun ? (c.textBoxes || []).map(row => {
     const [x,y,r,b] = row.bbox_xyxy;
     return `<rect data-ocr-box x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="none" stroke="#71dbff" stroke-width="1" vector-effect="non-scaling-stroke"><title>${h(row.text)}</title></rect>`;
@@ -722,17 +758,16 @@ function renderOverlay() {
               bbox_xyxy,
               category: "运行参考",
             }))
-          : objectList(c)
+          : objectList(c).filter(o => state.predRun || c.reviewedTargets == null ||
+              c.showEditProposals || FrameExport.isReferenceBox(c,o))
         ).map(o => {
           const candidate = !state.predRun && !FrameExport.isReferenceBox(c, o);
           const label = (c.layout_plan_id || c.source_kind === "model_edit") && o.id;
           return box(o, candidate ? "#ffbd72" : "#adff54", label || o.category || "参考");
         }),
         ...predictions.map((p, i) => box(p, "#76dbef", `P${i + 1}`)),
-        ...(!state.predRun ? c.reviewedPlayers ?? peopleDetection(c)?.objects ?? [] : [])
-          .map((o) => box(o, "#ffbd72", o.category === "player" ? "Player" : o.id, true)),
       ].join("")
-    : "") + focused;
+    : "") + peopleRects + plannedRects + focused;
   svg.style.clipPath =
     state.mode === "compare" ? "inset(0 0 0 var(--cut))" : "none";
 }
@@ -2052,7 +2087,7 @@ document.addEventListener("click", async (e) => {
     if (
       state.boxes &&
       !objectList(getCase()).length &&
-      !((getCase()?.reviewedPlayers ?? peopleDetection(getCase())?.objects)?.length && !state.predRun) &&
+      !((getCase()?.reviewedTargets ?? getCase()?.reviewedPlayers ?? peopleDetection(getCase())?.objects)?.length && !state.predRun) &&
       !getPrediction(getCase())?.predictions?.length
     )
       toast("此样本暂无可显示的目标框");
@@ -2119,6 +2154,6 @@ async function boot() {
     $("#page-body").innerHTML =
       `<div class="empty">${h(e.message)}<br>${btn("重新连接", "retry", "secondary", "work")}</div>`;
   }
-  if (showSettings && !dialog.open) openApiSettings();
+  if (showSettings && !dialog.open) openApiSettings(showSettings);
 }
 boot();

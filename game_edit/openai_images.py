@@ -79,11 +79,13 @@ def _edit_request(image_bytes, mime_type, instruction, api_key, model, *, backgr
     return request
 
 
-def _decode_image(raw: bytes) -> bytes:
+def _decode_image(raw: bytes, *, model=None, provider=None) -> bytes:
     try:
         result = json.loads(raw)
     except (ValueError, RecursionError):
         raise OpenAIImageError("OpenAI 返回了无效的 JSON 响应。") from None
+    from . import api_usage
+    api_usage.record(provider, model, "image", result)
     data = result.get("data") if isinstance(result, dict) else None
     if not isinstance(data, list) or not data or not isinstance(data[0], dict):
         raise OpenAIImageError("OpenAI 未返回图片。")
@@ -104,7 +106,7 @@ def _decode_image(raw: bytes) -> bytes:
     return image_bytes
 
 
-def _send(request: Request) -> bytes:
+def _send(request: Request, *, model, provider=None) -> bytes:
     try:
         with build_opener(_NoRedirects()).open(request, timeout=300) as response:
             raw = response.read(_MAX_RESPONSE_BYTES + 1)
@@ -125,22 +127,24 @@ def _send(request: Request) -> bytes:
         raise OpenAIImageError("OpenAI 请求编码无效，请检查配置。") from None
     if len(raw) > _MAX_RESPONSE_BYTES:
         raise OpenAIImageError("OpenAI 响应超过大小上限。")
-    return _decode_image(raw)
+    if not provider:
+        provider = "openai" if request.full_url in (EDITS_URL, GENERATIONS_URL) else "compatible"
+    return _decode_image(raw, model=model, provider=provider)
 
 
 def edit_image(
     image_bytes: bytes, mime_type: str, instruction: str, *, api_key: str, model: str,
     background: str | None = None, size: str | None = None, quality: str | None = None, mask_png: bytes | None = None,
-    endpoint: str = EDITS_URL, guides=(),
+    endpoint: str = EDITS_URL, guides=(), provider=None,
 ) -> bytes:
     """Upload one screenshot and its instruction, returning the edited PNG bytes."""
     request = _edit_request(image_bytes, mime_type, instruction, api_key, model,
                             background=background, size=size, quality=quality, mask_png=mask_png,
                             endpoint=endpoint, guides=guides)
-    return _send(request)
+    return _send(request, model=model, provider=provider)
 
 
-def generate_image(prompt: str, *, api_key: str, model: str, size="1536x1024", endpoint=GENERATIONS_URL) -> bytes:
+def generate_image(prompt: str, *, api_key: str, model: str, size="1536x1024", endpoint=GENERATIONS_URL, provider=None) -> bytes:
     """Request one landscape PNG from text alone."""
     if not api_key.strip() or not model.strip() or not prompt.strip():
         raise OpenAIImageError("OpenAI 场景生成需要 API Key、模型 ID 和提示词。")
@@ -148,4 +152,4 @@ def generate_image(prompt: str, *, api_key: str, model: str, size="1536x1024", e
     request = Request(endpoint, data=json.dumps(body).encode(), method="POST",
                       headers={"Content-Type": "application/json", "Accept": "application/json"})
     request.add_unredirected_header("Authorization", f"Bearer {api_key.strip()}")
-    return _send(request)
+    return _send(request, model=model, provider=provider)

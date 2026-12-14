@@ -8,7 +8,7 @@ from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
-from . import gemini, gameplay_sources, hud_annotations
+from . import gemini, gameplay_sources, harness_policy, hud_annotations
 from .catalog import EditSource, RevisionConflict, digest
 from .images import as_png, compare_pixels, publish_bytes
 from .layout import _render_lock
@@ -266,6 +266,25 @@ def _paired(report, folder, source, candidate, user_reference, key):
     improved = (row["winner"] == label and row["intent_" + label.lower()] and bool(shared_evidence)
                 and "insufficient_evidence" not in (choice["status"], other["status"])
                 and choice["score"] > other["score"] and not (other["status"] == "pass" and choice["status"] != "pass"))
+    if harness_policy.enabled():
+        # The same independent comparison already describes both frames. Do
+        # not buy a third review or trust a higher scalar score on its own.
+        old = {issue["aspect"] for issue in other["issues"]}
+        new = {issue["aspect"] for issue in choice["issues"]}
+        original_misses = {issue["requirement"] for issue in other["brief_issues"]}
+        misses = {issue["requirement"] for issue in choice["brief_issues"]}
+        reasons = []
+        if new - old:
+            reasons.append("new_visual_defect")
+        if misses - original_misses:
+            reasons.append("new_instruction_miss")
+        if shared_evidence and not ({aspect for aspect, _ in shared_evidence} - new):
+            reasons.append("no_target_defect_resolved")
+        if not improved:
+            reasons.append("no_supported_win")
+        choice.update(rollback_reasons=reasons, introduced_aspects=sorted(new-old),
+                      introduced_instruction_misses=sorted(misses-original_misses))
+        improved = not reasons
     choice.update(preferred="candidate" if row["winner"] == label else "tie" if row["winner"] == "tie" else "original",
                   original_score=other["score"], original_status=other["status"], original_issues=other["issues"],
                   original_brief_issues=other["brief_issues"], intent_preserved=row["intent_" + label.lower()],

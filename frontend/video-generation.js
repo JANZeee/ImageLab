@@ -45,8 +45,8 @@ function watchVideoTasks() {
 
 function videoModal(taskId, previous = null) {
   const config = state.config.video_generation;
-  if (!config) {
-    modal("生成视频", '<p class="form-help">请重启本地工作台以启用视频生成。</p>');
+  if (!config?.selective_analysis) {
+    modal("生成视频", '<p class="form-help">请重启本地工作台，启用按需视频分析。</p>');
     return;
   }
   if (!config.available) {
@@ -69,7 +69,7 @@ function videoModal(taskId, previous = null) {
       <label>视频时长<select name="seconds">${options}</select></label>
     </div>
     <p class="form-help">生成将调用 Gemini API，按服务商费率计费。</p>
-    <p class="form-help">完成后自动在本地逐帧标注并合成四宫格，首次使用需下载模型。</p>
+    <p class="form-help">默认仅生成视频。完成后可选择需要的逐帧分析项目。</p>
     ${formEnd("生成视频")}</form>`);
   const form = $("#video-generator"), file = form.elements.source_image;
   const remove = $("#remove-video-source"), art = $(".video-ref", form);
@@ -122,19 +122,19 @@ function renderVideoTask(body, task) {
   const url = packUrl(`/api/videos/${task.id}/clip.mp4`);
   body.innerHTML = `<section class="video-workspace">
     <div class="video-meta">${icon("video")}<strong>Gemini Omni 1.2 Flash</strong>
-      <span>720p　·　${v.seconds} s</span></div>
+      <span>720p　·　${v.seconds} s</span>
+      ${ready ? `<button type="button" class="btn secondary" id="video-frame" title="提取单帧将新建图片任务并自动标注，可能产生 API 费用。" disabled>${icon("scene")}<span>提取当前帧</span></button>
+        <a class="btn lime" download="${h(task.id)}.mp4" href="${h(url)}">${icon("download")}<span>下载 MP4</span></a>` : ""}</div>
     ${ready ? `<video id="generated-clip" src="${h(url)}" controls playsinline preload="auto"></video>`
       : `<div class="video-pending" role="status">${failed ? icon("video") : '<div class="video-spinner"></div>'}
         <h2>${failed ? "视频未生成" : "正在生成视频"}</h2>
         <p>${failed ? h(v.error) : "可以切换任务，生成完成后从左侧任务列表查看。"}</p></div>`}
     ${ready ? '<div id="video-analysis" aria-live="polite"></div>' : ""}
+    <p class="form-help" id="video-notice" role="status">${ready ? "提取单帧将新建图片任务并自动标注，可能产生 API 费用。" : ""}</p>
     <div class="video-actions">
       <div><small>视频描述</small><p data-i18n-skip>${h(v.prompt)}</p></div>
-      ${ready ? `<button type="button" class="btn secondary" id="video-frame" disabled>${icon("scene")}<span>提取当前帧</span></button>
-        <a class="btn lime" download="${h(task.id)}.mp4" href="${h(url)}">${icon("download")}<span>下载 MP4</span></a>`
-        : failed ? '<button type="button" class="btn secondary" id="video-retry">新建视频任务</button>' : ""}
+      ${failed ? '<button type="button" class="btn secondary" id="video-retry">新建视频任务</button>' : ""}
     </div>
-    <p class="form-help" id="video-notice" role="status">${ready ? "提取的画面会作为新图像任务打开，自动运行标注。" : ""}</p>
   </section>`;
   const notice = $("#video-notice");
   if (ready) {

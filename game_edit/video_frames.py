@@ -43,10 +43,16 @@ def _valid(box, w, h):
     return 0 <= x < r <= w and 0 <= y < b <= h
 
 
-def analyze(src, work, progress):
+FEATURES = ("people", "ocr", "depth", "segmentation")
+
+
+def analyze(src, work, progress, features=FEATURES):
+    """Decode once and invoke only opted-in models. Each profile has its own checkpoints."""
     import imageio_ffmpeg as ff
     work.mkdir(exist_ok=True, parents=True)
-    people_detector.install_model()
+    if "people" in features:
+        people_detector.install_model()
+    dense = "depth" in features or "segmentation" in features
     with closing(ff.read_frames(str(src), pix_fmt="rgb24")) as frames, ThreadPoolExecutor(3) as pool:
         meta = next(frames)
         w, h = meta["size"]
@@ -61,23 +67,30 @@ def analyze(src, work, progress):
             path = work / f"{i:04d}.npz"
             record = path.with_suffix(".json")
             sha = digest(pixels)
-            item = json.loads(record.read_bytes()) if path.is_file() and record.is_file() else {}
-            if item.get("rgb_sha256") != sha or item.get("words") is None:
+            item = json.loads(record.read_bytes()) if record.is_file() and (not dense or path.is_file()) else {}
+            if item.get("rgb_sha256") != sha or ("ocr" in features and item.get("words") is None):
                 image = Image.frombytes("RGB", (w, h), pixels)
                 if item.get("rgb_sha256") != sha:
-                    dense = pool.submit(_features, image)
-                    depth = pool.submit(perception_models.depth, image)
-                    people = pool.submit(_detect, image)
-                    words = _ocr(image)
-                    sem, inst, objects, labels = dense.result()
-                    if not i:
-                        write_json(work / "classes.json", labels)
-                    with tempfile.NamedTemporaryFile(dir=work, delete=False) as out:
-                        np.savez(out, semantic=sem.astype("uint8"), instances=inst.astype("uint8"),
-                                 depth=depth.result().astype("<f4"))
-                    os.replace(out.name, path)
-                    item = dict(index=i, time_s=round(i/fps, 6), rgb_sha256=sha,
-                                instances=objects, people=people.result(), words=words)
+                    item = dict(index=i, time_s=round(i/fps, 6), rgb_sha256=sha)
+                    seg = pool.submit(_features, image) if "segmentation" in features else None
+                    depth = pool.submit(perception_models.depth, image) if "depth" in features else None
+                    people = pool.submit(_detect, image) if "people" in features else None
+                    if "ocr" in features:
+                        item["words"] = _ocr(image)
+                    maps = {}
+                    if seg is not None:
+                        sem, inst, item["instances"], labels = seg.result()
+                        if not i:
+                            write_json(work / "classes.json", labels)
+                        maps.update(semantic=sem.astype("uint8"), instances=inst.astype("uint8"))
+                    if depth is not None:
+                        maps["depth"] = depth.result().astype("<f4")
+                    if people is not None:
+                        item["people"] = people.result()
+                    if maps:
+                        with tempfile.NamedTemporaryFile(dir=work, delete=False) as out:
+                            np.savez(out, **maps)
+                        os.replace(out.name, path)
                 else:
                     item["words"] = _ocr(image)
                 write_json(record, item)
@@ -85,4 +98,4 @@ def analyze(src, work, progress):
             progress(count, max(count, estimate))
         if not count:
             raise ValueError("Empty video")
-    return {"width": w, "height": h, "fps": fps, "frames": count}
+    return {"width": w, "height": h, "fps": fps, "frames": count, "features": list(features)}

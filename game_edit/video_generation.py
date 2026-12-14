@@ -27,7 +27,8 @@ _SLOT = threading.BoundedSemaphore(2)
 def config():
     # Always resolve the Google connection, even if another provider handles review.
     return {"model": MODEL, "available": bool(model_key(DEFAULT_VISION_MODEL)),
-            "annotations": True, "durations": list(DURATIONS), "resolution": "720p"}
+            "annotations": True, "selective_analysis": True,
+            "durations": list(DURATIONS), "resolution": "720p"}
 
 
 def _poll(key, ident):
@@ -42,6 +43,9 @@ def _poll(key, ident):
         if len(raw) <= limit:
             result = json.loads(raw)
             if isinstance(result, dict):
+                if result.get("status") not in ("queued", "in_progress", "running"):
+                    from . import api_usage
+                    api_usage.record("gemini", MODEL, "video", result)
                 return result
     except HTTPError as exc:
         raise gemini.GeminiError(gemini.http_error_summary(exc)) from None
@@ -92,8 +96,6 @@ def _render(folder, receipt, key, image):
             receipt.update(status="failed", error="视频生成失败，请检查网络和本地存储空间。")
         receipt["updated_at"] = datetime.now(UTC).isoformat()
         write_json(folder / "video.json", receipt)
-        if receipt["status"] == "ready":
-            video_annotations.enqueue(folder, receipt["sha256"])
     finally:
         _SLOT.release()
 
@@ -144,13 +146,19 @@ def submit(catalog, data):
 
 
 def annotate(catalog, data):
-    if set(data) != {"task_id", "sha256"}:
+    if set(data) - {"features"} != {"task_id", "sha256"}:
         raise ValueError("请提供视频任务和文件摘要。")
+    # Old clients had one explicit 'annotate all' action. Generating a video
+    # itself never calls this endpoint or installs analysis models.
+    features = video_annotations.normalize(data.get("features", list(video_annotations.FEATURES)))
     tid = data["task_id"]
     record = tasks.get(catalog, tid).get("video")
     if not record or record["status"] != "ready" or record["sha256"] != data["sha256"]:
         raise RevisionConflict("视频尚未就绪或内容已变更。")
-    video_annotations.enqueue(catalog.runs / "videos" / tid, record["sha256"])
+    current = record["annotations"]
+    if current["status"] in video_annotations.ACTIVE and current["features"] != features:
+        raise RevisionConflict("视频正在分析，请等待当前任务完成。")
+    video_annotations.enqueue(catalog.runs / "videos" / tid, record["sha256"], features)
     return tasks.get(catalog, tid)
 
 
@@ -164,7 +172,10 @@ def stream(handler, catalog, tid, filename="clip.mp4"):
         expected = record["annotations"]["sizes"][filename]
     else:
         raise FileNotFoundError
-    path = catalog.runs / "videos" / tid / filename
+    folder = catalog.runs / "videos" / tid
+    if filename != "clip.mp4":
+        folder = video_annotations.output_dir(folder, record["sha256"], record["annotations"]["features"])
+    path = folder / filename
     size = path.stat().st_size
     if size != expected:
         raise FileNotFoundError

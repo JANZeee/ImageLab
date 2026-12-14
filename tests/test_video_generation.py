@@ -94,7 +94,31 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(self.finish()["status"], "ready")
             video.submit(self.catalog, self.data)
             generate.assert_called_once()
-        self.enqueue.assert_called_once_with(self.catalog.runs / "videos" / self.tid, video.digest(self.clip))
+        self.enqueue.assert_not_called()
+        self.assertTrue(video.config()["selective_analysis"])
+        self.assertEqual(self.finish()["annotations"], {"status":"idle"})
+        payload = {"task_id":self.tid, "sha256":video.digest(self.clip)}
+        for invalid in [None, True, 4, "depth", [], ["other"], ["people", "people"], [["depth"]]]:
+            with self.assertRaises(ValueError):
+                video.annotate(self.catalog, {**payload, "features":invalid})
+        with self.assertRaises(RevisionConflict):
+            video.annotate(self.catalog, {**payload, "sha256":"mismatch", "features":["ocr"]})
+        self.enqueue.assert_not_called()
+        headers = {"Content-Type":"application/json"}
+        conn.request("POST", "/api/videos/annotate", json.dumps({**payload, "features":[]}), headers)
+        reply = conn.getresponse()
+        self.assertEqual(reply.status, 400)
+        reply.read()
+        self.enqueue.assert_not_called()
+        conn.request("POST", "/api/videos/annotate",
+                     json.dumps({**payload,"features":["segmentation","depth"]}), headers)
+        reply = conn.getresponse()
+        self.assertEqual(reply.status, 202)
+        reply.read()
+        self.enqueue.assert_called_once_with(self.catalog.runs / "videos" / self.tid, video.digest(self.clip),
+                                             ["depth","segmentation"])
+        video.annotate(self.catalog, payload)
+        self.assertEqual(self.enqueue.call_args.args[2],list(video.video_annotations.FEATURES))
         for byte_range, code, expected in [
             (None, 200, self.clip), ("bytes=4-7", 206, b"ftyp"), ("bytes=-4", 206, b"0000"),
             ("bytes=12-", 206, self.clip[12:]), ("bytes=999-", 416, b"")
@@ -106,3 +130,27 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(reply.read(), expected)
             if byte_range:
                 self.assertTrue(reply.getheader("Content-Range").endswith(f"/{len(self.clip)}"))
+
+
+        # A selected profile must stream its own artifacts, never those of a prior full run.
+        root = self.catalog.runs / "videos" / self.tid
+        partial = video.video_annotations.output_dir(root, payload["sha256"], ["depth"])
+        partial.mkdir(parents=True)
+        for filename in video.video_annotations.FILES:
+            (root/filename).write_bytes(b"older")
+            (partial/filename).write_bytes(b"depth")
+        video.video_annotations._save(partial, payload["sha256"], "ready",
+                                      features=["depth"], sizes={k:5 for k in video.video_annotations.FILES})
+        video.write_json(root/"analysis-selection.json",
+                         {"features":["depth"], "video_sha256":payload["sha256"]})
+        for filename in video.video_annotations.FILES:
+            conn.request("GET", f"/api/videos/{self.tid}/{filename}")
+            reply = conn.getresponse()
+            self.assertEqual(reply.status, 200)
+            self.assertEqual(reply.read(), b"depth")
+
+    def test_receipt_poll_recovers_from_windows_sharing_error(self):
+        path = Mock()
+        path.read_bytes.side_effect = [PermissionError(13,"busy"), b'{"status":"ready"}']
+        self.assertEqual(video.video_annotations.read_receipt(path), {"status":"ready"})
+        self.assertEqual(path.read_bytes.call_count, 2)

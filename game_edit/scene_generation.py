@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from PIL import Image
 
-from . import gemini, hud_plan, page_plan, scene_quality
+from . import acceptance, gemini, harness_policy, hud_plan, page_plan, people_plan, scene_quality
 from .catalog import Catalog, MAX_PIXELS, RevisionConflict, clean_text, digest, optional_title, upload_png
 from .images import as_png, publish_bytes
 from .model_policy import gemini_key, image_model, image_key, provider_for
@@ -28,6 +28,8 @@ def config() -> dict:
         "native_hud": True,
         "page_plan_version": page_plan.VERSION,
         "plan_preview": True,
+        "enhanced_harness": harness_policy.enabled(),
+        "people_planning": True,
         "presets": json.loads(PRESETS.read_bytes()),
     }
 
@@ -54,23 +56,33 @@ def reference_options(payload):
 def plan_preview(catalog, data):
     from .reference_library import intent_plan
 
-    if "prompt" not in data or data.keys() - {"prompt", "page_plan_override"}:
+    if "prompt" not in data or data.keys() - {"prompt", "page_plan_override", "aspect_ratio"}:
         raise ValueError("请提供场景描述以预览生成计划。")
     override = page_plan.validate_override(data["page_plan_override"]) if "page_plan_override" in data else None
     clean_text(data["prompt"], "场景提示词", 8000)
-    return {"page_plan": intent_plan(catalog.dataset, data["prompt"], override=override)}
+    page = intent_plan(catalog.dataset, data["prompt"], override=override)
+    result = {"page_plan": page, "people_plan": people_plan.prepare(data["prompt"], page, data.get("aspect_ratio", "3:2"))}
+    if checklist := acceptance.plan(data["prompt"], mode="generate"):
+        result["acceptance_plan"] = checklist
+    return result
 
 
 def reference_preview(catalog, data):
+    from . import auto_reference
     from .reference_library import select_reference
 
     data = dict(data)
+    memory = data.pop("use_game_memory", True)
+    if type(memory) is not bool:
+        raise ValueError("请选择是否使用游戏记忆。")
     policy = data.pop("reference_policy", "auto")
     if policy not in ("auto", "none"):
         raise ValueError("参考预览支持自动选图或纯文本。")
     result = plan_preview(catalog, data)
     correction = {"plan": result["page_plan"]} if "page_plan_override" in data else {}
-    png, result["selection"] = select_reference(catalog.dataset, data["prompt"], policy, **correction)
+    selected = select_reference(catalog.dataset, data["prompt"], policy, **correction)
+    png, result["selection"] = auto_reference.extend(
+        catalog, selected, result["page_plan"], data["prompt"], data.get("aspect_ratio", "3:2"), memory)
     if png:
         with Image.open(BytesIO(png)) as image:
             image.thumbnail((480, 270))
@@ -119,6 +131,13 @@ def _reference_input(catalog, spec):
 def saved_reference(pair):
     """Read the immutable model input for a generated case, verifying both records."""
     generation = pair.data.get("generation", {})
+    if guide := generation.get("people_guide"):
+        try:
+            actual = digest(pair.asset("people-guide").read_bytes())
+        except (KeyError, ValueError, OSError):
+            raise RevisionConflict("找不到该次生成的人物轮廓图。") from None
+        if actual != guide.get("sha256") or actual != pair.data.get("people-guide_sha256"):
+            raise RevisionConflict("人物轮廓图与生成记录不一致。")
     reference = generation.get("reference")
     selection = generation.get("reference_selection", {})
     if selection.get("status") == "selected" and (
@@ -159,8 +178,15 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
              paired_text_case=None) -> dict:
     payload = reference_options(payload)
     if payload.keys() - {"prompt", "provider", "title", "preset_id", "request_id", "seed", "aspect_ratio", "reference",
-                         "reference_policy", "reference_seed", "use_game_memory", "plan_hud", "page_plan_override"}:
+                         "reference_policy", "reference_seed", "use_game_memory", "plan_hud", "page_plan_override",
+                         "people_layout", "people_guide"}:
         raise ValueError("场景生成请求包含未知参数。")
+    guide_enabled = payload.get("people_guide", False)
+    if type(guide_enabled) is not bool or (guide_enabled and (verbatim_prompt or paired_text_case is not None)):
+        raise ValueError("当前生成模式不支持人物轮廓引导。")
+    if "people_layout" in payload and (not isinstance(payload["people_layout"], list)
+                                      or verbatim_prompt or paired_text_case is not None):
+        raise ValueError("请检查人物布局参数或生成模式。")
     use_memory = payload.get("use_game_memory", True)
     override = payload.get("page_plan_override")
     if override and verbatim_prompt:
@@ -220,6 +246,10 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
                            "model_prompt_sha256": digest(paired_generation["model_prompt"].encode())})
         if override:
             fields.append({"page_plan_override": override})
+        if guide_enabled:
+            fields.append("people_guide_v1")
+        if "people_layout" in payload:
+            fields.append({"people_layout":payload["people_layout"]})
         if plan_hud:
             fields.append("planned_hud_v1")
         if not use_memory:
@@ -253,6 +283,10 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
             reference["source_case_ids"] = known_cases
     from .reference_library import intent_plan
     plan = None if verbatim_prompt else intent_plan(catalog.dataset, prompt, override=override)
+    placement = (paired_generation.get("people_plan") if paired_generation else
+                 people_plan.prepare(prompt, plan, ratio, payload.get("people_layout")))
+    if guide_enabled and not placement:
+        raise ValueError("请先设置人物框再启用轮廓引导。")
     if plan and plan["game"] == "cs2" and not reference and policy is None:
         policy = "none"
     lookup_policy = policy or ("auto" if plan and not reference else None)
@@ -262,6 +296,10 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         selection_seed = payload.get("reference_seed", request_id or case_id) if policy == "random" else ""
         reference_png, selection = select_reference(catalog.dataset, prompt, lookup_policy, selection_seed,
                                                     **({"plan": plan} if override else {}))
+        if policy == "auto" and plan:
+            from . import auto_reference
+            reference_png, selection = auto_reference.extend(
+                catalog, (reference_png, selection), plan, prompt, ratio, use_memory)
         if policy == "random":
             selection = {**selection, "selection_seed": selection_seed}
         if (selection["status"] == "selected") != (reference_png is not None):
@@ -324,6 +362,9 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         page_guidance = page_plan.draw_guidance(plan)
         if page_guidance:
             guidance = page_guidance
+        elif selection and selection.get("style_only"):
+            from .auto_reference import STYLE
+            guidance += "\n" + STYLE
         elif policy:
             guidance += (
                 " If a reference image is supplied, use its gameplay camera, screen-space scale, rendering "
@@ -346,6 +387,10 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         model_prompt = paired_generation["model_prompt"]
     generation = {"provider": provider, "model": model, "prompt": prompt, "model_prompt": model_prompt,
                   "mode": "reference" if reference else "text", "preset_id": preset_id, "aspect_ratio": ratio}
+    if not verbatim_prompt and (checklist := acceptance.plan(effective_brief, mode="generate")):
+        generation["acceptance_plan"] = checklist
+    if placement:
+        generation["people_plan"] = placement
     if paired_generation:
         generation["paired_text_case"] = paired_text_case
     if plan:
@@ -361,7 +406,8 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
     attachments = {"reference.png": reference_png} if reference else {}
     try:
         if plan_hud:
-            requested = hud_plan.prepare(effective_brief, key, reference=reference_png, memory=memory, ratio=ratio, page=plan)
+            hud_reference = None if selection and selection.get("style_only") else reference_png
+            requested = hud_plan.prepare(effective_brief, key, reference=hud_reference, memory=memory, ratio=ratio, page=plan)
             expectations = {"mode": requested["mode"], "model": requested["model"], "fields": [
                 {k: f[k] for k in ("key", "text", "region")} for f in requested["fields"]]}
             if expectations["fields"]:
@@ -371,7 +417,28 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
             elif expectations["mode"] == "hidden":
                 model_prompt += "\nShow the requested HUD-free gameplay view."
             generation.update(hud_expectations=expectations, model_prompt=model_prompt)
-        if reference:
+        if placement and not paired_generation:
+            model_prompt += people_plan.guidance(placement)
+            generation["model_prompt"] = model_prompt
+        if guide_enabled:
+            guide = people_plan.silhouette_guide(placement, ratio)
+            attachments["people-guide.png"] = guide
+            model_prompt += ("\nThe last input is a spatial control mask in exact image coordinates. "
+                "Fill the entire canvas with the original game scene. Replace each white silhouette "
+                "with a realistic in-world character at EXACTLY the same position and scale. Lock "
+                "the crown of the head and contact points of the feet. Preserve the gaps between "
+                "bodies. Do not zoom, crop or shift the mask. Render the full scene in color, "
+                "without any traces of the mask, outlines or extra human figures anywhere."
+                + (" Use the first input only for visual style, not character locations." if reference else ""))
+            raw, details = gemini.generate_with_people_guide(guide, model_prompt, reference=reference_png,
+                                                           api_key=key, model=model, aspect_ratio=ratio)
+            image = as_png(raw, preserve_png=True)
+            generation.update(people_guide={"sha256":digest(guide),"version":1}, model_prompt=model_prompt,
+                              mode="reference" if reference else "layout", native_output_sha256=digest(raw),
+                              provider_receipt=details)
+            if reference:
+                generation["reference"] = reference
+        elif reference:
             raw, details = gemini.generate_from_reference_with_details(
                 reference_png, "image/png", model_prompt, api_key=key, model=model, aspect_ratio=ratio)
             image = as_png(raw, preserve_png=True)

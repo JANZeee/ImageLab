@@ -13,7 +13,7 @@
     "实例候选": "Instance candidates", "复查支持": "Supported", "复查后的实例": "Reviewed instances",
     "实例复查未完成，原始预测已保存。": "Instance review is incomplete. Raw predictions are available.",
     "实例分割": "Instance masks", "HUD 覆盖区": "Known HUD coverage", "语义类别": "Classes",
-    "可见实例": "Instances", "已核对 HUD": "Verified HUD", "下载感知数据包": "Download dataset",
+    "可见实例": "Instances", "感知包内 HUD": "HUD in layer ZIP", "下载感知数据包": "Download dataset",
     "深度越亮越近。已定位的 HUD 遮挡区不参与场景标注。": "Brighter depth is nearer. Localized HUD regions are excluded from scene labels.",
     "查看标签 JSON": "View labels JSON", "正在生成深度与分割…": "Estimating depth and segmentation…",
     "生成感知数据": "Generate perception data", "重试感知标注": "Retry annotations",

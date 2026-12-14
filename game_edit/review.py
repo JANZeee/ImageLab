@@ -6,7 +6,7 @@ from io import BytesIO
 
 from PIL import Image, ImageOps
 
-from . import scene_quality
+from . import acceptance, scene_quality
 from .edited_object_boxes import refine_insertions
 from .gemini import GeminiError, image_part, interact
 from .model_policy import DEFAULT_VISION_MODEL
@@ -154,6 +154,7 @@ def _registered_views(before, after, focus):
 def review_edit(
     before: bytes | None, before_mime: str, after_png: bytes, intent: str, *, api_key: str, model: str,
     focus: dict | None = None, scene_reference: bool = False, scene_profile: str | None = None,
+    style_only: bool = False,
 ) -> dict:
     """Return a validated review with half-open pixel boxes on the final PNG."""
     with Image.open(BytesIO(after_png), formats=["PNG"]) as edited:
@@ -178,7 +179,14 @@ def review_edit(
                   "用中文给出具体可见证据，不确定项标 needs_review。"
                   "annotations 只列成图中明确要求标注的对象，以 0–1000 [ymin,xmin,ymax,xmax] 表示。"
                   "\n场景描述：\n" + intent)
-        inputs = [{"type": "text", "text": "图一，生成参考截图"}, image_part(before, before_mime)]
+        if style_only:
+            prompt = ("图一仅供画风参考，可能使用宣传镜头。图二为待审查的完整游戏画面。"
+                      "scene_preserved 只比较色彩、材质与渲染风格。不得用图一判断构图、镜头尺度、HUD 布局或数字。"
+                      "intent_match 按用户要求和正常游玩画面检查图二的视角、比例、内容和界面。"
+                      "以中文描述可见证据，不确定项标 needs_review。仅标注图二中明确要求的对象，"
+                      "坐标使用归一化 0–1000 [ymin,xmin,ymax,xmax]。\n场景描述：\n" + intent)
+        label = "图一，画风参考" if style_only else "图一，生成参考截图"
+        inputs = [{"type": "text", "text": label}, image_part(before, before_mime)]
     elif before is None:
         prompt = ("你正在检查一张根据提示词生成的独立游戏场景。intent_match 检查场景内容与文字约束，"
                   "scene_preserved 检查本张图的空间、构图和风格自洽性。请给出可见证据，不确定项标 needs_review。"
@@ -221,6 +229,9 @@ def review_edit(
                        "包括选区边缘和延伸到框外的部分。查找孤立的细长或碎片状残留、重影和接缝；"
                        "描述原图何处的内容在成图变成了什么。主体消失但仍有可辨残片属于未满足移除；"
                        "无法确认是否属于目标时给出具体位置并选 needs_review。")
+    checklist = acceptance.plan(intent, mode="generate" if before is None or scene_reference else "edit")
+    supplement, requested_schema = acceptance.judge_request(checklist, schema)
+    prompt += supplement
     blocks = interact(
         api_key=api_key,
         model=model,
@@ -231,7 +242,7 @@ def review_edit(
             image_part(after_png, "image/png"),
             *details,
         ],
-        response_format={"type": "text", "mime_type": "application/json", "schema": schema},
+        response_format={"type": "text", "mime_type": "application/json", "schema": requested_schema},
     )
     text_parts = [part.get("text") for part in blocks if part.get("type") == "text"]
     if not text_parts or not all(isinstance(text, str) for text in text_parts):
@@ -240,6 +251,8 @@ def review_edit(
         result = json.loads("".join(text_parts))
     except ValueError as exc:
         raise GeminiError("VLM 返回了无效的审查 JSON。") from exc
+    # Some compatible endpoints return only the old review schema. Do not infer a per-item pass.
+    atomic = acceptance.judge_result(checklist, result.pop("atomic_checks", None)) if checklist and isinstance(result, dict) else {}
     if not isinstance(result, dict) or (result.keys() != schema["properties"].keys()
             and (scene_profile or result.keys() != REVIEW_SCHEMA["properties"].keys())):
         raise GeminiError("VLM 审查报告的字段不完整或未知。")
@@ -267,6 +280,12 @@ def review_edit(
             states.append(item["status"])
             if item["status"] in ("fail", "needs_review"):
                 reasons.append(scene_quality.LABELS[name] + "：" + item["evidence"])
+    if atomic:
+        for item in checklist["items"]:
+            finding = atomic["checks"][item["id"]]
+            if finding["evidence"] and finding["status"] != "pass":
+                states.append(finding["status"])
+                reasons.append(item["text"][:70] + " — " + finding["evidence"])
     status = next(s for s in ("fail", "needs_review", "pass") if s in states)
     annotation_issue = None
     try:
@@ -284,6 +303,7 @@ def review_edit(
     return {
         "status": status,
         "checks": checks,
+        **({"atomic_review": atomic} if atomic else {}),
         **({"scene_checks": result["scene_checks"]} if scene_profile else {}),
         **({"scene_detail_views": detail_views} if detail_views else {}),
         **({"hud_checks": result["hud_checks"]} if "hud_checks" in result else {}),

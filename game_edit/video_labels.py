@@ -5,6 +5,7 @@ import numpy as np
 from PIL import Image
 
 from .experiment import _iou
+from .video_frames import FEATURES
 
 
 def _contained(inner, outer):
@@ -18,7 +19,7 @@ def _people(row, mask):
     # A tile ending halfway down a person can survive ordinary IoU suppression.
     # Assign at most one detection per matching instance, keeping complete bodies.
     persons = {}
-    for obj in row["instances"]:
+    for obj in row.get("instances", ()):
         if obj["class_id"] == 1:
             box = Image.fromarray(mask == obj["id"]).getbbox()
             if box:
@@ -74,18 +75,52 @@ def _supported(word, nearby):
     return votes >= 1
 
 
+def maps_for(work, meta, index):
+    """Validate requested maps only; sparse labels can run without any dense model."""
+    features = meta.get("features", FEATURES)
+    if "depth" not in features and "segmentation" not in features:
+        return None, None, None
+    with np.load(work / f"{index:04d}.npz") as data:
+        depth = data["depth"] if "depth" in features else None
+        sem = data["semantic"] if "segmentation" in features else None
+        inst = data["instances"] if "segmentation" in features else None
+    size = (meta["height"], meta["width"])
+    if (any(arr is not None and arr.shape != size for arr in (depth, sem, inst))
+            or (depth is not None and not np.isfinite(depth).all())):
+        raise ValueError("Inconsistent frame features")
+    return depth, sem, inst
+
+
 def collect(work, meta):
+    features = meta.get("features", FEATURES)
     rows, scale = [], []
     for i in range(meta["frames"]):
         row = json.loads((work / f"{i:04d}.json").read_bytes())
-        with np.load(work / f"{i:04d}.npz") as data:
-            depth, sem, inst = data["depth"], data["semantic"], data["instances"]
-            if (depth.shape != (meta["height"], meta["width"]) or sem.shape != depth.shape
-                    or inst.shape != depth.shape or not np.isfinite(depth).all() or row["index"] != i):
-                raise ValueError("Inconsistent frame features")
+        if row["index"] != i:
+            raise ValueError("Inconsistent frame index")
+        depth, _, inst = maps_for(work, meta, i)
+        if depth is not None:
             scale.append(depth[::12, ::12].ravel())
+        if "people" in features:
             row["detections"] = _people(row, inst)
         rows.append(row)
+    if "people" in features:
+        _track(rows)
+        for row in rows:
+            del row["detections"]
+    if "ocr" in features:
+        for i, row in enumerate(rows):
+            near = _neighbors(rows, i, 2)
+            row.update(ocr=[], ocr_review=[], ocr_available=row["words"] is not None)
+            for word in row["words"] or ():
+                row["ocr" if _supported(word, near) else "ocr_review"].append(word)
+        for row in rows:
+            del row["words"]
+    bounds = np.percentile(np.concatenate(scale), [.5, 99.9]).tolist() if scale else None
+    return rows, bounds
+
+
+def _track(rows):
     live, serial = {}, 0
     for i, row in enumerate(rows):
         near = _neighbors(rows, i, 2)
@@ -110,14 +145,7 @@ def collect(work, meta):
                 serial += 1
                 p["track_id"] = serial
             live[p["track_id"]] = (i, p["bbox_xyxy"])
-        row.update(people=people, people_review=review, ocr=[], ocr_review=[],
-                   ocr_available=row["words"] is not None)
-        for word in row["words"] or ():
-            row["ocr" if _supported(word, near) else "ocr_review"].append(word)
-    for row in rows:
-        del row["words"], row["detections"]
-    low, high = np.percentile(np.concatenate(scale), [.5, 99.9])
-    return rows, [float(low), float(high)]
+        row.update(people=people, people_review=review)
 
 
 def recover_gaps(rows, index, image):

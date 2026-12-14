@@ -99,6 +99,11 @@ def _views(width, height):
 
 
 def _predict_view(image, view, session, anchors):
+    for _, score, box in _predict_classes(image, view, session, anchors, {0}):
+        yield score, box
+
+
+def _predict_classes(image, view, session, anchors, classes):
     import numpy as np
 
     left, top, right, bottom = view
@@ -109,9 +114,10 @@ def _predict_view(image, view, session, anchors):
     tensor = np.full((1, 3, _INPUT, _INPUT), 114, dtype=np.float32)
     tensor[0, :, :size[1], :size[0]] = np.asarray(crop).transpose(2, 0, 1)
     outputs = session.run(None, {session.get_inputs()[0].name: tensor})[0][0]
-    # Class 0 is the COCO person class. Require it to be the best class.
-    scores = outputs[:, 4] * outputs[:, 5]
-    indices = np.flatnonzero((scores >= _SCORE_THRESHOLD) & (outputs[:, 5:].argmax(axis=1) == 0))
+    # Only the best COCO class per anchor may contribute to a proposal.
+    labels = outputs[:, 5:].argmax(axis=1)
+    scores = outputs[:, 4] * outputs[np.arange(len(outputs)), 5 + labels]
+    indices = np.flatnonzero((scores >= _SCORE_THRESHOLD) & np.isin(labels, list(classes)))
     for i in indices:
         x, y, stride = anchors[i]
         cx, cy = (outputs[i, :2] + [x, y]) * stride
@@ -130,7 +136,7 @@ def _predict_view(image, view, session, anchors):
             or (bottom < image.height and y1 >= height - 1)
         ):
             continue
-        yield float(scores[i]), [left + x0, top + y0, left + x1, top + y1]
+        yield int(labels[i]), float(scores[i]), [left + x0, top + y0, left + x1, top + y1]
 
 
 def _suppress_duplicates(candidates):
@@ -141,6 +147,58 @@ def _suppress_duplicates(candidates):
         if all(_iou(box, prior["bbox_xyxy"]) < 0.5 for prior in results):
             results.append({"category": "people", "bbox_xyxy": box, "score": round(score, 5)})
     return results
+
+
+def target_evidence(image, proposals):
+    """Compare existing world-object proposals to local full and tiled detections.
+
+    No download, fallback cloud requests, role changes, or new proposals. Run
+    only views covering an existing box. Match one-to-one *within* each view,
+    including suppression of duplicate anchors before assigning any votes.
+    """
+    from .experiment import score_boxes
+
+    session, anchors = _runtime(model_path())
+    image = image.convert("RGB")
+    vehicle_ids = {2, 3, 5, 7}  # COCO car, motorcycle, bus, truck
+    boxes = [o["bbox_xyxy"] for o in proposals]
+    vehicle = [o["category"] == "vehicle" for o in proposals]
+    votes = [[] for _ in proposals]
+    for view in dict.fromkeys(_views(*image.size)):
+        l, t, r, b = view
+        covered = [i for i, (x, y, right, bottom) in enumerate(boxes)
+                   if l <= x and t <= y and r >= right and b >= bottom]
+        if not covered:
+            continue
+        classes = set()
+        if any(vehicle[i] for i in covered):
+            classes.update(vehicle_ids)
+        if any(not vehicle[i] for i in covered):
+            classes.add(0)
+        detections = list(_predict_classes(image, view, session, anchors, classes))
+        for is_vehicle in (False, True):
+            group = [i for i in covered if vehicle[i] == is_vehicle]
+            if not group:
+                continue
+            local = _suppress_duplicates((score, box) for cls, score, box in detections
+                                         if (cls in vehicle_ids) == is_vehicle)
+            matches = score_boxes([d["bbox_xyxy"] for d in local], [boxes[i] for i in group])
+            for pair in matches["matches"]:
+                idx = group[pair["reference_index"]]
+                score = local[pair["prediction_index"]]["score"]
+                votes[idx].append((score, pair["iou"]))
+    evidence = []
+    for matches in votes:
+        n = len(matches)
+        if not n:
+            evidence.append({"status":"unconfirmed", "score":None, "views":0})
+            continue
+        agreement = sum(iou for _, iou in matches) / n
+        strength = sum(score for score, _ in matches) / n
+        evidence.append({"status":"supported" if n > 1 else "single_view", "views":n,
+                         "mean_iou":round(agreement, 5),
+                         "score":round(.5*strength + .4*agreement + .1*(n > 1), 5)})
+    return evidence
 
 
 def detect_people(image_bytes: bytes) -> list[dict]:

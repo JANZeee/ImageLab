@@ -49,12 +49,14 @@ def prompts(source=GAMES):
             "glyph height, weight, color, spacing and alignment. Preserve all other visible content "
             "including scene geometry, framing, layout, and unrelated HUD values."
         )
-        page_override = page if row.get("fictional") else ("gameplay" if page == "gameplay" else "results")
+        # Preserve a typed page (including settings or shop). A generic UI tag
+        # must not turn an active game into a results page.
+        page_override = page if page != "other_ui" else None
         result.append({**row, "page_type": page, "generation_prompt": generation, "edit_prompt": edit,
                        "generation_parameters": {
                            "aspect_ratio": "16:9", "reference_policy": "none", "use_game_memory": False,
                            "plan_hud": False,
-                           "page_plan_override": {"game": row["game"], "page_type": page_override},
+                           "page_plan_override": {"game": row["game"], **({"page_type": page_override} if page_override else {})},
                        }})
     return result
 

@@ -133,11 +133,11 @@ def _catalog(key):
     return {kind: sorted(names) for kind, names in buckets.items()}
 
 
-def _probe(key, model, base=None):
+def _probe(key, model, base=None, *, provider=None):
     tile = BytesIO()
     Image.new("RGB", (32, 32), "red").save(tile, format="PNG")
     probe = gemini.interact if not base else provider_api.analyze
-    route = {"base": base, "key": key} if base else {"api_key": key}
+    route = {"base": base, "key": key, "provider": provider} if base else {"api_key": key}
     blocks = probe(
         **route, model=model,
         parts=[{"type": "text", "text": "Return the solid tile's color as JSON."},
@@ -189,7 +189,7 @@ def _verify(provider, key, data):
                  for kind, names in models.items()}
     probe = next((name for name in ("gpt-4.1-mini", "gpt-4o-mini", "gpt-5-mini")
                   if name in models["vision"]), models["vision"][0])
-    _probe(key, probe, base)
+    _probe(key, probe, base, provider=provider)
     return {"base_url": base, "models": qualified, "probe_model": probe}
 
 

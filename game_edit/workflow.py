@@ -54,7 +54,7 @@ def write_json(path: Path, value: dict) -> None:
 
 
 def run_edit(source: bytes, mime: str, intent: str, *, tools: EditTools,
-             runs_dir: Path, run_id: str | None = None) -> tuple[Path, str]:
+             runs_dir: Path, run_id: str | None = None, protected_edit=None) -> tuple[Path, str]:
     """Persist the candidate before reviewing it so review failures retain the edit."""
     intent = intent.strip()
     if not intent:
@@ -73,12 +73,29 @@ def run_edit(source: bytes, mime: str, intent: str, *, tools: EditTools,
         "input_sha256": hashlib.sha256(source).hexdigest(),
         "stage": "edit",
     }
+    from . import acceptance, edit_guard
+    if checklist := acceptance.plan(intent, mode="edit"):
+        manifest["acceptance_plan"] = checklist
     manifest_path = run_dir / "run.json"
     write_json(manifest_path, manifest)
     try:
         (run_dir / manifest["input"]).write_bytes(source)
+        region = edit_guard.resolve(source, intent, protected_edit)
         candidate = as_png(tools.edit(source, mime, intent))
+        if region:
+            guarded, audit = edit_guard.protect(source, candidate, region)
+            if guarded != candidate:
+                publish_png(candidate, run_dir / "unprotected.png")
+            candidate = guarded
         pixels = compare_pixels(source, candidate)
+        if region:
+            # Recheck the decoded PNG, including alpha, before review or publication.
+            bounds = pixels["changed_bbox_xyxy"]
+            l, t, r, b = region["bbox_xyxy"]
+            if not pixels["same_dimensions"] or (bounds and not (
+                    l <= bounds[0] < bounds[2] <= r and t <= bounds[1] < bounds[3] <= b)):
+                raise ValueError("合成结果超出编辑范围，已停止发布。")
+            pixels["edit_guard"] = audit
         publish_png(candidate, run_dir / "edited.png")
         digest = hashlib.sha256(candidate).hexdigest()
         manifest.update(stage="review", output="edited.png", output_sha256=digest, pixel_checks=pixels)
@@ -93,6 +110,14 @@ def run_edit(source: bytes, mime: str, intent: str, *, tools: EditTools,
                 ]}
         else:
             report = {"status": "not_requested", "source": None, "reasons": [], "annotations": []}
+        if region and audit["status"] == "rolled_back":
+            reason = {
+                "canvas_size_changed": "模型改变了画布尺寸。",
+                "no_change_in_region": "指定区域内没有变化。",
+                "hud_contrast_lost": "目标读数失去对比度。",
+            }[audit["reason"]]
+            report = {**report, "status": "fail" if report["status"] == "fail" else "needs_review",
+                      "reasons": [reason + "已回退到输入图像，请复核。", *report["reasons"]]}
         review_status = report["status"]
         annotations = {
             "image": "edited.png",

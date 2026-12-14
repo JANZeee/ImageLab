@@ -1,5 +1,7 @@
 import base64
 import json
+import os
+import tempfile
 import unittest
 from email.message import Message
 from io import BytesIO
@@ -42,6 +44,8 @@ class CloudSpriteTests(unittest.TestCase):
         self.assertEqual(actual, clean)
 
     def setUp(self):
+        settings = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"RAZERIMAGELAB_SETTINGS_DIR": settings}))
         self.source = png(Image.new("RGB", (320, 100), "#425758"))
         self.transport = self.enterContext(patch("urllib.request.HTTPSHandler.https_open"))
 

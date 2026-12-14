@@ -98,15 +98,40 @@ function settingsHandoffUrl(origin, currentHref, locale) {
 
 function consumeSettingsLink() {
   const url = new URL(location.href);
-  if (url.searchParams.get("settings") !== "1") return false;
+  const page = url.searchParams.get("settings");
+  if (!["1","usage","annotations"].includes(page)) return false;
   url.searchParams.delete("settings");
   history.replaceState(history.state, "", url);
-  return true;
+  return page === "1" ? true : page;
 }
 
-function openApiSettings() {
-  modal("API 与模型设置", '<div id="api-settings"></div>');
+function openApiSettings(page) {
+  modal("API 与模型设置", `<div id="api-tabs">
+    <button type="button" aria-pressed="true" id="show-connections">连接与模型</button>
+    <button type="button" aria-pressed="false" id="show-annotations">自动标注</button>
+    <button type="button" aria-pressed="false" id="show-usage" data-i18n-skip>API Usage and Price</button></div>
+    <div id="api-settings"></div>
+    <section id="api-annotations" hidden></section>
+    <section id="api-usage" hidden>
+      <div id="usage-controls"><button type="button" data-period="today" aria-pressed="false">今天</button>
+        <button type="button" data-period="7" aria-pressed="false">近 7 天</button>
+        <button type="button" data-period="30" aria-pressed="false">近 30 天</button>
+        <button type="button" data-period="all" aria-pressed="true">全部</button>
+        <button type="button" class="usage-refresh">刷新</button></div>
+      <div id="usage-report" aria-live="polite"></div>
+    </section>`);
   const panel = $("#api-settings");
+  let connectionDirty = false, annotationsDirty = false;
+  function syncDraft() { draftChanged = connectionDirty || annotationsDirty; }
+  if (panel.parentElement) {
+    const annotations = $("#api-annotations");
+    const openAnnotations = bindAnnotationSettings(annotations, dirty => {
+      annotationsDirty = dirty;
+      syncDraft();
+    });
+    bindUsage(panel, annotations, openAnnotations);
+    if (page === "usage" || page === "annotations") $("#show-"+page).click();
+  }
   const here = () => dialog.open && panel.isConnected;
   const find = selector => $(selector, panel);
   let provider = "";
@@ -145,7 +170,8 @@ function openApiSettings() {
       || (custom && (!find("#api-base").value.trim() || !find("#api-vision").value.trim()));
     key.disabled = pending || stale;
     find("#api-save").disabled = locked || !changed || !Object.values(roles).every(Boolean);
-    draftChanged = replacing || changed;
+    connectionDirty = replacing || changed;
+    syncDraft();
   }
   function paint(next, draft = {}) {
     snapshot = next;
@@ -260,7 +286,7 @@ function openApiSettings() {
     if (!button || button.disabled) return;
     if (button.id === "api-smoke") submit(true);
     if (button.id === "api-save") submit(false);
-    if (button.id === "api-reload") { draftChanged = false; load(); }
+    if (button.id === "api-reload") { connectionDirty = false; syncDraft(); load(); }
   };
   panel.onkeydown = event => {
     if (event.target.id === "api-key-entry" && event.key === "Enter" && !event.isComposing) {

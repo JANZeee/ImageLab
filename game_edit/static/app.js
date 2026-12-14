@@ -176,6 +176,42 @@
 
 (() => {
   const labels = {
+    "连接与模型": "Connections and models",
+    "今天": "Today",
+    "近 7 天": "Last 7 days",
+    "近 30 天": "Last 30 days",
+    "刷新": "Refresh",
+    "预估费用 · USD": "Estimated cost \u00b7 USD",
+    "已计价": "Priced",
+    "已报告 Token": "Reported tokens",
+    "输入": "Input",
+    "输出": "Output",
+    "模型响应": "Responses",
+    "未返回用量": "Missing usage",
+    "按模型统计": "By model",
+    "响应": "Calls",
+    "总 Token": "Tokens",
+    "预估费用": "Est. cost",
+    "最近 30 条响应": "Last 30 responses",
+    "含缓存": "Cached",
+    "含媒体": "Media",
+    "含思考": "Thinking",
+    "历史记录": "Historical",
+    "正在读取用量…": "Loading usage\u2026",
+    "官方单价 · USD / 百万 Token": "List prices \u00b7 USD per million tokens",
+    "图片输入": "Image in",
+    "缓存读取": "Cache read",
+    "文字输出": "Text out",
+    "媒体输出": "Media out",
+    "模型": "Model",
+    "视频": "Video",
+    "图像": "Image",
+    "视觉理解": "Vision",
+    "部分响应缺少用量、计价明细或匹配的单价，未计入费用。": "Some responses have no usage, billing breakdown or matching rate. Their costs are excluded.",
+    "暂无用量记录。完成一次模型调用后，在这里查看统计。": "No responses recorded for this period. Usage appears after a model call.",
+    "表中为标准短上下文单价。DeepSeek 按当前时段显示，未校正中国节假日。自定义接口仅统计用量。": "Standard short-context rates. DeepSeek reflects the current time band without Chinese holiday adjustments. Custom endpoints show usage only.",
+    "仅统计本机记录的响应，含连接测试。缓存属于输入，思考和媒体属于输出。价格为美元估算，未扣除免费额度、折扣或税费，以服务商账单为准。": "Local responses only, including connection tests. Input includes cache reads. Output includes thinking and media. Estimates exclude credits, discounts and taxes. Refer to your provider for actual charges.",
+    "无法读取本机用量记录。": "Cannot read the local usage log.",
     "训练集导出": "Export training data", "按训练用途预检与导出": "Check and export training data",
     "训练用途": "Training purpose", "样本范围": "Sample selection", "当前成图": "Current image",
     "当前任务的全部版本": "All versions in this task", "当前数据包": "Current dataset",
@@ -243,31 +279,47 @@
     "生成视频": "Generate video",
     "输入描述，可添加参考图": "Add a prompt and optional image",
     "生成中": "Generating",
-    "完成后自动在本地逐帧标注并合成四宫格，首次使用需下载模型。": "Local frame analysis and a four-panel preview follow automatically. Models download on first use.",
+    "默认仅生成视频。完成后可选择需要的逐帧分析项目。": "Only the video is generated. Choose optional frame analysis after you view the clip.",
     "标注中": "Labeling",
     "等待标注": "Queued for annotation",
     "正在逐帧标注": "Analyzing frames",
-    "正在合成四宫格并打包": "Rendering and packaging",
+    "正在合成预览并打包": "Rendering the preview and packaging results",
     "标注进度": "Annotation progress",
-    "人物检测、OCR、相对深度和语义分割在本地运行。请保持工作台服务开启。": "People detection, OCR, relative depth and segmentation run locally. Keep the workbench service running.",
+    "正在本地处理，请保持工作台服务开启。": "Processing locally. Keep the workbench service running.",
     "视频预览": "Video preview",
     "原视频": "Original",
     "四宫格": "Four panels",
-    "下载四宫格": "Download preview",
+    "分析预览": "Analysis preview",
+    "下载预览": "Download preview",
     "导出标注包": "Export dataset",
     "总帧数": "Frames",
     "人物框": "Person boxes",
     "人物轨迹": "Tracks",
     "OCR 文本框": "OCR boxes",
     "含稳定读数的帧": "Frames with consistent text",
-    "压缩包包含两段视频、逐帧原图、人物与 OCR 标签、深度数组、语义和实例分割图。待复核候选单独列出。": "Includes both videos, RGB frames, people, OCR, depth arrays and semantic and instance masks. Uncertain detections are listed separately.",
+    "压缩包包含原视频、分析预览、逐帧原图及所选数据。": "The ZIP includes the original video, preview, RGB frames and selected data.",
     "部分帧的 OCR 不可用，请检查 Windows OCR 语言包。": "OCR was unavailable on some frames. Check the Windows OCR language pack.",
-    "重新标注": "Reprocess",
-    "四宫格展示原视频、动态标注、相对深度和语义分割。": "Original video, dynamic labels, relative depth and semantic segmentation.",
-    "这段视频尚未自动标注。": "This video has no annotations yet.",
+    "切回原视频即可提取单帧。": "Switch to the original video to extract a frame.",
     "标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。": "Annotation stopped. The original is safe. Check model availability and free disk space.",
-    "标注整段视频": "Annotate entire clip",
-    "继续标注": "Resume annotation",
+    "逐帧分析（可选）": "Frame analysis (optional)",
+    "调整分析项目": "Change analysis options",
+    "全选项目": "Select all",
+    "清空选择": "Clear all",
+    "人物框与轨迹": "People & tracks",
+    "OCR 文字框": "OCR text boxes",
+    "相对深度图": "Relative depth",
+    "语义与实例分割": "Semantic & instance masks",
+    "本地逐帧计算较耗时，首次使用可能下载模型。仅处理勾选项。": "Local frame analysis can take time and may download models on first use. Only selected options run.",
+    "开始分析": "Start analysis",
+    "继续分析": "Resume analysis",
+    "已是当前结果": "Current results",
+    "打开已保存结果": "Load saved results",
+    "已保存的组合": "Saved selections",
+    "请至少选择一种有效的视频分析内容。": "Select at least one available video analysis option.",
+    "无效的视频摘要。": "The video checksum is invalid.",
+    "请提供视频任务和文件摘要。": "Supply the video task ID and checksum.",
+    "视频尚未就绪或内容已变更。": "The video is still processing or has changed. Refresh and try again.",
+    "视频正在分析，请等待当前任务完成。": "The video is already being analyzed. Wait for the current job to finish.",
     "请先在设置中连接 Google Gemini。": "Connect Google Gemini in settings first.",
     "添加参考图（可选）": "Add a reference image (optional)",
     "移除参考图": "Remove reference image",
@@ -279,11 +331,11 @@
     "正在生成视频": "Generating video",
     "可以切换任务，生成完成后从左侧任务列表查看。": "You can switch tasks and return to the video from the sidebar.",
     "提取当前帧": "Extract frame",
-    "请重启本地工作台以启用视频生成。": "Restart the local workbench to enable video generation.",
+    "请重启本地工作台，启用按需视频分析。": "Restart the local workbench to enable optional video analysis.",
     "正在保存当前帧并启动自动标注…": "Saving the frame and starting automatic annotation…",
     "下载 MP4": "Download MP4",
     "新建视频任务": "New video task",
-    "提取的画面会作为新图像任务打开，自动运行标注。": "Extracting a frame opens a new image task and starts automatic annotation.",
+    "提取单帧将新建图片任务并自动标注，可能产生 API 费用。": "Extracting a frame creates a new image task with automatic labels and may incur API charges.",
     "播放失败，请下载视频后查看。": "Playback failed. Download the video to view it.",
     "模型未返回有效的 MP4 视频。": "The model did not return a valid MP4 video.",
     "视频生成失败，请检查网络和本地存储空间。": "Video generation failed. Check network access and storage.",
@@ -766,7 +818,7 @@
     "实例候选": "Instance candidates", "复查支持": "Supported", "复查后的实例": "Reviewed instances",
     "实例复查未完成，原始预测已保存。": "Instance review is incomplete. Raw predictions are available.",
     "实例分割": "Instance masks", "HUD 覆盖区": "Known HUD coverage", "语义类别": "Classes",
-    "可见实例": "Instances", "已核对 HUD": "Verified HUD", "下载感知数据包": "Download dataset",
+    "可见实例": "Instances", "感知包内 HUD": "HUD in layer ZIP", "下载感知数据包": "Download dataset",
     "深度越亮越近。已定位的 HUD 遮挡区不参与场景标注。": "Brighter depth is nearer. Localized HUD regions are excluded from scene labels.",
     "查看标签 JSON": "View labels JSON", "正在生成深度与分割…": "Estimating depth and segmentation…",
     "生成感知数据": "Generate perception data", "重试感知标注": "Retry annotations",
@@ -4068,11 +4120,13 @@ const fidelityGames = new Map([
 ]);
 function inferFidelityGame(text, supported) {
   const aliases = {cs2:["counter-strike 2","反恐精英2"], pubg:["绝地求生"], apex:["apex英雄"],
-    dota2:["刀塔2"], btd6:["气球塔防6"], asphalt:["狂野飙车"], wesnoth:["韦诺之战"], mindustry:["像素工厂"]};
+    dota2:["刀塔2"], btd6:["气球塔防6"], asphalt:["asphalt 9","狂野飙车"], wesnoth:["韦诺之战"], mindustry:["像素工厂"]};
   const words = text.toLowerCase().match(/[a-z0-9]+/g) || [];
   const normalized = " " + words.join(" ") + " ";
   const hits = supported.filter(id => [id, fidelityGames.get(id), ...(aliases[id] || [])].some(name => {
     if (!name) return false;
+    // Mirror game_memory.detect_game. A road surface should not enable an online review.
+    if (name === "asphalt") return /^asphalt(?:$| gameplay\b)/i.test(text.replace(/[^\p{L}\p{N}_]+/gu, " ").trim());
     if (/[^\x00-\x7f]/.test(name)) return text.includes(name);
     const phrase = (name.toLowerCase().match(/[a-z0-9]+/g) || []).join(" ");
     return normalized.includes(" " + phrase + " ");
@@ -4547,6 +4601,173 @@ function bindPubgPanel() {
 ;
 "use strict";
 
+FrameI18n.add({
+  "预设人物框": "Plan people",
+  "人物布局": "People layout",
+  "附加人物轮廓图引导位置": "Guide placement with a silhouette image",
+  "已附加轮廓图": "Silhouette guide used",
+  "请先设置人物框再启用轮廓引导。": "Add a planned box before enabling the silhouette guide.",
+  "恢复自动布局": "Reset to automatic",
+  "预设框数量": "Planned boxes",
+  "不预设": "Off",
+  "人物（不限）": "Person",
+  "行人": "Pedestrian",
+  "玩家": "Player",
+  "拖动框调整位置，拖动右下角缩放。标注以成图复核为准。":
+    "Drag boxes to move or resize from the lower right. Labels are checked against the generated image.",
+  "方向键移动，按住 Shift 调整大小": "Move with arrow keys. Hold Shift to resize.",
+  "左、上、右、下，范围 0–1000": "Left, top, right, bottom on a 0–1000 scale",
+  "人物框重叠过多，请调整位置。": "The planned boxes overlap too much. Move them apart.",
+  "请检查人物框的类别。": "Check the label for each planned box.",
+  "仅在游玩场景中规划人物框。": "People layout is available for gameplay scenes only.",
+  "人物布局最多支持 8 个框。": "A layout supports up to 8 boxes.",
+  "人物框越界或过小，请调整后重试。": "One of the boxes is too small or outside the image.",
+  "人物框重叠过多，请调整后重试。": "The planned boxes overlap too much. Move them apart.",
+}, [[/^预设人物框 × (\d+)$/, "People × $1"], [/^人物框 (\d+)$/, "Box $1"]]);
+
+// Use half-open XYXY edges in thousandths of the frame, independent of display scale.
+function movePersonBox([l,t,r,b], dx, dy, resize) {
+  const clamp = (value, lo, hi) => Math.max(lo,Math.min(hi,Math.round(value)));
+  if (resize) return [l,t,clamp(r+dx,l+24,1000),clamp(b+dy,t+55,1000)];
+  const x = clamp(dx,-l,1000-r), y = clamp(dy,-t,1000-b);
+  return [l+x,t+y,r+x,b+y];
+}
+
+function personConflict([l,t,r,b], [x,y,u,v]) {
+  const intersection = Math.max(0,Math.min(r,u)-Math.max(l,x))*Math.max(0,Math.min(b,v)-Math.max(t,y));
+  return intersection >= .6*Math.min((r-l)*(b-t),(u-x)*(v-y));
+}
+
+function personBoxCount(rows, count, category) {
+  const next = rows.slice(0,count);
+  for (let i=next.length; i<count; i++) {
+    const centered = Math.round((i+.5)*1000/count);
+    const candidates = [centered,500,250,750,125,375,625,875,65,935].flatMap(x =>
+      [350,90,635].map(y => [x-46,y,x+46,y+295]));
+    const box = candidates.find(b => next.every(row => !personConflict(b,row.bbox_xyxy)));
+    next.push({category,bbox_xyxy:box || candidates[0]});
+  }
+  return next;
+}
+
+function bindPersonPlan(panel, summary, plan, ratio) {
+  panel.hidden = false;
+  panel.innerHTML = `<div class="person-plan-head">
+      <button type="button" class="text-btn" data-person-add>预设人物框</button>
+      <strong>人物布局</strong>
+      <button type="button" class="text-btn" data-person-reset>恢复自动布局</button>
+    </div>
+    <div class="person-plan-body">
+      <div class="person-plan-stage"></div>
+      <div class="person-plan-side">
+        <label>预设框数量<select data-person-count>
+          <option value="0">不预设</option>
+          ${Array.from({length:8},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("")}
+        </select></label>
+        <label><span data-person-selection></span><select data-person-category>
+          <option value="person">人物（不限）</option><option value="player">玩家</option>
+          <option value="pedestrian">行人</option>
+        </select></label>
+        <span title="左、上、右、下，范围 0–1000"><code data-person-coordinates></code></span>
+      </div>
+    </div>
+    <p class="form-help">拖动框调整位置，拖动右下角缩放。标注以成图复核为准。</p>
+    <label class="person-guide-option"><input type="checkbox" data-person-guide name="people_guide"><span>附加人物轮廓图引导位置</span></label>
+    <p class="form-error" role="alert" hidden>人物框重叠过多，请调整位置。</p>`;
+  const find = selector => panel.querySelector(selector);
+  const stage = find(".person-plan-stage"), count = find("[data-person-count]");
+  const category = find("[data-person-category]"), reset = find("[data-person-reset]");
+  const add = find("[data-person-add]"), warning = find("[role=alert]");
+  const initial = plan?.targets || [];
+  stage.style.aspectRatio = ratio === "16:9" ? "16/9" : "3/2";
+  let rows, active, dirty;
+
+  function refresh() {
+    let conflict = false;
+    rows.forEach(({bbox_xyxy:box},i) => {
+      const node = stage.children[i], [l,t,r,b] = box;
+      node.setAttribute("aria-pressed", String(i === active));
+      node.classList.toggle("overlap", rows.some((other,j) => i !== j && personConflict(box,other.bbox_xyxy)));
+      if (node.classList.contains("overlap")) conflict = true;
+      Object.assign(node.style,{left:l/10+"%",top:t/10+"%",width:(r-l)/10+"%",height:(b-t)/10+"%"});
+    });
+    warning.hidden = !conflict;
+    reset.hidden = !dirty;
+    if (!rows.length) return;
+    find("[data-person-selection]").textContent = "人物框 " + (active+1);
+    category.value = rows[active].category;
+    find("[data-person-coordinates]").textContent = rows[active].bbox_xyxy.join(", ");
+  }
+
+  function render() {
+    count.value = String(rows.length);
+    summary.innerHTML = rows.length ? ` · <span>预设人物框 × ${rows.length}</span>` : "";
+    add.hidden = Boolean(rows.length);
+    find(".person-guide-option").hidden = !rows.length;
+    if (!rows.length) find("[data-person-guide]").checked = false;
+    for (const selector of ["strong",".person-plan-body",".form-help"]) find(selector).hidden = !rows.length;
+    stage.innerHTML = rows.map((row,i) => `<button type="button" data-person-box="${i}"
+      aria-label="人物框 ${i+1}" title="方向键移动，按住 Shift 调整大小">${i+1}<i></i></button>`).join("");
+    refresh();
+  }
+
+  function automatic() {
+    rows = initial.map(({category,bbox_xyxy})=>({category,bbox_xyxy:[...bbox_xyxy]}));
+    active = 0;
+    dirty = false;
+    render();
+  }
+  function setCount(n) {
+    rows = personBoxCount(rows,n,rows[active]?.category || "person");
+    active = Math.max(0,n-1);
+    dirty = true;
+    render();
+  }
+  reset.onclick = automatic;
+  add.onclick = () => setCount(1);
+  count.onchange = () => setCount(Number(count.value));
+  category.onchange = () => { rows[active].category = category.value; dirty = true; refresh(); };
+
+  function update(box) {
+    if (box.every((v,i)=>v===rows[active].bbox_xyxy[i])) return;
+    rows[active].bbox_xyxy = box;
+    dirty = true;
+    refresh();
+  }
+  stage.addEventListener("focusin", event => {
+    active = Number(event.target.dataset.personBox);
+    refresh();
+  });
+  stage.onkeydown = event => {
+    const delta = {ArrowUp:[0,-5], ArrowDown:[0,5], ArrowLeft:[-5,0], ArrowRight:[5,0]}[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    update(movePersonBox(rows[active].bbox_xyxy,...delta,event.shiftKey));
+  };
+  stage.onpointerdown = event => {
+    const node = event.target.closest("[data-person-box]");
+    if (!node || event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    node.focus({preventScroll:true});
+    node.setPointerCapture(event.pointerId);
+    const box = rows[active].bbox_xyxy, resize = event.target.tagName === "I";
+    const {width,height} = stage.getBoundingClientRect();
+    node.onpointermove = move => {
+      if (move.pointerId !== event.pointerId) return;
+      update(movePersonBox(box,(move.clientX-event.clientX)*1000/width,(move.clientY-event.clientY)*1000/height,resize));
+    };
+    node.onlostpointercapture = () => { node.onpointermove = null; };
+  };
+  automatic();
+  return () => {
+    if (!dirty) return undefined;
+    if (!warning.hidden) throw new Error("人物框重叠过多，请调整位置。");
+    return rows.map(({category,bbox_xyxy})=>({category,bbox_xyxy:[...bbox_xyxy]}));
+  };
+}
+;
+"use strict";
+
 const historicalGenerationProviders = {local: "本地扩散模型", openai: "OpenAI", gemini: "Gemini", codex_imagegen: "Codex ImageGen"};
 const scenePromptLimit = 8000;
 const scenePageNames = {main_menu:"主菜单", settings:"设置页面", shop:"商城或采购", results:"结算页面",
@@ -4564,6 +4785,8 @@ FrameI18n.add({"CS2 主菜单":"CS2 main menu","匹配队列":"Matchmaking queue
   "保留原图":"Original pixels retained","局部图像修复":"Local image repair","价格标签校正":"Price label corrections",
   "绘图次数":"Image calls","校对后自动修复（最多再绘一次）":"Repair after review (up to one additional image call)",
   "修复仅更新标签或局部像素，最多绘图一次。":"Updates labels or local pixels, with at most one image call.",
+  "验收清单":"Acceptance checklist","命中游戏记忆":"Game memory hit","自动匹配实机参考":"Find a game reference",
+  "优先使用同游戏和页面的已有截图。缺图时从支持的公开来源查找，找不到就按文字生成。":"Uses a matching game and page from the library first. When missing, checks supported public sources, then falls back to text.",
   "库内已登记":"Registered in library","本地缓存命中":"Local cache hit","联网核实并缓存":"Verified online and cached",
   "缺图时联网补充，成图后用独立实机图校对。":"Finds a missing reference online and checks the result against a separate gameplay capture.",
   "匹配具体界面":"Match a specific screen",
@@ -4611,6 +4834,7 @@ function generationDetails(c) {
     ${record.game_memory ? `<dt>游戏记忆</dt><dd><span data-i18n-skip>${h(fidelityGames.get(record.game_memory.game) || record.game_memory.game)}</span>
       ${record.game_memory.source_hashes.length ? ` · <span>实机来源</span> × ${record.game_memory.source_hashes.length}` : ""}
       ${record.game_memory.check_hashes?.length ? ` · <span>历史复读问题</span> × ${record.game_memory.check_hashes.length}` : ""}</dd>` : ""}
+    ${record.people_guide ? "<dt>人物布局</dt><dd>已附加轮廓图</dd>" : ""}
     ${record.aspect_ratio ? `<dt>画面比例</dt><dd>${h(record.aspect_ratio)}</dd>` : ""}
     ${Number.isInteger(record.seed) ? `<dt>随机种子</dt><dd>${h(record.seed)}</dd>` : ""}</dl>
     ${reference ? `<a class="scene-saved-reference" href="${h(reference)}" target="_blank" rel="noopener"><img alt="" loading="lazy" src="${h(reference)}"><span>查看生成参考图</span></a>` : ""}
@@ -4672,14 +4896,15 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     <label>场景描述<textarea name="prompt" class="input" rows="6" required aria-describedby="scene-prompt-count" placeholder="描述场景中的地点、人物、视角、光照和界面元素。"></textarea></label>
     <div class="scene-prompt-count fine" id="scene-prompt-count"></div>
     ${config.plan_preview ? `<details id="scene-plan" class="scene-option" hidden>
-      <summary><strong>生成计划</strong> · <span data-plan-status aria-live="polite"></span></summary>
+      <summary><strong>生成计划</strong> · <span data-plan-status aria-live="polite"></span><span data-person-summary></span></summary>
       <p class="form-help" data-plan-fields></p>
       <div class="scene-template-row"><label>游戏名称<input class="input" name="plan_game" list="plan-game-names" maxlength="80" placeholder="自动识别"></label>
       <datalist id="plan-game-names">${[...fidelityGames.values(), "Forza Horizon 5", "League of Legends"].map(name => `<option value="${h(name)}"></option>`).join("")}</datalist>
       <label>页面类型<select name="plan_page"><option value="">自动识别</option>
       ${Object.entries(scenePageNames).map(([value, label]) => `<option value="${value}">${h(label)}</option>`).join("")}</select></label></div>
       <label data-cs2-page hidden>匹配具体界面<select name="plan_subtype" disabled><option value="">自动识别</option>${Object.entries(cs2PageNames).map(([id,label])=>`<option value="${id}">${h(label)}</option>`).join("")}</select></label>
-      <button type="button" class="text-btn" data-plan-reset hidden>恢复自动识别</button></details>` : ""}
+      <button type="button" class="text-btn" data-plan-reset hidden>恢复自动识别</button>
+      ${config.people_planning ? '<div data-person-plan hidden></div>' : ""}</details>` : ""}
     <div class="scene-input-row">
       <fieldset class="scene-mode"><legend>生成方式</legend>
         <div class="scene-mode-choices">
@@ -4693,8 +4918,9 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
         <option value="upload">上传参考图</option>
         ${current ? `<option value="after" ${startWithImage ? "selected" : ""}>${singleFrameLabel(current) || "当前案例成图"}</option>` : ""}
         ${current && !singleFrameLabel(current) ? '<option value="before">当前案例原图</option>' : ""}
-        ${library ? '<option value="auto">从图库自动匹配</option>' : ""}
+        ${library ? `<option value="auto">${config.enhanced_harness ? "自动匹配实机参考" : "从图库自动匹配"}</option>` : ""}
       </select></label>
+      ${library && config.enhanced_harness ? '<p class="form-help" data-lookup-hint hidden>优先使用同游戏和页面的已有截图。缺图时从支持的公开来源查找，找不到就按文字生成。</p>' : ""}
       ${library ? '<div id="library-reference" hidden><button type="button" class="text-btn">预览匹配</button><small class="form-help" data-cs2-mode-note hidden>缺图时联网补充，成图后用独立实机图校对。</small><p class="form-help" role="status"></p></div>' : ""}
       ${state.config.cs2_feedback_available ? '<label data-feedback-choice class="check-option" hidden><input name="cs2_feedback" type="checkbox" checked disabled>校对后自动修复（最多再绘一次）</label>' : ''}
       <label id="reference-upload" hidden>参考图文件<input name="reference_image" class="input" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
@@ -4745,12 +4971,20 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     preview.removeAttribute("src");
     note.textContent = "正在匹配参考图…";
     try {
-      const result = await post("/api/generations/reference-preview", {prompt: prompt.value, ...scenePlanOverride(form)});
+      const options = config.enhanced_harness ? {
+        aspect_ratio: form.elements.aspect_ratio.value,
+        use_game_memory: form.elements.use_game_memory?.checked !== false,
+      } : {};
+      const result = await post("/api/generations/reference-preview", {prompt: prompt.value, ...options, ...scenePlanOverride(form)});
       if (version !== previewVersion || !form.isConnected) return;
       const planned = cs2PageNames[result.page_plan?.page_subtype] || scenePageNames[result.page_plan?.page_type];
-      const cache = {library_hit:"库内已登记",cache_hit:"本地缓存命中",online_filled:"联网核实并缓存"}[result.selection?.cache_status];
+      const cache = {memory_hit:"命中游戏记忆",library_hit:"库内已登记",cache_hit:"本地缓存命中",online_filled:"联网核实并缓存"}[result.selection?.cache_status];
       note.innerHTML = (planned ? `<span>生成页型</span> · <span data-preview-page>${h(planned)}</span><br>` : "") +
         `<span data-preview-reason>${h(referenceReason(result.selection))}</span>`+(cache?` · <span>${h(cache)}</span>`:"");
+      const source = result.selection?.source_url;
+      if (source && /^https:\/\//i.test(source) && safeUrl(source)) {
+        note.innerHTML += ` · <a href="${h(safeUrl(source))}" target="_blank" rel="noopener noreferrer">查看截图来源</a>`;
+      }
       if (result.preview_url) {
         preview.src = result.preview_url;
         preview.hidden = false;
@@ -4770,6 +5004,8 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     syncFeedback();
     if (lookup) {
       lookup.hidden = frame !== "auto";
+      const hint = $("[data-lookup-hint]",form);
+      if (hint) hint.hidden = lookup.hidden;
       lookupButton.disabled = !prompt.value.trim() || [...prompt.value].length > scenePromptLimit;
       $("[role=status]", lookup).textContent = "";
     }
@@ -4794,6 +5030,7 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
   }
   for (const mode of form.elements.reference_mode) mode.onchange = syncReference;
   referenceFrame.onchange = referenceFile.onchange = syncReference;
+  if (form.elements.use_game_memory) form.elements.use_game_memory.onchange = syncReference;
   syncReference();
   const status = $("#scene-provider-status", form);
   const recheck = $("#scene-recheck", form);
@@ -4833,10 +5070,16 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     if (checks) checks.hidden = !toggle && (!pubg || pubg.disabled);
   }
   const planPanel = $("#scene-plan", form);
+  const peoplePanel = planPanel && config.people_planning && $("[data-person-plan]", planPanel);
   let timer, planVersion = 0;
   function syncPlan() {
     if (!planPanel) return;
     const serial = ++planVersion;
+    if (peoplePanel) {
+      peoplePanel.hidden = true;
+      form.personLayout = null;
+      $("[data-person-summary]", planPanel).textContent = "";
+    }
     form.dataset.feedbackPage = "";
     syncFeedback();
     clearTimeout(timer);
@@ -4852,14 +5095,17 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     timer = setTimeout(async () => {
       if (!form.isConnected || serial !== planVersion) return;
       try {
-        const {page_plan: plan} = await post("/api/generations/plan-preview", {prompt: brief, ...correction});
+        const preview = {prompt: brief, ...correction};
+        if (peoplePanel) preview.aspect_ratio = form.elements.aspect_ratio.value;
+        const {page_plan: plan, people_plan: people, acceptance_plan: checklist} = await post("/api/generations/plan-preview", preview);
         if (!form.isConnected || serial !== planVersion) return;
         form.dataset.feedbackPage=plan.game==="cs2" ? plan.page_subtype || "" : "";
         syncFeedback();
         const name = plan.game === "fh5" ? "Forza Horizon 5" : plan.game === "lol" ? "League of Legends" : fidelityGames.get(plan.game) || plan.game;
         const targets = plan.fields.map(field => `<span>${h(sceneFieldNames[field] || field)}</span>`);
         status.innerHTML = [name ? `<span data-i18n-skip>${h(name)}</span>` : "<span>游戏待识别</span>",
-          `<span>${h(cs2PageNames[plan.page_subtype] || scenePageNames[plan.page_type])}</span>`, ...targets.slice(0, 2),
+          `<span>${h(cs2PageNames[plan.page_subtype] || scenePageNames[plan.page_type])}</span>`,
+          ...targets.slice(0, people?.targets?.length ? 0 : 2),
           ...(correction.page_plan_override ? ["<span>已手动调整</span>"] : [])].join(" · ");
         const sub=form.elements.plan_subtype;
         sub.closest("label").hidden = sub.disabled = plan.game !== "cs2";
@@ -4868,6 +5114,13 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
         const modes = {scene:"全场景", visible_world:"可见场景区域", not_applicable:"不适用"};
         fields.innerHTML = `<span>待核对字段</span> · ${targets.join(" / ") || "<span>按成图识别</span>"}<br>
           <span>相对深度</span> · <span>${h(modes[plan.modalities.depth])}</span>　<span>分割</span> · <span>${h(modes[plan.modalities.semantic])}</span>`;
+        if (checklist?.items?.length) {
+          fields.innerHTML += `<br><span>验收清单</span> · ${checklist.items.length}${checklist.truncated ? "+" : ""}
+            <span class="acceptance-brief" data-i18n-skip>${checklist.items.map((x,i)=>`<span>${i+1}. ${h(x.text)}</span>`).join("")}</span>`;
+        }
+        if (peoplePanel && ["gameplay", "unknown"].includes(plan.page_type)) {
+          form.personLayout = bindPersonPlan(peoplePanel, $("[data-person-summary]", planPanel), people, preview.aspect_ratio);
+        }
       } catch (error) {
         if (form.isConnected && serial === planVersion) { status.textContent = "预览暂不可用"; fields.textContent = error.message; }
       }
@@ -4882,6 +5135,10 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     input.closest("label").hidden=!show;
   }
   if (planPanel) {
+    if (peoplePanel) form.elements.aspect_ratio.onchange = () => {
+      syncPlan();
+      if (!referenceFrame.disabled && referenceFrame.value === "auto") syncReference();
+    };
     const changed = () => {
       fidelityManual = false;
       syncChecks();
@@ -4961,6 +5218,9 @@ async function submitSceneGeneration(form) {
   const title = form.elements.title.value.trim();
   const preset = form.elements.preset_id.value;
   const payload = {prompt, provider: "gemini", aspect_ratio: form.elements.aspect_ratio.value, ...scenePlanOverride(form)};
+  const layout = form.personLayout?.();
+  if (layout !== undefined) payload.people_layout = layout;
+  if (form.personLayout && form.elements.people_guide?.checked) payload.people_guide = true;
   if (form.dataset.hudPlanning === "1") payload.plan_hud = true;
   if (form.elements.use_game_memory && !form.elements.use_game_memory.checked) payload.use_game_memory = false;
   if (form.dataset.taskId) payload.task_id = form.dataset.taskId;
@@ -5044,7 +5304,7 @@ async function bindPerception(c) {
         <img loading="lazy" alt="" src="${url(name)}"><span>${label}</span></a>`).join("");
       const stats = result.counts;
       const metrics = stats ? [...(uiOnly ? [] : [["语义类别", stats.classes], ["实例候选", stats.instances]]),
-        ...(hasReviewed ? [["复查支持", stats.supported_instances]] : []), ["已核对 HUD", stats.verified_hud]] : [];
+        ...(hasReviewed ? [["复查支持", stats.supported_instances]] : []), ["感知包内 HUD", stats.verified_hud]] : [];
       panel.innerHTML = (tiles ? `<div class="perception-previews">${tiles}</div>` : "") +
         (metrics.length ? `<dl class="perception-metrics">${metrics.map(([label, value]) =>
           `<div><dt>${label}</dt><dd>${h(value ?? "—")}</dd></div>`).join("")}</dl>` : "") +
@@ -5074,6 +5334,174 @@ async function bindPerception(c) {
 "use strict";
 
 FrameI18n.add({
+  "新任务的默认标注": "Defaults for new tasks",
+  "现有任务保留自己的设置。": "Existing tasks keep their settings.",
+  "目标类别": "Target classes",
+  "所有人物（含 NPC）": "All people, including NPCs",
+  "仅行人": "Pedestrians only",
+  "仅车辆": "Vehicles only",
+  "人物和车辆": "People and vehicles",
+  "不检测目标": "No object detection",
+  "文字与文字框": "Text and text boxes",
+  "本地 PP-OCR（英文）": "Local PP-OCR (English)",
+  "本地 Windows OCR": "Local Windows OCR",
+  "云端视觉模型（VLM）": "Cloud vision model (VLM)",
+  "当前类别不可用": "Current class unavailable",
+  "PP-OCR 不可用": "PP-OCR unavailable",
+  "Windows OCR 不可用": "Windows OCR unavailable",
+  "VLM 不可用": "VLM unavailable",
+  "当前引擎不可用": "Current engine unavailable",
+  "请改选可用的 OCR 引擎。": "Choose an available OCR engine.",
+  "本地 OCR 仅负责读取文字和定位文字框。HUD 字段归属与目标复核仍可能调用云端模型。":
+    "Local OCR reads and locates text. HUD field assignment and object checks may still use cloud models.",
+  "检测车辆会额外调用模型，可能产生费用。": "Vehicle detection makes additional model calls that may incur charges.",
+  "正在读取标注设置…": "Loading annotation settings…",
+  "正在保存标注设置…": "Saving annotation settings…",
+  "保存标注设置": "Save annotation settings",
+  "已保存，新建任务时生效。": "Saved for new tasks.",
+  "标注设置损坏，请检查本机配置。": "Could not read the local annotation settings. Check the configuration file.",
+  "请选择可用的目标类别和 OCR 引擎。": "Choose a supported target class and OCR engine.",
+  "标注设置正在更新，请稍后重试。": "Annotation settings are being updated. Try again shortly.",
+  "当前系统不支持 Windows OCR。": "Windows OCR is unavailable on this system.",
+  "未配置本地 PP-OCR 模型。": "Local PP-OCR models are not configured.",
+  "任务的标注规则已变化，请刷新。": "Task annotation settings changed. Refresh to continue.",
+  "标注设置已在其他窗口更改，请重新读取。": "Annotation settings changed in another window. Reload to continue.",
+});
+
+const annotationTargets = {
+  people:"所有人物（含 NPC）", players:"仅玩家", pedestrians:"仅行人",
+  vehicles:"仅车辆", people_vehicles:"人物和车辆", none:"不检测目标",
+};
+const annotationEngines = {
+  ppocr:"本地 PP-OCR（英文）", windows:"本地 Windows OCR", vlm:"云端视觉模型（VLM）",
+};
+
+function annotationOptions(config) {
+  const available = config.available_ocr || [];
+  function choices(names, current, unavailable, enabled = Object.keys(names)) {
+    const active = Object.keys(names).filter(key => enabled.includes(key));
+    const missing = active.includes(current) ? "" :
+      `<option value="${h(current || "")}" selected disabled>${unavailable}</option>`;
+    return missing + active.map(key =>
+      `<option value="${key}"${key === current ? " selected" : ""}>${names[key]}</option>`).join("");
+  }
+  const missing = new Map([["ppocr","PP-OCR 不可用"],["windows","Windows OCR 不可用"],["vlm","VLM 不可用"]]);
+  return `<div class="annotation-options">
+    <label><span>目标类别</span><select data-targets>${choices(annotationTargets, config.targets, "当前类别不可用")}</select></label>
+    <label><span>文字与文字框</span><select data-ocr-engine>${choices(annotationEngines, config.ocr_engine,
+      missing.get(config.ocr_engine) || "当前引擎不可用", available)}</select></label>
+  </div>`;
+}
+
+function bindAnnotationSettings(panel, setDirty) {
+  let snapshot, pending = false, stale = false;
+  const find = selector => $(selector, panel);
+  function feedback(message, type = "") {
+    const node = find("#api-annotations-feedback");
+    node.textContent = message;
+    node.hidden = !message;
+    node.dataset.type = type;
+    node.setAttribute("role", type === "error" ? "alert" : "status");
+  }
+  function sync() {
+    const targets = find("[data-targets]"), engine = find("[data-ocr-engine]");
+    const dirty = targets.value !== snapshot.targets || engine.value !== snapshot.ocr_engine;
+    const unavailable = !snapshot.available_ocr.includes(engine.value);
+    setDirty(dirty);
+    targets.disabled = engine.disabled = pending || stale;
+    find("#api-annotations-save").disabled = pending || stale || !dirty || unavailable ||
+      !Object.hasOwn(annotationTargets,targets.value);
+    find("[data-vehicle-cost]").hidden = !["vehicles","people_vehicles"].includes(targets.value);
+    find("[data-engine-missing]").hidden = !unavailable;
+    find("#api-annotations-reload").hidden = !stale;
+  }
+  function renderOptions(next) {
+    snapshot = next;
+    stale = false;
+    panel.innerHTML = `<h3>新任务的默认标注</h3><p class="api-help">现有任务保留自己的设置。</p>
+      ${annotationOptions(next)}
+      <p class="api-role-note" data-engine-missing hidden>请改选可用的 OCR 引擎。</p>
+      <p class="api-help">本地 OCR 仅负责读取文字和定位文字框。HUD 字段归属与目标复核仍可能调用云端模型。</p>
+      <p class="api-role-note" data-vehicle-cost hidden>检测车辆会额外调用模型，可能产生费用。</p>
+      <p class="api-feedback" role="status" id="api-annotations-feedback" aria-live="polite" hidden></p>
+      <div class="api-footer"><button class="btn secondary" id="api-annotations-reload" type="button" hidden>重新读取设置</button>
+        <button type="button" class="btn lime" id="api-annotations-save" disabled>保存标注设置</button></div>`;
+  }
+  async function request(save = false) {
+    if (pending || !panel.isConnected) return;
+    let body;
+    if (save) {
+      if (!snapshot || find("#api-annotations-save").disabled) return;
+      body = {targets:find("[data-targets]").value, ocr_engine:find("[data-ocr-engine]").value,
+              revision:snapshot.revision};
+      feedback("正在保存标注设置…");
+    } else {
+      panel.innerHTML = '<p class="api-loading" role="status">正在读取标注设置…</p>';
+      snapshot = null;
+      setDirty(false);
+    }
+    pending = true;
+    panel.setAttribute("aria-busy", "true");
+    if (save) sync();
+    try {
+      const next = await requestApiSettings("/annotations", body);
+      if (!panel.isConnected) return;
+      renderOptions(next);
+      if (save) feedback("已保存，新建任务时生效。", "success");
+    } catch (error) {
+      if (!panel.isConnected) return;
+      if (save) {
+        stale = error.status === 409 && error.message !== "标注设置正在更新，请稍后重试。";
+        feedback(stale ? "标注设置已在其他窗口更改，请重新读取。" : error.message, "error");
+      } else {
+        panel.innerHTML = `<p class="form-error" role="alert">${h(error.message)}</p>
+          <button type="button" class="btn secondary" id="api-annotations-reload">重新读取设置</button>`;
+      }
+    } finally {
+      pending = false;
+      if (panel.isConnected) {
+        panel.setAttribute("aria-busy", "false");
+        if (snapshot) sync();
+      }
+    }
+  }
+  panel.onchange = () => {
+    if (!snapshot || pending || stale) return;
+    sync();
+    feedback("");
+  };
+  panel.onclick = event => {
+    const id = event.target.closest("button")?.id;
+    if (id === "api-annotations-save") return request(true);
+    if (id === "api-annotations-reload") return request();
+  };
+  return () => { if (!snapshot) return request(); };
+}
+;
+"use strict";
+
+FrameI18n.add({
+  "验收清单":"Acceptance checklist","逐项通过":"Checks passed","画面需修复":"Image needs repair",
+  "标签需复核":"Check annotations","证据不足":"Review needed","多视图支持":"Confirmed across views",
+  "文字冲突":"Text conflicts","目标未确认":"Unconfirmed targets","标签框已收紧":"Boxes refined",
+  "数字归属或位置未确认":"Value, field or position unconfirmed","同一控件有多个读数":"Conflicting widget values",
+  "目标数量未核实":"Count unconfirmed","缺少同位置的文字证据":"No matching OCR at this location",
+  "清单仅覆盖部分指令，请核对原文。":"The checklist covers part of this prompt. Check the full brief.",
+  "本地未确认":"Not confirmed locally","多视图冲突":"Conflicting views",
+
+  "可能漏标人物":"People may be missing", "可能漏标车辆":"Vehicles may be missing", "预设人物未确认":"Unconfirmed planned body",
+  "人物候选待核对":"Check person proposals", "车辆候选待核对":"Check vehicle proposals", "角色归属不明":"Unknown role",
+  "同一位置角色变化":"Role changed at the same location", "重复目标框":"Duplicate target box",
+  "任务标注规则":"Task labels", "重标本任务全部版本":"Relabel all versions",
+  "已关联":"Linked", "身份待确认":"Uncertain links", "上版未匹配":"Previous only",
+  "本版目标":"Targets", "旧版标注，尚未应用任务规则。":"Legacy labels. Task rules have not been applied.",
+  "调整类别只改变目标标注。应用后会处理此任务的全部图片，缺少的模型结果可能产生 API 费用。":"The target selection controls object labels. Applying processes all images in this task. Missing model results can incur API charges.",
+  "仅文字识别和文字框在本机运行。HUD 语义和目标复核仍可能调用云端。":"Text and box extraction run locally. HUD semantics and object review can still use cloud models.",
+  "本地 OCR 未完成，未转用云端。请检查本地模型或切换引擎。":"Local OCR failed. No cloud fallback was used. Check the local model or change engines.",
+  "处理任务标注中…":"Applying task labels…", "目标待复核，暂缓导出目标 YOLO。":"Target coverage needs review. Target YOLO export is on hold.",
+  "当前任务未启用目标检测":"Object detection is off for this task",
+  "位置冲突":"Uncertain match","新目标":"New","未启用":"Off", "车辆":"Vehicle",
+  "显示编辑候选框":"Show edit proposals", "标注规则已变更，请重新标注。":"Annotation rules have changed. Relabel this task.",
   "此版本尚无自动标注":"This version has no automatic annotations yet",
   "标注此版本":"Annotate this version",
   "用 Gemini 重读文字":"Read text again with Gemini",
@@ -5087,9 +5515,36 @@ FrameI18n.add({
   "更新人物框":"Update player boxes",
   "Player 框":"Player boxes", "下载图片和标注":"Download image and annotations", "重试自动标注":"Retry annotations",
   "框已核对":"Box verified", "人物覆盖待复核，暂缓 YOLO 导出。":"Review player coverage before using a YOLO export.",
+  "预设框匹配":"Planned box matches", "对比预设与成图":"Compare planned and actual", "关闭框对比":"Hide box comparison",
+  "青色虚线为预设，橙色实线为已核对的人物。":"Cyan dashes show targets. Orange outlines show verified people.",
+  "位置匹配":"Matched", "位置偏移":"Offset", "类别不符":"Wrong class", "未确认人物":"Unconfirmed",
+  "未匹配到预设框的人物":"People outside the plan", "全部人物":"All people", "仅玩家":"Players only",
+  "人物标注待复核，暂停导出人物 YOLO。":"People labels need review before YOLO export.",
 });
 
 let frameLabelFocus = null;
+
+function frameLayoutPanel(players, supported) {
+  const layout = players.layout_check;
+  if (!layout?.checks?.length) return "";
+  const names = {matched:"位置匹配",offset:"位置偏移",wrong_category:"类别不符",unconfirmed:"未确认人物"};
+  const counts = supported.filter(row=>row.category === "player").length;
+  const complete = players.coverage === "supported" && !players.recovery?.error &&
+    !layout.checks.some(row=>row.status === "unconfirmed") &&
+    players.objects.every(row=>row.status === "supported" || row.category === "non_player");
+  const playerExport = complete && counts && !supported.some(row=>row.category === "person");
+  return `<details data-layout-check class="hud-evidence" open>
+    <summary><span>预设框匹配</span> ${layout.matched}/${layout.checks.length}</summary>
+    <button type="button" class="btn secondary" data-layout-toggle aria-pressed="false">对比预设与成图</button>
+    <p class="fine">青色虚线为预设，橙色实线为已核对的人物。</p>
+    <ol class="pubg-evidence">${layout.checks.map((row,index)=>`<li data-layout-row class="fine">
+      <b>#${index+1}</b> · <span>${h(names[row.status] || names.unconfirmed)}</span> · IoU ${Number.isFinite(row.iou) ? h(row.iou) : "—"}
+      <small data-i18n-skip>${h(row.expected_category)}${row.category ? " → "+h(row.category) : ""}</small></li>`).join("")}</ol>
+    ${layout.unmatched_ids?.length ? `<p class="fine"><span>未匹配到预设框的人物</span> ${layout.unmatched_ids.length}</p>` : ""}
+    <p class="fine">YOLO · <span>全部人物</span> ${complete ? supported.length : "—"} · <span>仅玩家</span> ${playerExport ? counts : "—"}</p>
+    ${complete ? "" : '<p class="fine">人物标注待复核，暂停导出人物 YOLO。</p>'}
+  </details>`;
+}
 
 function visibleTextBoxes(words, width, height) {
   const result = [];
@@ -5105,6 +5560,39 @@ function visibleTextBoxes(words, width, height) {
     result.push({text, bbox_xyxy:box});
   }
   return result;
+}
+
+function targetSummary(targets) {
+  if (!targets) return "";
+  if (!targets.classes?.length) return '<p class="fine">当前任务未启用目标检测</p>';
+  const reasons = {people_coverage:"可能漏标人物", vehicle_coverage:"可能漏标车辆", unconfirmed_layout:"预设人物未确认",
+    person_review:"人物候选待核对", vehicle_review:"车辆候选待核对", role_unknown:"角色归属不明",
+    track_uncertain:"身份待确认", role_conflict:"同一位置角色变化", duplicate_box:"重复目标框"};
+  const count = status => targets.objects.filter(row=>row.track_status===status).length;
+  return `<div class="target-stats"><span><span>本版目标</span> <b>${targets.objects.length}</b></span>
+    <span><span>已关联</span> ${count("matched")}</span><span><span>新目标</span> ${count("new")}</span>
+    ${count("uncertain") ? `<span><span>身份待确认</span> ${count("uncertain")}</span>` : ""}
+    ${targets.not_seen?.length ? `<span><span>上版未匹配</span> ${targets.not_seen.length}</span>` : ""}</div>
+    ${(targets.review_reasons || []).map(reason=>`<span class="target-warning">${h(reasons[reason] || reason)}</span>`).join(" ")}
+    ${!targets.yolo_available ? '<p class="fine">目标待复核，暂缓导出目标 YOLO。</p>' : ""}`;
+}
+
+function acceptancePanel(a) {
+  if (!a?.checks?.length) return "";
+  const route = {pass:"逐项通过", labels:"标签需复核", image:"画面需修复", review:"证据不足"};
+  const reasons = {missing_owner_or_value:"数字归属或位置未确认", multiple_matches:"同一控件有多个读数",
+    duplicate_owner:"同一控件有多个读数", count_unconfirmed:"目标数量未核实",no_text_confirmation:"缺少同位置的文字证据"};
+  const {ocr={},targets={}} = a.signals || {};
+  return `<details class="hud-evidence acceptance-summary"><summary><span>验收清单</span> ${Number(a.matched)}/${a.checks.length}
+    · <span class="${a.route==="pass"?"is-good":"is-attention"}">${h(route[a.route]||route.review)}</span></summary>
+    ${a.truncated ? '<p class="fine">清单仅覆盖部分指令，请核对原文。</p>' : ""}
+    <ol class="pubg-evidence">${a.checks.map(row=>`<li><b>${h(route[row.route]||route.review)}</b>
+      <span data-i18n-skip>${h(row.text)}</span>
+      ${row.evidence?`<small data-i18n-skip>${h(row.evidence)}</small>`:""}
+      ${reasons[row.reason]?`<small>${h(reasons[row.reason])}</small>`:""}</li>`).join("")}</ol>
+    <p class="fine"><span>多视图支持</span> · OCR ${Number(ocr.supported||0)} · <span>目标</span> ${Number(targets.supported||0)}
+      <br><span>文字冲突</span> ${Number(ocr.conflict||0)} · <span>目标未确认</span> ${Number(targets.unconfirmed||0)}
+      ${a.geometry_updates?`<br><span>标签框已收紧</span> ${Number(a.geometry_updates)}`:""}</p></details>`;
 }
 
 function frameAnnotationPanel(c) {
@@ -5124,6 +5612,52 @@ async function bindFrameAnnotations(c) {
   const route = "/api/frame-annotations";
   const setStatus = text => { if (badge) badge.textContent = text ? FrameI18n.t(text) : ""; };
   const retryButton = '<button type="button" class="text-btn" data-frame-retry>重试自动标注</button>';
+
+  let policy;
+  function options(report) {
+    if (!policy) return "";
+    return `<details class="task-label-options">
+      <summary><span>任务标注规则</span> · <span>${h(annotationTargets[policy.targets])}</span></summary>
+      ${report.annotation_policy ? "" : '<p class="fine">旧版标注，尚未应用任务规则。</p>'}
+      ${annotationOptions(policy)}
+      <p class="fine" data-local-note>仅文字识别和文字框在本机运行。HUD 语义和目标复核仍可能调用云端。</p>
+      <p class="fine">调整类别只改变目标标注。应用后会处理此任务的全部图片，缺少的模型结果可能产生 API 费用。</p>
+      <button type="button" data-apply-label-policy class="btn secondary">重标本任务全部版本</button>
+      <p role="alert" class="fine" hidden></p>
+    </details>`;
+  }
+
+  function bindOptions() {
+    const area = $(".task-label-options", output);
+    if (!area) return;
+    const engine = $("[data-ocr-engine]",area), targets = $("[data-targets]",area);
+    const button = $("[data-apply-label-policy]",area), error = $("[role=alert]",area);
+    const sync = () => {
+      $("[data-local-note]",area).hidden = engine.value === "vlm";
+      button.disabled = !policy.available_ocr.includes(engine.value);
+    };
+    engine.onchange = sync;
+    sync();
+    button.onclick = async () => {
+      button.disabled = targets.disabled = engine.disabled = true;
+      error.hidden = true;
+      try {
+        await post(route+"/policy", {case_id:c.id, after_sha256:c.after_sha256, revision:policy.revision,
+          targets:targets.value,ocr_engine:engine.value});
+        if (!panel.isConnected) return;
+        c.reviewedTargets = [];
+        c.textBoxes = [];
+        frameLabelFocus = null;
+        renderOverlay();
+        await read();
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        targets.disabled = engine.disabled = false;
+        sync();
+      }
+    };
+  }
 
   function bindRetry() {
     const button = $("[data-frame-retry]", output);
@@ -5164,36 +5698,68 @@ async function bindFrameAnnotations(c) {
     const words = report.ocr?.words || [];
     const verified = report.ocr?.verified_hud_numbers || [];
     const supported = players.filter(row => row.status === "supported");
+    const layout = report.players?.layout_check?.checks?.length ? report.players.layout_check : null;
     const hasGeometry = Boolean(report.ocr?.word_geometry);
     const upgradePlayers = report.player_stability_upgrade_available;
     c.textBoxes = visibleTextBoxes(hasGeometry ? words : [], c.width, c.height);
+    const targets = report.targets;
+    c.reviewedTargets = targets?.objects;
+    const sourceRows = targets ? targets.objects : players;
     const rows = [
       ...numeric.map(row => ({label:row.claim[4] || row.claim[0], value:row.claim[2], owner:row.visible_owner || row.claim[1],
-                             box:row.claim[3], supported:row.status === "supported", evidence:row.evidence})),
-      ...players.map(row => ({label:row.id, value:row.category, box:row.bbox_xyxy,
+                             box:report.ocr?.geometry_updates?.find(g=>String(g.before)===String(row.claim[3]))?.after || row.claim[3], supported:row.status === "supported", evidence:row.evidence})),
+      ...sourceRows.map(row => ({label:row.track_id || row.id, value:row.category, box:row.bbox_xyxy,
+                             track:row.track_status, role:row.observed_role, view:row.cross_view?.status,
                              supported:row.status === "supported", evidence:row.evidence})),
     ];
     const list = supportedOnly => rows.map((row, i) => row.supported === supportedOnly ? `<li>
       <button type="button" class="text-btn" data-frame-box="${i}" data-i18n-skip>${h(row.label)} · ${h(row.value)}${row.owner ? " · "+h(row.owner) : ""}</button>
+      ${row.track ? `<small><span>${({new:"新目标",matched:"已关联",uncertain:"身份待确认"})[row.track]}</span>${row.role && row.role!==row.value ? " · "+h(row.role) : ""}</small>` : ""}
+      ${row.view==="unconfirmed"?'<small>本地未确认</small>':row.view==="conflict"?'<small>多视图冲突</small>':""}
       <small>${row.supported ? "框已核对" : "待复核"} <code>${h(row.box?.join(", ") || "")}</code></small>
       <p class="fine" data-i18n-skip>${h(row.evidence || "")}</p></li>` : "").join("");
     if (report.players && !report.players.error) {
       c.reviewedPlayers = supported;
     }
-    renderOverlay();
-    setStatus(report.status === "ready" ? "标注已完成" : "部分标注待复核");
+    setStatus(report.status === "ready" && !targets?.review_reasons?.length ? "标注已完成" : "部分标注待复核");
     const oldOcr = report.ocr?.word_source === "windows_ocr";
     const ocrModel = oldOcr ? "Windows OCR" : report.ocr?.word_model;
-    output.innerHTML = `<p class="fine"><span>OCR 词框</span> ${c.textBoxes.length}${ocrModel ? ` (<span data-i18n-skip>${h(ocrModel)}</span>)` : ""} · <span>HUD 数字</span> ${verified.length}/${numeric.length} · <span>Player 框</span> ${supported.length}/${players.length}</p>
+    output.innerHTML = `${acceptancePanel(report.acceptance)}${options(report)}${targetSummary(targets)}
+      ${targets && c.source_kind==="model_edit" && c.objects?.length && !c.has_object_reference
+         ? '<label class="proposal-toggle"><input type="checkbox" data-show-proposals><span>显示编辑候选框</span></label>' : ""}
+      <p class="fine"><span>OCR 词框</span> ${c.textBoxes.length}${ocrModel ? ` (<span data-i18n-skip>${h(ocrModel)}</span>)` : ""} · <span>HUD 数字</span> ${verified.length}/${numeric.length}${targets ? "" : ` · <span>${layout ? "人物框" : "Player 框"}</span> ${supported.length}/${players.length}`}</p>
       ${hasGeometry ? (report.ocr?.unresolved_words?.length ? `<p class="fine"><span>局部复读待确认</span> · ${report.ocr.unresolved_words.length}</p>` : "") : '<p class="fine">旧文字框尚未经过局部像素复读。</p>'}
       <a class="btn secondary" download href="${h(packUrl(route+"/export.zip?"+query))}">${icon("download")}<span>下载图片和标注</span></a>
-      ${report.players?.coverage && (report.players.coverage !== "supported" ||
+      ${layout ? frameLayoutPanel(report.players, supported) : ""}
+      ${!targets && !layout && report.players?.coverage && (report.players.coverage !== "supported" ||
         players.some(row => row.status !== "supported" && row.category !== "non_player"))
         ? '<p class="fine">人物覆盖待复核，暂缓 YOLO 导出。</p>' : ""}
       ${Object.values(report.errors || {}).map(error => `<p role="status" class="fine">${h(error)}</p>`).join("")}
       ${report.status === "partial" ? retryButton : upgradePlayers ? '<button type="button" class="text-btn" data-frame-retry>更新人物框</button>' : !hasGeometry ? '<button type="button" class="text-btn" data-frame-retry>复核文字框位置</button>' : ""}
       <ul class="pubg-evidence">${list(true)}</ul>
       ${rows.some(row => !row.supported) ? `<details><summary>待复核的候选框</summary><ul class="pubg-evidence">${list(false)}</ul></details>` : ""}`;
+    bindOptions();
+    const proposals = $("[data-show-proposals]",output);
+    if (proposals) {
+      proposals.checked = Boolean(c.showEditProposals);
+      proposals.onchange = () => { c.showEditProposals = proposals.checked; renderOverlay(); };
+    }
+    if (layout) {
+      const control = $("[data-layout-toggle]",output);
+      // Scope the overlay to this result panel. Replacing a panel also clears its comparison.
+      control.plan = {id:c.id, sha:c.after_sha256, checks:layout.checks};
+      control.onclick = () => {
+        const selected = control.getAttribute("aria-pressed") !== "true";
+        control.setAttribute("aria-pressed", String(selected));
+        control.textContent = selected ? "关闭框对比" : "对比预设与成图";
+        if (selected) frameLabelFocus = null;
+        if (selected && state.mode !== "after") {
+          state.mode = "after";
+          bindViewer();
+        } else renderOverlay();
+      };
+    }
+    renderOverlay();
     for (const button of output.querySelectorAll("[data-frame-box]")) {
       button.onclick = () => {
         const row = rows[Number(button.dataset.frameBox)];
@@ -5208,11 +5774,18 @@ async function bindFrameAnnotations(c) {
 
   async function read() {
     try {
-      const {report} = await api(route+"?"+query);
+      const {report,policy:currentPolicy} = await api(route+"?"+query);
       if (!panel.isConnected || report.case_id !== c.id || report.image_sha256 !== c.after_sha256) return;
+      policy = currentPolicy;
       if (report.status === "processing") {
+        if (policy) {
+          c.reviewedTargets = [];
+          c.textBoxes = [];
+          frameLabelFocus = null;
+        }
         panel.hidden = false;
         output.textContent = FrameI18n.t("正在自动标注…");
+        renderOverlay();
         setStatus("正在自动标注…");
         setTimeout(() => { if (panel.isConnected) read(); }, 1600);
       } else if (report.status === "ready" || report.status === "partial") {
@@ -5220,14 +5793,22 @@ async function bindFrameAnnotations(c) {
         void syncHud(report);
       } else if (report.status === "failed") {
         panel.hidden = false;
+        if (policy) {
+          c.reviewedTargets = [];
+          c.textBoxes = [];
+          frameLabelFocus = null;
+          renderOverlay();
+        }
         setStatus("自动标注未完成");
-        output.innerHTML = Object.values(report.errors || {}).map(error => `<p role="status">${h(error)}</p>`).join("") + retryButton;
+        output.innerHTML = options(report) + Object.values(report.errors || {}).map(error => `<p role="status">${h(error)}</p>`).join("") + retryButton;
+        bindOptions();
         bindRetry();
       } else if (report.status === "not_started") {
         panel.hidden=false;
         setStatus("此版本尚无自动标注");
-        output.innerHTML = `<p role="status">${h(c.frame_annotations_error || FrameI18n.t("此版本尚无自动标注"))}</p>
+        output.innerHTML = `${options(report)}<p role="status">${h(c.frame_annotations_error || FrameI18n.t("此版本尚无自动标注"))}</p>
           <button type="button" class="text-btn" data-frame-retry>标注此版本</button>`;
+        bindOptions();
         bindRetry();
       }
     } catch (error) {
@@ -5556,8 +6137,8 @@ function watchVideoTasks() {
 
 function videoModal(taskId, previous = null) {
   const config = state.config.video_generation;
-  if (!config) {
-    modal("生成视频", '<p class="form-help">请重启本地工作台以启用视频生成。</p>');
+  if (!config?.selective_analysis) {
+    modal("生成视频", '<p class="form-help">请重启本地工作台，启用按需视频分析。</p>');
     return;
   }
   if (!config.available) {
@@ -5580,7 +6161,7 @@ function videoModal(taskId, previous = null) {
       <label>视频时长<select name="seconds">${options}</select></label>
     </div>
     <p class="form-help">生成将调用 Gemini API，按服务商费率计费。</p>
-    <p class="form-help">完成后自动在本地逐帧标注并合成四宫格，首次使用需下载模型。</p>
+    <p class="form-help">默认仅生成视频。完成后可选择需要的逐帧分析项目。</p>
     ${formEnd("生成视频")}</form>`);
   const form = $("#video-generator"), file = form.elements.source_image;
   const remove = $("#remove-video-source"), art = $(".video-ref", form);
@@ -5633,19 +6214,19 @@ function renderVideoTask(body, task) {
   const url = packUrl(`/api/videos/${task.id}/clip.mp4`);
   body.innerHTML = `<section class="video-workspace">
     <div class="video-meta">${icon("video")}<strong>Gemini Omni 1.2 Flash</strong>
-      <span>720p　·　${v.seconds} s</span></div>
+      <span>720p　·　${v.seconds} s</span>
+      ${ready ? `<button type="button" class="btn secondary" id="video-frame" title="提取单帧将新建图片任务并自动标注，可能产生 API 费用。" disabled>${icon("scene")}<span>提取当前帧</span></button>
+        <a class="btn lime" download="${h(task.id)}.mp4" href="${h(url)}">${icon("download")}<span>下载 MP4</span></a>` : ""}</div>
     ${ready ? `<video id="generated-clip" src="${h(url)}" controls playsinline preload="auto"></video>`
       : `<div class="video-pending" role="status">${failed ? icon("video") : '<div class="video-spinner"></div>'}
         <h2>${failed ? "视频未生成" : "正在生成视频"}</h2>
         <p>${failed ? h(v.error) : "可以切换任务，生成完成后从左侧任务列表查看。"}</p></div>`}
     ${ready ? '<div id="video-analysis" aria-live="polite"></div>' : ""}
+    <p class="form-help" id="video-notice" role="status">${ready ? "提取单帧将新建图片任务并自动标注，可能产生 API 费用。" : ""}</p>
     <div class="video-actions">
       <div><small>视频描述</small><p data-i18n-skip>${h(v.prompt)}</p></div>
-      ${ready ? `<button type="button" class="btn secondary" id="video-frame" disabled>${icon("scene")}<span>提取当前帧</span></button>
-        <a class="btn lime" download="${h(task.id)}.mp4" href="${h(url)}">${icon("download")}<span>下载 MP4</span></a>`
-        : failed ? '<button type="button" class="btn secondary" id="video-retry">新建视频任务</button>' : ""}
+      ${failed ? '<button type="button" class="btn secondary" id="video-retry">新建视频任务</button>' : ""}
     </div>
-    <p class="form-help" id="video-notice" role="status">${ready ? "提取的画面会作为新图像任务打开，自动运行标注。" : ""}</p>
   </section>`;
   const notice = $("#video-notice");
   if (ready) {
@@ -5683,74 +6264,159 @@ function renderVideoTask(body, task) {
 ;
 "use strict";
 
+const videoFeatureNames = {
+  people:"人物框与轨迹", ocr:"OCR 文字框", depth:"相对深度图", segmentation:"语义与实例分割",
+};
+const videoFeatureKeys = Object.keys(videoFeatureNames);
+
+function videoFeatures(receipt) {
+  // A v1 result had every layer. An idle clip has no implicit selection.
+  return Array.isArray(receipt.features)
+    ? videoFeatureKeys.filter(key => receipt.features.includes(key))
+    : receipt.status === "ready" ? videoFeatureKeys : [];
+}
+
+function videoFeatureSummary(features) {
+  return features.map(key => `<span>${videoFeatureNames[key]}</span>`).join(" · ");
+}
+
+function videoPicker(receipt, current, saved) {
+  if (!state.config.video_generation?.selective_analysis)
+    return '<small>请重启本地工作台，启用按需视频分析。</small>';
+  const choices = videoFeatureKeys.map(key => `<label>
+    <input type="checkbox" data-video-feature value="${key}" ${current.includes(key) ? "checked" : ""}>
+    <span>${videoFeatureNames[key]}</span></label>`).join("");
+  const cached = saved.map((features,i) => `<button type="button" data-saved-analysis="${i}">
+    ${videoFeatureSummary(features)}</button>`).join("");
+  return `<details data-video-picker ${receipt.status === "ready" && !receipt.ocr_missing ? "" : "open"}>
+    <summary>${receipt.status === "ready" ? "调整分析项目" : "逐帧分析（可选）"}</summary>
+    <div class="video-feature-list" role="group" aria-label="逐帧分析（可选）">
+      ${choices}
+      <button type="button" class="text-btn" data-video-all>全选项目</button>
+    </div>
+    ${cached ? `<div class="video-saved"><span>已保存的组合</span>${cached}</div>` : ""}
+    <div class="video-analysis-row">
+      <small>本地逐帧计算较耗时，首次使用可能下载模型。仅处理勾选项。</small>
+      <button type="button" id="video-annotate" class="btn lime" disabled>开始分析</button>
+    </div>
+    <small role="alert" hidden></small>
+  </details>`;
+}
+
+function videoResult(receipt, features, taskId, src) {
+  const stat = (name,value) => `<span>${name}</span> <b>${value}</b>`;
+  const people = features.includes("people"), ocr = features.includes("ocr");
+  const panels = (people || ocr) && features.includes("depth") && features.includes("segmentation");
+  return `<div class="video-analysis-row">
+    <div class="video-switch" role="group" aria-label="视频预览">
+      <button type="button" aria-pressed="true" data-preview="clip.mp4">原视频</button>
+      <button type="button" aria-pressed="false" data-preview="preview.mp4">${panels ? "四宫格" : "分析预览"}</button>
+    </div>
+    <a class="btn secondary" href="${h(src("preview.mp4"))}" download="${h(taskId)}-preview.mp4">${icon("download")}<span>下载预览</span></a>
+    <a class="btn lime" href="${h(src("annotations.zip"))}" download="${h(taskId)}-annotations.zip">${icon("download")}<span>导出标注包</span>
+      <b>${(receipt.sizes["annotations.zip"]/1048576).toFixed(1)} MiB</b></a>
+  </div>
+  <div class="video-stats">${stat("总帧数",receipt.frames)}
+    ${people ? stat("人物框",receipt.people) + stat("人物轨迹",receipt.tracks) : ""}
+    ${ocr ? stat("OCR 文本框",receipt.ocr) + stat("含稳定读数的帧",receipt.ocr_frames+" / "+receipt.frames) : ""}
+    ${videoFeatureSummary(features.filter(key => key === "depth" || key === "segmentation"))}
+  </div>
+  <small>压缩包包含原视频、分析预览、逐帧原图及所选数据。</small>
+  ${ocr && receipt.ocr_missing ? '<small role="alert">部分帧的 OCR 不可用，请检查 Windows OCR 语言包。</small>' : ""}`;
+}
+
+function bindVideoPreview(panel, src) {
+  const video = $("#generated-clip"), capture = $("#video-frame");
+  const controls = panel.querySelectorAll("[data-preview]");
+  const select = control => {
+    if (!control || control.getAttribute("aria-pressed") === "true") return;
+    const playing = !video.paused, time = video.currentTime;
+    for (const option of controls) option.setAttribute("aria-pressed", String(control === option));
+    const preview = control.dataset.preview === "preview.mp4";
+    capture.hidden = preview;
+    capture.disabled = true;
+    $("#video-notice").textContent = preview ? "切回原视频即可提取单帧。" :
+      "提取单帧将新建图片任务并自动标注，可能产生 API 费用。";
+    video.onloadedmetadata = () => {
+      video.currentTime = Math.min(time, video.duration);
+      if (playing) video.play().catch(()=>{});
+    };
+    video.src = src(control.dataset.preview);
+  };
+  for (const control of controls) control.onclick = () => select(control);
+  return () => select(controls[0]);
+}
+
 function renderVideoAnnotations(task) {
   const panel = $("#video-analysis");
   if (!panel || getTask()?.id !== task.id) return;
   const v = task.video, a = v.annotations || {status:"idle"};
-  const base = "/api/videos/" + task.id + "/";
-  const src = file => packUrl(base + file);
-  const button = label => `<button type="button" id="video-annotate" class="btn secondary">${label}</button>`;
+  const src = file => packUrl("/api/videos/" + task.id + "/" + file);
+  const current = videoFeatures(a);
   if (videoBusy(task)) {
-    const stages = {queued:"等待标注",analyzing:"正在逐帧标注",exporting:"正在合成四宫格并打包"};
+    const stages = {queued:"等待标注",analyzing:"正在逐帧标注",exporting:"正在合成预览并打包"};
     panel.innerHTML = `<div class="video-analysis-row"><strong>${stages[a.status]}</strong>
       <progress aria-label="标注进度" ${a.total ? `value="${a.done}" max="${a.total}"` : ""}></progress>
       <span>${a.total ? `${a.done} / ${a.total}` : ""}</span></div>
-      <small>人物检测、OCR、相对深度和语义分割在本地运行。请保持工作台服务开启。</small>`;
+      <small>${videoFeatureSummary(current)}</small>
+      <small>正在本地处理，请保持工作台服务开启。</small>`;
     return;
   }
-  if (a.status === "ready") {
-    const stat = (name,value) => `<span>${name}</span> <b>${value}</b>`;
-    panel.innerHTML = `<div class="video-analysis-row">
-      <div class="video-switch" role="group" aria-label="视频预览">
-        <button type="button" aria-pressed="true" data-preview="clip.mp4">原视频</button>
-        <button type="button" aria-pressed="false" data-preview="preview.mp4">四宫格</button>
-      </div>
-      <a class="btn secondary" href="${h(src("preview.mp4"))}" download="${task.id}-preview.mp4">${icon("download")}<span>下载四宫格</span></a>
-      <a class="btn lime" href="${h(src("annotations.zip"))}" download="${task.id}-annotations.zip">${icon("download")}<span>导出标注包</span>
-        <b>${(a.sizes["annotations.zip"]/1048576).toFixed(1)} MiB</b></a>
-    </div>
-    <div class="video-stats">${stat("总帧数",a.frames)} ${stat("人物框",a.people)}
-      ${stat("人物轨迹",a.tracks)} ${stat("OCR 文本框",a.ocr)}
-      ${stat("含稳定读数的帧",a.ocr_frames+" / "+a.frames)}</div>
-    <small>压缩包包含两段视频、逐帧原图、人物与 OCR 标签、深度数组、语义和实例分割图。待复核候选单独列出。</small>
-    ${a.ocr_missing ? `<div class="video-analysis-row"><span>部分帧的 OCR 不可用，请检查 Windows OCR 语言包。</span>${button("重新标注")}</div>` : ""}`;
-    const video = $("#generated-clip"), capture = $("#video-frame");
-    for (const control of panel.querySelectorAll("[data-preview]")) {
-      control.onclick = () => {
-        if (control.getAttribute("aria-pressed") === "true") return;
-        const playing = !video.paused, time = video.currentTime;
-        for (const option of panel.querySelectorAll("[data-preview]"))
-          option.setAttribute("aria-pressed", String(control === option));
-        const grid = control.dataset.preview === "preview.mp4";
-        capture.hidden = grid;
-        capture.disabled = true;
-        $("#video-notice").textContent = grid ? "四宫格展示原视频、动态标注、相对深度和语义分割。" :
-          "提取的画面会作为新图像任务打开，自动运行标注。";
-        video.onloadedmetadata = () => {
-          video.currentTime = Math.min(time, video.duration);
-          if (playing) video.play().catch(()=>{});
-        };
-        video.src = src(control.dataset.preview);
-      };
-    }
-  } else {
-    const idle = a.status === "idle";
-    panel.innerHTML = `<div class="video-analysis-row"><span>${idle ? "这段视频尚未自动标注。" :
-      "标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。"}</span>
-      ${button(idle ? "标注整段视频" : "继续标注")}</div>`;
+  const saved = (a.cached_features || []).map(features => videoFeatures({features})).filter(list => list.length);
+  const ready = a.status === "ready";
+  panel.innerHTML = (ready ? videoResult(a, current, task.id, src)
+    : a.status === "idle" ? "" : '<small role="alert">标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。</small>') +
+    videoPicker(a, current, saved);
+  const showOriginal = bindVideoPreview(panel, src);
+  const picker = panel.querySelector("[data-video-picker]");
+  if (!picker) return;
+  const boxes = [...picker.querySelectorAll("[data-video-feature]")];
+  const start = picker.querySelector("#video-annotate");
+  const all = picker.querySelector("[data-video-all]");
+  const error = picker.querySelector("[role=alert]");
+  const presets = picker.querySelectorAll("[data-saved-analysis]");
+  const selected = () => boxes.filter(box=>box.checked).map(box=>box.value);
+  function sync() {
+    const features = selected();
+    const same = features.join() === current.join();
+    const cached = saved.some(items => items.join() === features.join());
+    const complete = ready && same && !a.ocr_missing;
+    all.textContent = features.length === boxes.length ? "清空选择" : "全选项目";
+    start.disabled = !features.length || complete;
+    start.textContent = complete ? "已是当前结果" : cached ? "打开已保存结果" :
+      same && features.length ? "继续分析" : "开始分析";
+    error.hidden = true;
   }
-  const start = $("#video-annotate");
-  if (start) start.onclick = async () => {
-    start.disabled = true;
+  picker.onchange = sync;
+  all.onclick = () => {
+    const check = selected().length < boxes.length;
+    for (const box of boxes) box.checked = check;
+    sync();
+  };
+  for (const preset of presets) preset.onclick = () => {
+    for (const box of boxes) box.checked = saved[preset.dataset.savedAnalysis].includes(box.value);
+    sync();
+  };
+  sync();
+  start.onclick = async () => {
+    const features = selected();
+    if (start.disabled || !features.length) return;
+    const controls = [start, all, ...presets, ...boxes];
+    for (const control of controls) control.disabled = true;
+    error.hidden = true;
+    showOriginal();
     try {
-      const {task:updated} = await post("/api/videos/annotate", {task_id:task.id, sha256:v.sha256});
+      const {task:updated} = await post("/api/videos/annotate", {task_id:task.id, sha256:v.sha256, features});
       if (!state.tasks.includes(task)) return;
       task.video = updated.video;
       if (start.isConnected) renderVideoAnnotations(task);
       $("#task-list").innerHTML = taskSidebarView(state.tasks, state.route === "workspace" ? state.taskId : null);
       watchVideoTasks();
-    } catch (error) {
-      if (start.isConnected) {$("#video-notice").textContent = error.message; start.disabled = false;}
+    } catch (err) {
+      if (!start.isConnected) return;
+      for (const control of controls) control.disabled = false;
+      error.textContent = err.message;
+      error.hidden = false;
     }
   };
 }
@@ -6155,15 +6821,40 @@ function settingsHandoffUrl(origin, currentHref, locale) {
 
 function consumeSettingsLink() {
   const url = new URL(location.href);
-  if (url.searchParams.get("settings") !== "1") return false;
+  const page = url.searchParams.get("settings");
+  if (!["1","usage","annotations"].includes(page)) return false;
   url.searchParams.delete("settings");
   history.replaceState(history.state, "", url);
-  return true;
+  return page === "1" ? true : page;
 }
 
-function openApiSettings() {
-  modal("API 与模型设置", '<div id="api-settings"></div>');
+function openApiSettings(page) {
+  modal("API 与模型设置", `<div id="api-tabs">
+    <button type="button" aria-pressed="true" id="show-connections">连接与模型</button>
+    <button type="button" aria-pressed="false" id="show-annotations">自动标注</button>
+    <button type="button" aria-pressed="false" id="show-usage" data-i18n-skip>API Usage and Price</button></div>
+    <div id="api-settings"></div>
+    <section id="api-annotations" hidden></section>
+    <section id="api-usage" hidden>
+      <div id="usage-controls"><button type="button" data-period="today" aria-pressed="false">今天</button>
+        <button type="button" data-period="7" aria-pressed="false">近 7 天</button>
+        <button type="button" data-period="30" aria-pressed="false">近 30 天</button>
+        <button type="button" data-period="all" aria-pressed="true">全部</button>
+        <button type="button" class="usage-refresh">刷新</button></div>
+      <div id="usage-report" aria-live="polite"></div>
+    </section>`);
   const panel = $("#api-settings");
+  let connectionDirty = false, annotationsDirty = false;
+  function syncDraft() { draftChanged = connectionDirty || annotationsDirty; }
+  if (panel.parentElement) {
+    const annotations = $("#api-annotations");
+    const openAnnotations = bindAnnotationSettings(annotations, dirty => {
+      annotationsDirty = dirty;
+      syncDraft();
+    });
+    bindUsage(panel, annotations, openAnnotations);
+    if (page === "usage" || page === "annotations") $("#show-"+page).click();
+  }
   const here = () => dialog.open && panel.isConnected;
   const find = selector => $(selector, panel);
   let provider = "";
@@ -6202,7 +6893,8 @@ function openApiSettings() {
       || (custom && (!find("#api-base").value.trim() || !find("#api-vision").value.trim()));
     key.disabled = pending || stale;
     find("#api-save").disabled = locked || !changed || !Object.values(roles).every(Boolean);
-    draftChanged = replacing || changed;
+    connectionDirty = replacing || changed;
+    syncDraft();
   }
   function paint(next, draft = {}) {
     snapshot = next;
@@ -6317,7 +7009,7 @@ function openApiSettings() {
     if (!button || button.disabled) return;
     if (button.id === "api-smoke") submit(true);
     if (button.id === "api-save") submit(false);
-    if (button.id === "api-reload") { draftChanged = false; load(); }
+    if (button.id === "api-reload") { connectionDirty = false; syncDraft(); load(); }
   };
   panel.onkeydown = event => {
     if (event.target.id === "api-key-entry" && event.key === "Enter" && !event.isComposing) {
@@ -6327,6 +7019,90 @@ function openApiSettings() {
   };
   dialog.addEventListener("close", () => { panel.replaceChildren(); }, {once: true});
   load();
+}
+;
+"use strict";
+
+function usageDashboard(data) {
+  const count = value => value == null ? "—" : Number(value).toLocaleString("en-US");
+  const money = value => value == null ? "—" : value > 0 && value < 1000 ? "&lt; $0.000001" :
+    "$" + (value / 1e9).toLocaleString("en-US", {minimumFractionDigits: 4, maximumFractionDigits: 6});
+  const total = data.totals;
+  const kind = {vision:"视觉理解",image:"图像",video:"视频"};
+  const badge = row => `<span>${h(apiProviders[row.provider] || row.provider)} · <span>${kind[row.kind] || ""}</span></span>`;
+  const model = row => `<strong data-i18n-skip>${h(row.model)}</strong>`;
+  const cost = (value, row) => `<td class="usage-price">${money(value)}${row && row.priced && row.priced < row.calls
+    ? `<small><span>已计价</span> ${row.priced} / ${row.calls}</small>` : ""}</td>`;
+  const rate = n => n == null ? "—" : "$"+Number(n.toPrecision(7));
+  const metric = (title, number, note) => `<div><small>${title}</small><strong>${number}</strong>${note}</div>`;
+  const label = (key, val) => `<small><span>${key}</span> ${val}</small>`;
+  const history = row => `<tr><td>${model(row)}<small>${h(fmtDate(new Date(row.created*1000).toISOString()))}
+    ${row.historical ? '<span>历史记录</span>' : ''}</small></td>
+    <td>${count(row.input_tokens)}</td><td>${count(row.cached_tokens)}</td><td>${count(row.output_tokens)}</td>
+    <td>${count(row.media_tokens)}</td><td>${count(row.thinking_tokens)}</td>${cost(row.cost_nano)}</tr>`;
+  const sources = Object.entries(data.sources).map(([key,url])=>
+    `<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${h(apiProviders[key])} ↗</a>`).join("");
+  return `<div class="usage-cards">
+      ${metric("预估费用 · USD",money(total.cost_nano),label("已计价",count(total.priced)+" / "+count(total.calls)))}
+      ${metric("已报告 Token",count(total.total_tokens),label("输入",count(total.input_tokens))+label("输出",count(total.output_tokens)))}
+      ${metric("模型响应",count(total.calls),label("未返回用量",count(total.calls-total.reported)))}
+    </div>
+    ${total.calls>total.priced ? '<p class="usage-warning">部分响应缺少用量、计价明细或匹配的单价，未计入费用。</p>' : ""}
+    ${total.calls ? `<h3>按模型统计</h3><table><thead><tr><th>模型</th><th>响应</th><th>输入</th><th>输出</th><th>总 Token</th><th>预估费用</th></tr></thead>
+      <tbody>${data.models.map(row=>`<tr><td>${model(row)}<small>${badge(row)}</small></td>
+        <td>${count(row.calls)}</td><td>${count(row.input_tokens)}</td><td>${count(row.output_tokens)}</td>
+        <td>${count(row.total_tokens)}</td>${cost(row.cost_nano,row)}</tr>`).join("")}</tbody></table>
+      <details><summary>最近 30 条响应</summary>
+        <table><thead><tr><th>模型</th><th>输入</th><th>含缓存</th><th>输出</th><th>含媒体</th><th>含思考</th><th>预估费用</th></tr></thead>
+        <tbody>${data.recent.map(history).join("")}</tbody></table></details>` :
+      '<p class="usage-empty">暂无用量记录。完成一次模型调用后，在这里查看统计。</p>'}
+    <details><summary><span>官方单价 · USD / 百万 Token</span> <small>${h(data.as_of)}</small></summary>
+      <p>表中为标准短上下文单价。DeepSeek 按当前时段显示，未校正中国节假日。自定义接口仅统计用量。</p>
+      <table><thead><tr><th>模型</th><th>输入</th><th>图片输入</th><th>缓存读取</th><th>文字输出</th><th>媒体输出</th></tr></thead>
+        <tbody>${data.prices.map(row=>`<tr><td>${model(row)}</td><td>${rate(row.input)}</td>
+          <td>${rate(row.model === "deepseek-v4-pro" ? null : row.image_input ?? row.input)}</td><td>${rate(row.cached)}</td>
+          <td>${rate(row.output)}</td><td>${rate(row.media)}</td></tr>`).join("")}</tbody></table>
+    </details>
+    <p>仅统计本机记录的响应，含连接测试。缓存属于输入，思考和媒体属于输出。价格为美元估算，未扣除免费额度、折扣或税费，以服务商账单为准。</p>
+    <div class="usage-links">${sources}</div>`;
+}
+
+function bindUsage(settings, annotations, openAnnotations) {
+  const panel = $("#api-usage"), report = $("#usage-report"), toolbar = $("#usage-controls");
+  const tabs = $$("#api-tabs button");
+  let period = "all", current = 0;
+  async function load() {
+    const seq = ++current;
+    report.setAttribute("aria-busy", "true");
+    report.innerHTML = "<p>正在读取用量…</p>";
+    try {
+      const data = await requestApiSettings("/usage?period="+period);
+      if (seq === current && panel.isConnected) report.innerHTML = usageDashboard(data);
+    } catch (err) {
+      if (seq === current) report.innerHTML = `<p role="alert">${h(err.message)}</p>`;
+    } finally {
+      if (seq === current) report.setAttribute("aria-busy","false");
+    }
+  }
+  for (const tab of tabs) tab.onclick = () => {
+    for (const item of tabs) item.setAttribute("aria-pressed",String(item === tab));
+    settings.hidden = tab.id !== "show-connections";
+    panel.hidden = tab.id !== "show-usage";
+    if (annotations) {
+      annotations.hidden = tab.id !== "show-annotations";
+      if (!annotations.hidden) openAnnotations();
+    }
+    if (!panel.hidden) load();
+  };
+  toolbar.onclick = event => {
+    const btn = event.target.closest("button");
+    if (!btn) return;
+    if (btn.dataset.period) {
+      period = btn.dataset.period;
+      for (const item of $$("[data-period]",toolbar)) item.setAttribute("aria-pressed",String(item === btn));
+    }
+    load();
+  };
 }
 ;
 "use strict";
@@ -7058,7 +7834,8 @@ function renderOverlay() {
   const scale = Math.min(svg.clientWidth / c.width, svg.clientHeight / c.height) || 1;
   const stroke = Math.max(c.width / 380, 1.5 / scale),
     font = Math.max(c.width / 85, 11 / scale);
-  function box(o, colour, label, beside = false) {
+  const captions = [];
+  function box(o, colour, label, beside = false, below = false) {
     const b = o.bbox_xyxy;
     if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite))
       return "";
@@ -7073,17 +7850,52 @@ function renderOverlay() {
       Math.max(font * 2.3, Math.min(22, String(label).length) * font * 0.84),
     );
     let labelX = Math.min(x, c.width - labelWidth);
-    if (beside) {
+    if (below && d + font * 1.65 < c.height) {
+      textY = d + font * 1.25;
+    } else if (beside) {
       const gap = font * 0.3;
       if (r + gap + labelWidth <= c.width || x >= labelWidth + gap) {
         labelX = r + gap + labelWidth <= c.width ? r + gap : x - labelWidth - gap;
         textY = Math.min(c.height - font * 0.35, y + font);
       }
     }
-    return `<g><rect x="${x}" y="${y}" width="${Math.max(0, r - x)}" height="${Math.max(0, d - y)}" fill="none" stroke="${colour}" stroke-width="${stroke}"/><rect x="${labelX}" y="${textY - font}" width="${labelWidth}" height="${font * 1.35}" fill="${colour}"/><text x="${labelX + font * 0.2}" y="${textY}" fill="#172111" font-size="${font}">${caption}</text></g>`;
+    if (o.track_id) {
+      // Keep labels legible when a row of distant targets shares the same horizon.
+      labelX = Math.max(0, Math.min((x+r-labelWidth)/2, c.width-labelWidth));
+      const step = font * 1.55;
+      const fits = top => top >= 0 && top+step < c.height && !captions.some(([l,t,right]) =>
+        l < labelX+labelWidth+stroke && right+stroke > labelX && Math.abs(t-top)<step);
+      for (let i=0; i<12; i++) {
+        const top = y - (i+1)*step;
+        if (fits(top)) { textY=top+font; break; }
+        if (fits(d+stroke+i*step)) { textY=d+stroke+i*step+font; break; }
+      }
+      captions.push([labelX,textY-font,labelX+labelWidth]);
+    }
+    return `<g>${o.track_id ? `<title>${h(o.category)} · ${h(o.track_id)}</title>` : ""}<rect x="${x}" y="${y}" width="${Math.max(0, r - x)}" height="${Math.max(0, d - y)}" fill="none" stroke="${colour}" stroke-width="${stroke}"/><rect x="${labelX}" y="${textY - font}" width="${labelWidth}" height="${font * 1.35}" fill="${colour}"/><text x="${labelX + font * 0.2}" y="${textY}" fill="#172111" font-size="${font}">${caption}</text></g>`;
   }
   const focused = frameLabelFocus?.id === c.id && frameLabelFocus.sha === c.after_sha256 && state.mode === "after"
     ? box(frameLabelFocus, "#72eafa", frameLabelFocus.label, true) : "";
+  const plan = $("[data-layout-toggle][aria-pressed=true]")?.plan;
+  const checks = !state.predRun && plan?.id === c.id && plan.sha === c.after_sha256 ? plan.checks : null;
+  const plannedRects = (checks || []).map((row,i) => {
+    const b = row.planned_xyxy;
+    if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return "";
+    const [x,y,r,d] = b;
+    return `<g><rect data-planned-box x="${x}" y="${y}" width="${r-x}" height="${d-y}" fill="none"
+      stroke="#72eafa" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>
+      <text x="${x}" y="${Math.max(font, y-font*.4)}" font-size="${font}" fill="#72eafa" stroke="#101411"
+      stroke-width="${font*.23}" paint-order="stroke">#${i+1}</text></g>`;
+  }).join("");
+  const people = !state.predRun && (state.boxes || checks)
+    ? (checks ? c.reviewedPlayers : c.reviewedTargets) ?? c.reviewedPlayers ?? peopleDetection(c)?.objects ?? [] : [];
+  const peopleRects = people.map(o => {
+    const n = checks?.findIndex(row=>row.observed_id === o.id) ?? -1;
+    const name = {player:"Player",pedestrian:"Pedestrian",person:"Person",vehicle:"Vehicle"}[o.category] || o.id;
+    const label = o.track_id ? name[0]+" "+o.track_id.slice(-5) : name;
+    const colour = o.track_status==="uncertain" ? "#ff8383" : o.category==="vehicle" ? "#71e4de" : "#ffbd72";
+    return box(o,colour,n < 0 ? label : `#${n+1} ${label}`,true, n >= 0);
+  }).join("");
   const ocrRects = state.ocr && !state.predRun ? (c.textBoxes || []).map(row => {
     const [x,y,r,b] = row.bbox_xyxy;
     return `<rect data-ocr-box x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="none" stroke="#71dbff" stroke-width="1" vector-effect="non-scaling-stroke"><title>${h(row.text)}</title></rect>`;
@@ -7095,17 +7907,16 @@ function renderOverlay() {
               bbox_xyxy,
               category: "运行参考",
             }))
-          : objectList(c)
+          : objectList(c).filter(o => state.predRun || c.reviewedTargets == null ||
+              c.showEditProposals || FrameExport.isReferenceBox(c,o))
         ).map(o => {
           const candidate = !state.predRun && !FrameExport.isReferenceBox(c, o);
           const label = (c.layout_plan_id || c.source_kind === "model_edit") && o.id;
           return box(o, candidate ? "#ffbd72" : "#adff54", label || o.category || "参考");
         }),
         ...predictions.map((p, i) => box(p, "#76dbef", `P${i + 1}`)),
-        ...(!state.predRun ? c.reviewedPlayers ?? peopleDetection(c)?.objects ?? [] : [])
-          .map((o) => box(o, "#ffbd72", o.category === "player" ? "Player" : o.id, true)),
       ].join("")
-    : "") + focused;
+    : "") + peopleRects + plannedRects + focused;
   svg.style.clipPath =
     state.mode === "compare" ? "inset(0 0 0 var(--cut))" : "none";
 }
@@ -8425,7 +9236,7 @@ document.addEventListener("click", async (e) => {
     if (
       state.boxes &&
       !objectList(getCase()).length &&
-      !((getCase()?.reviewedPlayers ?? peopleDetection(getCase())?.objects)?.length && !state.predRun) &&
+      !((getCase()?.reviewedTargets ?? getCase()?.reviewedPlayers ?? peopleDetection(getCase())?.objects)?.length && !state.predRun) &&
       !getPrediction(getCase())?.predictions?.length
     )
       toast("此样本暂无可显示的目标框");
@@ -8492,6 +9303,6 @@ async function boot() {
     $("#page-body").innerHTML =
       `<div class="empty">${h(e.message)}<br>${btn("重新连接", "retry", "secondary", "work")}</div>`;
   }
-  if (showSettings && !dialog.open) openApiSettings();
+  if (showSettings && !dialog.open) openApiSettings(showSettings);
 }
 boot();

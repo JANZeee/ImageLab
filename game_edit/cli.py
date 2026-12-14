@@ -29,6 +29,7 @@ def parser_for_cli() -> argparse.ArgumentParser:
                       help="图像编辑服务（默认 gemini）")
     edit.add_argument("--model", help="指定 Gemini 图像编辑模型")
     edit.add_argument("--review", action="store_true", help="使用 Gemini 审查原图与结果图（默认启用）")
+    edit.add_argument("--compare-two", action="store_true", help="并行尝试两种策略，最多两次付费绘图和两次审查")
     edit.add_argument("--review-model", help="指定 Gemini 成图审查模型")
     demo = commands.add_parser("demo", help="离线运行固定场景的血条编辑与像素审查")
     intent = commands.add_parser("intent", help="用中文修改现有案例的血量或能量并逐像素验证")
@@ -82,7 +83,7 @@ def _edit_tools(args: argparse.Namespace) -> EditTools:
     reviewer = checked_model(args.review_model) if args.review_model is not None else vision_model("review")
     return EditTools(model, partial(edit_image, api_key=api_key, model=model),
                      reviewer, partial(review_edit, api_key=api_key, model=reviewer))
- 
+
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -156,7 +157,11 @@ def main(argv: list[str] | None = None) -> int:
                 check_export_path(target, args.image)
             tools = _edit_tools(args)
 
-        run_dir, status = run_edit(source, mime, intent, tools=tools, runs_dir=args.runs_dir)
+        draw = run_edit
+        if getattr(args,"compare_two",False):
+            from .parallel_edits import compare
+            draw = compare
+        run_dir, status = draw(source, mime, intent, tools=tools, runs_dir=args.runs_dir)
         print(f"运行目录：{run_dir}\n编辑图像：{run_dir / 'edited.png'}\n审查状态：{status}")
         if status not in {"pass", "not_requested"}:
             return 3

@@ -103,6 +103,13 @@ def _post(url: str, body: dict, api_key: str, *, timeout=180, **headers) -> dict
         raise GeminiError("Gemini 请求或响应的编码无效，请检查配置。") from None
     if not isinstance(result, dict):
         raise GeminiError("Gemini 返回的响应格式无效。")
+    from . import api_usage
+    if url == INTERACTIONS_URL:
+        video = body.get("response_format", {}).get("type") == "video"
+        if result.get("status") not in ("queued", "in_progress", "running"):
+            api_usage.record("gemini", body.get("model"), "video" if video else "vision", result)
+    elif url.endswith(":generateContent"):
+        api_usage.record("gemini", url.rsplit("/", 1)[-1].split(":")[0], "image", result)
     return result
 
 
@@ -127,10 +134,11 @@ def _route(model, kind, api_key):
 
 def interact(*, api_key: str, model: str, parts: list[dict], response_format: dict, timeout=None) -> list[dict]:
     """Return final model content blocks from one stateless request."""
+    provider = provider_for(model)
     base, api_key, model = _route(model, "vision", api_key)
     if base:
         from .provider_api import analyze
-        return analyze(base, api_key, model, parts, response_format, timeout)
+        return analyze(base, api_key, model, parts, response_format, timeout, provider=provider)
     result = _post(INTERACTIONS_URL, {
         "model": checked_model(model), "input": parts, "response_format": response_format, "store": False,
     }, api_key, **{"Api-Revision": "2026-05-20"}, **({"timeout":timeout} if timeout is not None else {}))
@@ -170,10 +178,11 @@ def _inline_image(data: bytes, mime_type: str) -> dict:
 
 
 def _generate_image(parts, *, api_key, model, image_config=None):
+    provider = provider_for(model)
     base, api_key, model = _route(model, "image", api_key)
     if base:
         from .provider_api import draw
-        return draw(base, api_key, model, parts, image_config or {})
+        return draw(base, api_key, model, parts, image_config or {}, provider=provider)
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{checked_model(model)}:generateContent"
     config = {"responseModalities": ["IMAGE"]}
     if image_config:
@@ -206,6 +215,13 @@ def generate_from_reference_with_details(
     parts = [_inline_image(image_bytes, mime_type), {"text": prompt}]
     return _generate_image(parts, api_key=api_key, model=model,
                            image_config={"aspectRatio": aspect_ratio} if aspect_ratio else None)
+
+
+def generate_with_people_guide(guide, prompt, *, reference, api_key, model, aspect_ratio):
+    """A single draw with a pose guide and an optional, separate style reference."""
+    parts = [_inline_image(reference, "image/png")] if reference else []
+    parts.extend([_inline_image(guide, "image/png"), {"text":prompt}])
+    return _generate_image(parts, api_key=api_key, model=model, image_config={"aspectRatio":aspect_ratio})
 
 
 def generate_image_with_details(prompt: str, *, api_key: str, model: str, aspect_ratio: str = "3:2") -> tuple[bytes, dict]:

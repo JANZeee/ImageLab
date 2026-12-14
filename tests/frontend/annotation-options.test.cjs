@@ -1,0 +1,117 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+const {join} = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+function setup(extra = {}) {
+  const ui = vm.createContext({
+    FrameI18n:{add(){}}, h: value => String(value).replaceAll("<","&lt;").replaceAll('"',"&quot;"),
+    ...extra
+  });
+  for (const file of ["annotation-options","api-settings","api-usage"]) {
+    vm.runInContext(readFileSync(join(__dirname, "../../frontend", file+".js"), "utf8"), ui);
+  }
+  return ui;
+}
+
+const first = {targets:"people", ocr_engine:"ppocr", available_ocr:["ppocr","vlm"], revision:"one"};
+
+test("options expose all six task scopes and only the enabled OCR engines", () => {
+  const html = setup().annotationOptions(first);
+  assert.equal((html.match(/<select/g)||[]).length, 2);
+  assert.equal((html.match(/<option/g)||[]).length, 8);
+  assert.match(html,/data-targets/);
+  assert.match(html,/data-ocr-engine/);
+  for (const value of ["people","players","pedestrians","vehicles","people_vehicles","none","ppocr","vlm"])
+    assert.ok(html.includes(`value="${value}"`));
+  assert.doesNotMatch(html,/value="windows"/);
+  assert.match(html,/value="people" selected/);
+  assert.match(html,/value="ppocr" selected/);
+});
+
+test("an unavailable local engine remains visible without a silent switch to paid OCR", () => {
+  const ui = setup();
+  const html = ui.annotationOptions({...first,available_ocr:["vlm"]});
+  assert.match(html,/value="ppocr" selected disabled/);
+  assert.doesNotMatch(html,/value="vlm" selected/);
+  assert.doesNotMatch(ui.annotationOptions({...first,ocr_engine:'"><img>',targets:'"><img>'}), /<img>/);
+});
+
+function node(id) {
+  return {id:id.replace(/^#/, ""),isConnected:true,dataset:{},setAttribute(k,v){this[k]=v;}};
+}
+
+test("defaults are lazy, keep both drafts through tab changes and send no provider keys", async () => {
+  const settings = {value:"draft-key"}, tabs = [node("show-connections"),node("show-annotations"),node("show-usage")];
+  const panel = node("api-annotations"), nodes = {}, calls = [], changes = [];
+  const find = key => nodes[key] ??= node(key);
+  const ui = setup({$:find,$$:()=>tabs,api:async (url, options, scoped) => {
+    assert.equal(scoped,false);
+    if (url.includes("/usage?")) return {totals:{},prices:[],sources:{},as_of:""};
+    assert.equal(url,"/api/settings/annotations");
+    calls.push(options);
+    return options.body ? {...first, ...JSON.parse(options.body), revision:"two"} : first;
+  }});
+  const targets = find("[data-targets]"), ocr = find("[data-ocr-engine]");
+  targets.value = first.targets;
+  ocr.value = first.ocr_engine;
+  ui.bindUsage(settings,panel,ui.bindAnnotationSettings(panel,d=>changes.push(d)));
+  assert.equal(calls.length,0);
+  tabs[1].onclick();
+  await new Promise(setImmediate);
+  assert.ok(settings.hidden && !panel.hidden);
+  const save = find("#api-annotations-save");
+  assert.equal(save.disabled,true);
+  targets.value = "people_vehicles";
+  panel.onchange();
+  assert.equal(find("[data-vehicle-cost]").hidden,false);
+  assert.equal(save.disabled,false);
+  tabs[2].onclick();
+  tabs[0].onclick();
+  assert.ok(!settings.hidden && panel.hidden);
+  assert.equal(settings.value,"draft-key");
+  tabs[1].onclick();
+  assert.equal(calls.length,1);
+  await panel.onclick({target:{closest:()=>save}});
+  assert.equal(calls.length,2);
+  assert.deepEqual(JSON.parse(calls[1].body), {targets:"people_vehicles",ocr_engine:"ppocr",revision:"one"});
+  assert.equal(save.disabled,true);
+  assert.equal(changes.at(-1),false);
+  assert.equal(find("#api-annotations-feedback").dataset.type,"success");
+});
+
+test("revision conflicts hold the local draft until explicit reload", async () => {
+  const panel = node("api-annotations"), nodes = {};
+  const find = key => nodes[key] ??= node(key);
+  const ui = setup({$:find,api:async (url, options) => {
+    if (options.body) throw Object.assign(new Error("stale"),{status:409});
+    return {...first,available_ocr:["vlm"]};
+  }});
+  const engine = find("[data-ocr-engine]"), save = find("#api-annotations-save");
+  find("[data-targets]").value = "people";
+  engine.value = "ppocr";
+  const activate = ui.bindAnnotationSettings(panel,()=>{});
+  await activate();
+  assert.ok(save.disabled);
+  assert.equal(find("[data-engine-missing]").hidden,false);
+  engine.value = "vlm";
+  panel.onchange();
+  assert.ok(!save.disabled);
+  await panel.onclick({target:{closest:()=>save}});
+  assert.equal(find("#api-annotations-feedback").dataset.type,"error");
+  const retry = find("#api-annotations-reload");
+  assert.equal(retry.hidden,false);
+  assert.ok(save.disabled && engine.disabled);
+  await panel.onclick({target:{closest:()=>retry}});
+  assert.ok(!engine.disabled && retry.hidden);
+});
+
+test("direct link consumes only the annotation tab parameter", () => {
+  const location = {href:"http://localhost:8766/?settings=annotations&case=xx#workspace"};
+  const ui = setup({URL,location,history:{replaceState:(_,__,url)=>{location.href=url.href;}}});
+  assert.equal(ui.consumeSettingsLink(),"annotations");
+  assert.equal(location.href,"http://localhost:8766/?case=xx#workspace");
+});

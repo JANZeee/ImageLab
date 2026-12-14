@@ -16,6 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ocr = ["opencv-python-headless>=4.11,<5"]
 people = ["numpy>=1.26,<3", "onnxruntime>=1.23,<2"]
 inpaint = ["numpy>=1.26,<3", "onnxruntime>=1.23,<2"]
 

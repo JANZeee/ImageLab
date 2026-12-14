@@ -15,6 +15,8 @@ from game_edit.catalog import Catalog, RevisionConflict
 class FrameAnnotationTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict("os.environ", {
+            "RAZERIMAGELAB_SETTINGS_DIR": str(root / "settings"), "RAZERIMAGELAB_OCR_MODELS": ""}))
         (root / "pairs.json").write_text('{"version":1,"cases":[]}', encoding="utf-8")
         self.catalog = Catalog(root, root/"runs")
         content = BytesIO()

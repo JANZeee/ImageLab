@@ -1,6 +1,8 @@
 import base64
 import io
 import json
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -30,6 +32,8 @@ def image_content(data):
 
 class GeminiEditTests(unittest.TestCase):
     def setUp(self):
+        settings = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"RAZERIMAGELAB_SETTINGS_DIR": settings}))
         self.original = png("white")
         self.edited = png("red")
         self.intent = "把画面右侧赛车的车身改为红色"

@@ -1,0 +1,146 @@
+"use strict";
+
+FrameI18n.add({
+  "新任务的默认标注": "Defaults for new tasks",
+  "现有任务保留自己的设置。": "Existing tasks keep their settings.",
+  "目标类别": "Target classes",
+  "所有人物（含 NPC）": "All people, including NPCs",
+  "仅行人": "Pedestrians only",
+  "仅车辆": "Vehicles only",
+  "人物和车辆": "People and vehicles",
+  "不检测目标": "No object detection",
+  "文字与文字框": "Text and text boxes",
+  "本地 PP-OCR（英文）": "Local PP-OCR (English)",
+  "本地 Windows OCR": "Local Windows OCR",
+  "云端视觉模型（VLM）": "Cloud vision model (VLM)",
+  "当前类别不可用": "Current class unavailable",
+  "PP-OCR 不可用": "PP-OCR unavailable",
+  "Windows OCR 不可用": "Windows OCR unavailable",
+  "VLM 不可用": "VLM unavailable",
+  "当前引擎不可用": "Current engine unavailable",
+  "请改选可用的 OCR 引擎。": "Choose an available OCR engine.",
+  "本地 OCR 仅负责读取文字和定位文字框。HUD 字段归属与目标复核仍可能调用云端模型。":
+    "Local OCR reads and locates text. HUD field assignment and object checks may still use cloud models.",
+  "检测车辆会额外调用模型，可能产生费用。": "Vehicle detection makes additional model calls that may incur charges.",
+  "正在读取标注设置…": "Loading annotation settings…",
+  "正在保存标注设置…": "Saving annotation settings…",
+  "保存标注设置": "Save annotation settings",
+  "已保存，新建任务时生效。": "Saved for new tasks.",
+  "标注设置损坏，请检查本机配置。": "Could not read the local annotation settings. Check the configuration file.",
+  "请选择可用的目标类别和 OCR 引擎。": "Choose a supported target class and OCR engine.",
+  "标注设置正在更新，请稍后重试。": "Annotation settings are being updated. Try again shortly.",
+  "当前系统不支持 Windows OCR。": "Windows OCR is unavailable on this system.",
+  "未配置本地 PP-OCR 模型。": "Local PP-OCR models are not configured.",
+  "任务的标注规则已变化，请刷新。": "Task annotation settings changed. Refresh to continue.",
+  "标注设置已在其他窗口更改，请重新读取。": "Annotation settings changed in another window. Reload to continue.",
+});
+
+const annotationTargets = {
+  people:"所有人物（含 NPC）", players:"仅玩家", pedestrians:"仅行人",
+  vehicles:"仅车辆", people_vehicles:"人物和车辆", none:"不检测目标",
+};
+const annotationEngines = {
+  ppocr:"本地 PP-OCR（英文）", windows:"本地 Windows OCR", vlm:"云端视觉模型（VLM）",
+};
+
+function annotationOptions(config) {
+  const available = config.available_ocr || [];
+  function choices(names, current, unavailable, enabled = Object.keys(names)) {
+    const active = Object.keys(names).filter(key => enabled.includes(key));
+    const missing = active.includes(current) ? "" :
+      `<option value="${h(current || "")}" selected disabled>${unavailable}</option>`;
+    return missing + active.map(key =>
+      `<option value="${key}"${key === current ? " selected" : ""}>${names[key]}</option>`).join("");
+  }
+  const missing = new Map([["ppocr","PP-OCR 不可用"],["windows","Windows OCR 不可用"],["vlm","VLM 不可用"]]);
+  return `<div class="annotation-options">
+    <label><span>目标类别</span><select data-targets>${choices(annotationTargets, config.targets, "当前类别不可用")}</select></label>
+    <label><span>文字与文字框</span><select data-ocr-engine>${choices(annotationEngines, config.ocr_engine,
+      missing.get(config.ocr_engine) || "当前引擎不可用", available)}</select></label>
+  </div>`;
+}
+
+function bindAnnotationSettings(panel, setDirty) {
+  let snapshot, pending = false, stale = false;
+  const find = selector => $(selector, panel);
+  function feedback(message, type = "") {
+    const node = find("#api-annotations-feedback");
+    node.textContent = message;
+    node.hidden = !message;
+    node.dataset.type = type;
+    node.setAttribute("role", type === "error" ? "alert" : "status");
+  }
+  function sync() {
+    const targets = find("[data-targets]"), engine = find("[data-ocr-engine]");
+    const dirty = targets.value !== snapshot.targets || engine.value !== snapshot.ocr_engine;
+    const unavailable = !snapshot.available_ocr.includes(engine.value);
+    setDirty(dirty);
+    targets.disabled = engine.disabled = pending || stale;
+    find("#api-annotations-save").disabled = pending || stale || !dirty || unavailable ||
+      !Object.hasOwn(annotationTargets,targets.value);
+    find("[data-vehicle-cost]").hidden = !["vehicles","people_vehicles"].includes(targets.value);
+    find("[data-engine-missing]").hidden = !unavailable;
+    find("#api-annotations-reload").hidden = !stale;
+  }
+  function renderOptions(next) {
+    snapshot = next;
+    stale = false;
+    panel.innerHTML = `<h3>新任务的默认标注</h3><p class="api-help">现有任务保留自己的设置。</p>
+      ${annotationOptions(next)}
+      <p class="api-role-note" data-engine-missing hidden>请改选可用的 OCR 引擎。</p>
+      <p class="api-help">本地 OCR 仅负责读取文字和定位文字框。HUD 字段归属与目标复核仍可能调用云端模型。</p>
+      <p class="api-role-note" data-vehicle-cost hidden>检测车辆会额外调用模型，可能产生费用。</p>
+      <p class="api-feedback" role="status" id="api-annotations-feedback" aria-live="polite" hidden></p>
+      <div class="api-footer"><button class="btn secondary" id="api-annotations-reload" type="button" hidden>重新读取设置</button>
+        <button type="button" class="btn lime" id="api-annotations-save" disabled>保存标注设置</button></div>`;
+  }
+  async function request(save = false) {
+    if (pending || !panel.isConnected) return;
+    let body;
+    if (save) {
+      if (!snapshot || find("#api-annotations-save").disabled) return;
+      body = {targets:find("[data-targets]").value, ocr_engine:find("[data-ocr-engine]").value,
+              revision:snapshot.revision};
+      feedback("正在保存标注设置…");
+    } else {
+      panel.innerHTML = '<p class="api-loading" role="status">正在读取标注设置…</p>';
+      snapshot = null;
+      setDirty(false);
+    }
+    pending = true;
+    panel.setAttribute("aria-busy", "true");
+    if (save) sync();
+    try {
+      const next = await requestApiSettings("/annotations", body);
+      if (!panel.isConnected) return;
+      renderOptions(next);
+      if (save) feedback("已保存，新建任务时生效。", "success");
+    } catch (error) {
+      if (!panel.isConnected) return;
+      if (save) {
+        stale = error.status === 409 && error.message !== "标注设置正在更新，请稍后重试。";
+        feedback(stale ? "标注设置已在其他窗口更改，请重新读取。" : error.message, "error");
+      } else {
+        panel.innerHTML = `<p class="form-error" role="alert">${h(error.message)}</p>
+          <button type="button" class="btn secondary" id="api-annotations-reload">重新读取设置</button>`;
+      }
+    } finally {
+      pending = false;
+      if (panel.isConnected) {
+        panel.setAttribute("aria-busy", "false");
+        if (snapshot) sync();
+      }
+    }
+  }
+  panel.onchange = () => {
+    if (!snapshot || pending || stale) return;
+    sync();
+    feedback("");
+  };
+  panel.onclick = event => {
+    const id = event.target.closest("button")?.id;
+    if (id === "api-annotations-save") return request(true);
+    if (id === "api-annotations-reload") return request();
+  };
+  return () => { if (!snapshot) return request(); };
+}

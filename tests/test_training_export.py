@@ -58,6 +58,27 @@ class TrainingExportTests(unittest.TestCase):
         with self.assertRaises(RevisionConflict):
             export.build(self.catalog, {**query, "preflight_id": report["preflight_id"]})
 
+    def test_incomplete_job_cannot_bypass_rejection_or_its_own_required_checks(self):
+        from game_edit import acceptance, frame_annotations
+        self.rows["add"]["acceptance_plan"] = acceptance.plan("Show one player", mode="generate")
+        self.save()
+        query = {"purpose":"detection", "case_ids":["add"]}
+        for stage in ("not_started", "processing", "failed"):
+            with self.subTest(stage=stage), patch.object(frame_annotations, "status", return_value={"status":stage}):
+                with patch.object(export, "public_reviews", return_value={"review_status":"fail"}):
+                    report = export.preflight(self.catalog, query)
+                    self.assertIn("画面验收未通过", report["rows"][0]["reasons"][0])
+                with patch.object(export, "public_reviews", return_value={"review_status":"pass"}):
+                    report = export.preflight(self.catalog, query)
+                    self.assertIn("标签未通过", report["rows"][0]["reasons"][0])
+        self.rows["add"]["acceptance_plan"] = acceptance.plan("Show speed 128", mode="generate")
+        self.save()
+        with patch.object(frame_annotations, "status", return_value={"status":"processing"}):
+            self.assertEqual(export.preflight(self.catalog, query)["accepted"], 1)
+            hud = export.preflight(self.catalog, {**query, "purpose":"hud_ocr"})
+            self.assertEqual(hud["accepted"], 0)
+            self.assertIn("标签未通过", hud["rows"][0]["reasons"][0])
+
     def test_detection_distinguishes_empty_and_missing(self):
         result = export.preflight(self.catalog, {"scope":"pack","purpose":"detection"})
         states = {r["case_id"]:r.get("object_state") for r in result["rows"]}

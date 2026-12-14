@@ -11,6 +11,7 @@ import webbrowser
 from pathlib import Path
 
 from . import PRODUCT_NAME, __version__, workspace_id
+from . import harness_policy
 from .agent_settings import runtime_snapshot
 from .catalog import Catalog, default_dataset
 from .hud_reader import HUD_LOCALIZATION_REVISION, HUD_READER_REVISION
@@ -61,7 +62,11 @@ def same_workbench(port, identity, dataset_id):
             return False
         config = json.loads(response.read(65537))
         return (isinstance(config, dict) and config.get("training_export_available") is True
+                and config.get("api_usage_available") is True
+                and config.get("target_policy_available") is True
+                and (config.get("scene_generation") or {}).get("enhanced_harness") is harness_policy.enabled()
                 and (config.get("video_generation") or {}).get("annotations") is True
+                and (config.get("video_generation") or {}).get("selective_analysis") is True
                 and config.get("frame_annotations_available") is True
                 and config.get("edit_frame_annotations_available") is True
                 and config.get("word_box_verification_available") is True
@@ -71,6 +76,7 @@ def same_workbench(port, identity, dataset_id):
                 and config.get("hud_reader_revision") == HUD_READER_REVISION
                 and config.get("hud_localization_revision") == HUD_LOCALIZATION_REVISION
                 and (config.get("scene_generation") or {}).get("page_plan_version") == PAGE_PLAN_VERSION
+                and (config.get("scene_generation") or {}).get("people_planning") is True
                 and (config.get("scene_generation") or {}).get("hud_planning") is True)
     except (ValueError, OSError, http.client.HTTPException):
         return False

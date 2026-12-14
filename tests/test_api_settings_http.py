@@ -51,6 +51,38 @@ class SettingsHTTPTests(unittest.TestCase):
             self.assertEqual(result.getheader("Cache-Control"), "no-store")
             return result.status, json.load(result)
 
+    def test_annotation_preferences_have_separate_revision_and_require_local_origin(self):
+        route = "/api/settings/annotations"
+        self.assertEqual(self.call(route,headers=[("Sec-Fetch-Site","cross-site")])[0],403)
+        status, data = self.call(route)
+        self.assertEqual(status,200)
+        self.assertEqual(set(data),{"targets","ocr_engine","revision","available_ocr"})
+        draft = {"targets":"vehicles","ocr_engine":"vlm","revision":data["revision"]}
+        self.assertEqual(self.call(route,draft,headers=[("Content-Type","application/json")])[0],403)
+        status, saved = self.call(route,draft,headers=self.local_json)
+        self.assertEqual(status,200)
+        self.assertEqual(saved["targets"],"vehicles")
+        self.assertEqual(self.call(route,draft,headers=self.local_json)[0],409)
+        self.assertEqual(self.call(route,{**draft,"targets":"other"},headers=self.local_json)[0],400)
+
+    def test_usage_is_private_and_only_accepts_known_periods(self):
+        from game_edit import api_usage
+        url = "/api/settings/usage"
+        self.assertEqual(self.call(url, headers=[("Sec-Fetch-Site", "cross-site")])[0], 403)
+        for query in ("?period=year", "?period=7&period=30", "?period=", "?key=unknown"):
+            self.assertEqual(self.call(url + query)[0], 400)
+        api_usage.record("gemini", "gemini-3.1-flash-lite", "vision", {
+            "private": "fixture-private", "usage": {"total_input_tokens": 1100, "total_output_tokens": 6}})
+        status, data = self.call(url + "?period=today")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["totals"]["total_tokens"], 1106)
+        self.assertEqual(data["totals"]["cost_nano"], 284000)
+        self.assertNotIn("fixture-private", json.dumps(data))
+        with patch.object(api_usage, "_database", side_effect=OSError("private-folder")):
+            status, data = self.call(url)
+            self.assertEqual(status, 500)
+            self.assertNotIn("private-folder", json.dumps(data))
+
     @property
     def local_json(self):
         return [("Origin", self.origin), ("Content-Type", "application/json")]

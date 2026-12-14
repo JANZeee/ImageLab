@@ -155,6 +155,7 @@ class Pair:
             "removal_draw",
             "reference",
             "scene_base",
+            "people-guide",
         } or not self.data.get(role):
             raise KeyError(role)
         path = (self.root / self.data[role]).resolve()
@@ -385,7 +386,7 @@ class Catalog:
             if record["after"] != record["before"]:
                 (bundle / record["after"]).write_bytes(after)
             for filename, content in (attachments or {}).items():
-                if filename not in {"asset.png", "alpha.png", "shadow.png", "removal_draw.bin", "reference.png", "selection.png", "scene_base.png"}:
+                if filename not in {"asset.png", "alpha.png", "shadow.png", "removal_draw.bin", "reference.png", "selection.png", "scene_base.png", "people-guide.png"}:
                     raise ValueError("无法保存未知类型的合成素材。")
                 (bundle / filename).write_bytes(content)
                 role = Path(filename).stem

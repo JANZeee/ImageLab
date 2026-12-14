@@ -276,6 +276,8 @@ def check_case(catalog, case, role, *, retry=False):
     if standalone and case.get("generation", {}).get("reference"):
         from .scene_generation import saved_reference
         reference = saved_reference(pair)
+    style_only = reference is not None and bool(
+        (case["generation"].get("reference_selection") or {}).get("style_only"))
     folder = _folder(catalog, case)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / (role + ".json")
@@ -298,6 +300,8 @@ def check_case(catalog, case, role, *, retry=False):
                 version = HUD_EDGE_REVIEW_VERSION
             binding = [version, model, role, case["id"], case["before_sha256"], case["after_sha256"], intent, focus]
             request_hash = digest(json.dumps(binding, ensure_ascii=False, sort_keys=True).encode())
+        if style_only:
+            request_hash = digest(("style-only-v1/" + request_hash).encode())
         archived = None
         if path.is_file():
             existing = json.loads(path.read_bytes())
@@ -343,7 +347,8 @@ def check_case(catalog, case, role, *, retry=False):
                   "after_sha256": digest(after), "reference": "prompt" if standalone else "before_and_after",
                   "created_at": datetime.now(UTC).isoformat()}
         if reference is not None:
-            record.update(reference="reference_image_and_prompt", reference_sha256=case["reference_sha256"],
+            record.update(reference="style_only" if style_only else "reference_image_and_prompt",
+                          reference_sha256=case["reference_sha256"],
                           review_request_sha256=request_hash)
         if scene_profile:
             record.update(quality_profile=scene_profile, review_strategy=scene_quality.VERSION,
@@ -357,7 +362,8 @@ def check_case(catalog, case, role, *, retry=False):
             result = review_edit(reference if standalone else before, "image/png" if standalone else mime,
                                  as_png(after), intent, api_key=gemini_key(), model=model, focus=focus,
                                  **({"scene_profile": scene_profile} if scene_profile else {}),
-                                 **({"scene_reference": True} if reference is not None else {}))
+                                 **({"scene_reference": True} if reference is not None else {}),
+                                 **({"style_only": True} if style_only else {}))
         except GeminiError as exc:
             record.update(status="error", reasons=[str(exc)])
         else:

@@ -17,6 +17,8 @@ FrameI18n.add({"CS2 主菜单":"CS2 main menu","匹配队列":"Matchmaking queue
   "保留原图":"Original pixels retained","局部图像修复":"Local image repair","价格标签校正":"Price label corrections",
   "绘图次数":"Image calls","校对后自动修复（最多再绘一次）":"Repair after review (up to one additional image call)",
   "修复仅更新标签或局部像素，最多绘图一次。":"Updates labels or local pixels, with at most one image call.",
+  "验收清单":"Acceptance checklist","命中游戏记忆":"Game memory hit","自动匹配实机参考":"Find a game reference",
+  "优先使用同游戏和页面的已有截图。缺图时从支持的公开来源查找，找不到就按文字生成。":"Uses a matching game and page from the library first. When missing, checks supported public sources, then falls back to text.",
   "库内已登记":"Registered in library","本地缓存命中":"Local cache hit","联网核实并缓存":"Verified online and cached",
   "缺图时联网补充，成图后用独立实机图校对。":"Finds a missing reference online and checks the result against a separate gameplay capture.",
   "匹配具体界面":"Match a specific screen",
@@ -64,6 +66,7 @@ function generationDetails(c) {
     ${record.game_memory ? `<dt>游戏记忆</dt><dd><span data-i18n-skip>${h(fidelityGames.get(record.game_memory.game) || record.game_memory.game)}</span>
       ${record.game_memory.source_hashes.length ? ` · <span>实机来源</span> × ${record.game_memory.source_hashes.length}` : ""}
       ${record.game_memory.check_hashes?.length ? ` · <span>历史复读问题</span> × ${record.game_memory.check_hashes.length}` : ""}</dd>` : ""}
+    ${record.people_guide ? "<dt>人物布局</dt><dd>已附加轮廓图</dd>" : ""}
     ${record.aspect_ratio ? `<dt>画面比例</dt><dd>${h(record.aspect_ratio)}</dd>` : ""}
     ${Number.isInteger(record.seed) ? `<dt>随机种子</dt><dd>${h(record.seed)}</dd>` : ""}</dl>
     ${reference ? `<a class="scene-saved-reference" href="${h(reference)}" target="_blank" rel="noopener"><img alt="" loading="lazy" src="${h(reference)}"><span>查看生成参考图</span></a>` : ""}
@@ -125,14 +128,15 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     <label>场景描述<textarea name="prompt" class="input" rows="6" required aria-describedby="scene-prompt-count" placeholder="描述场景中的地点、人物、视角、光照和界面元素。"></textarea></label>
     <div class="scene-prompt-count fine" id="scene-prompt-count"></div>
     ${config.plan_preview ? `<details id="scene-plan" class="scene-option" hidden>
-      <summary><strong>生成计划</strong> · <span data-plan-status aria-live="polite"></span></summary>
+      <summary><strong>生成计划</strong> · <span data-plan-status aria-live="polite"></span><span data-person-summary></span></summary>
       <p class="form-help" data-plan-fields></p>
       <div class="scene-template-row"><label>游戏名称<input class="input" name="plan_game" list="plan-game-names" maxlength="80" placeholder="自动识别"></label>
       <datalist id="plan-game-names">${[...fidelityGames.values(), "Forza Horizon 5", "League of Legends"].map(name => `<option value="${h(name)}"></option>`).join("")}</datalist>
       <label>页面类型<select name="plan_page"><option value="">自动识别</option>
       ${Object.entries(scenePageNames).map(([value, label]) => `<option value="${value}">${h(label)}</option>`).join("")}</select></label></div>
       <label data-cs2-page hidden>匹配具体界面<select name="plan_subtype" disabled><option value="">自动识别</option>${Object.entries(cs2PageNames).map(([id,label])=>`<option value="${id}">${h(label)}</option>`).join("")}</select></label>
-      <button type="button" class="text-btn" data-plan-reset hidden>恢复自动识别</button></details>` : ""}
+      <button type="button" class="text-btn" data-plan-reset hidden>恢复自动识别</button>
+      ${config.people_planning ? '<div data-person-plan hidden></div>' : ""}</details>` : ""}
     <div class="scene-input-row">
       <fieldset class="scene-mode"><legend>生成方式</legend>
         <div class="scene-mode-choices">
@@ -146,8 +150,9 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
         <option value="upload">上传参考图</option>
         ${current ? `<option value="after" ${startWithImage ? "selected" : ""}>${singleFrameLabel(current) || "当前案例成图"}</option>` : ""}
         ${current && !singleFrameLabel(current) ? '<option value="before">当前案例原图</option>' : ""}
-        ${library ? '<option value="auto">从图库自动匹配</option>' : ""}
+        ${library ? `<option value="auto">${config.enhanced_harness ? "自动匹配实机参考" : "从图库自动匹配"}</option>` : ""}
       </select></label>
+      ${library && config.enhanced_harness ? '<p class="form-help" data-lookup-hint hidden>优先使用同游戏和页面的已有截图。缺图时从支持的公开来源查找，找不到就按文字生成。</p>' : ""}
       ${library ? '<div id="library-reference" hidden><button type="button" class="text-btn">预览匹配</button><small class="form-help" data-cs2-mode-note hidden>缺图时联网补充，成图后用独立实机图校对。</small><p class="form-help" role="status"></p></div>' : ""}
       ${state.config.cs2_feedback_available ? '<label data-feedback-choice class="check-option" hidden><input name="cs2_feedback" type="checkbox" checked disabled>校对后自动修复（最多再绘一次）</label>' : ''}
       <label id="reference-upload" hidden>参考图文件<input name="reference_image" class="input" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
@@ -198,12 +203,20 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     preview.removeAttribute("src");
     note.textContent = "正在匹配参考图…";
     try {
-      const result = await post("/api/generations/reference-preview", {prompt: prompt.value, ...scenePlanOverride(form)});
+      const options = config.enhanced_harness ? {
+        aspect_ratio: form.elements.aspect_ratio.value,
+        use_game_memory: form.elements.use_game_memory?.checked !== false,
+      } : {};
+      const result = await post("/api/generations/reference-preview", {prompt: prompt.value, ...options, ...scenePlanOverride(form)});
       if (version !== previewVersion || !form.isConnected) return;
       const planned = cs2PageNames[result.page_plan?.page_subtype] || scenePageNames[result.page_plan?.page_type];
-      const cache = {library_hit:"库内已登记",cache_hit:"本地缓存命中",online_filled:"联网核实并缓存"}[result.selection?.cache_status];
+      const cache = {memory_hit:"命中游戏记忆",library_hit:"库内已登记",cache_hit:"本地缓存命中",online_filled:"联网核实并缓存"}[result.selection?.cache_status];
       note.innerHTML = (planned ? `<span>生成页型</span> · <span data-preview-page>${h(planned)}</span><br>` : "") +
         `<span data-preview-reason>${h(referenceReason(result.selection))}</span>`+(cache?` · <span>${h(cache)}</span>`:"");
+      const source = result.selection?.source_url;
+      if (source && /^https:\/\//i.test(source) && safeUrl(source)) {
+        note.innerHTML += ` · <a href="${h(safeUrl(source))}" target="_blank" rel="noopener noreferrer">查看截图来源</a>`;
+      }
       if (result.preview_url) {
         preview.src = result.preview_url;
         preview.hidden = false;
@@ -223,6 +236,8 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     syncFeedback();
     if (lookup) {
       lookup.hidden = frame !== "auto";
+      const hint = $("[data-lookup-hint]",form);
+      if (hint) hint.hidden = lookup.hidden;
       lookupButton.disabled = !prompt.value.trim() || [...prompt.value].length > scenePromptLimit;
       $("[role=status]", lookup).textContent = "";
     }
@@ -247,6 +262,7 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
   }
   for (const mode of form.elements.reference_mode) mode.onchange = syncReference;
   referenceFrame.onchange = referenceFile.onchange = syncReference;
+  if (form.elements.use_game_memory) form.elements.use_game_memory.onchange = syncReference;
   syncReference();
   const status = $("#scene-provider-status", form);
   const recheck = $("#scene-recheck", form);
@@ -286,10 +302,16 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     if (checks) checks.hidden = !toggle && (!pubg || pubg.disabled);
   }
   const planPanel = $("#scene-plan", form);
+  const peoplePanel = planPanel && config.people_planning && $("[data-person-plan]", planPanel);
   let timer, planVersion = 0;
   function syncPlan() {
     if (!planPanel) return;
     const serial = ++planVersion;
+    if (peoplePanel) {
+      peoplePanel.hidden = true;
+      form.personLayout = null;
+      $("[data-person-summary]", planPanel).textContent = "";
+    }
     form.dataset.feedbackPage = "";
     syncFeedback();
     clearTimeout(timer);
@@ -305,14 +327,17 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     timer = setTimeout(async () => {
       if (!form.isConnected || serial !== planVersion) return;
       try {
-        const {page_plan: plan} = await post("/api/generations/plan-preview", {prompt: brief, ...correction});
+        const preview = {prompt: brief, ...correction};
+        if (peoplePanel) preview.aspect_ratio = form.elements.aspect_ratio.value;
+        const {page_plan: plan, people_plan: people, acceptance_plan: checklist} = await post("/api/generations/plan-preview", preview);
         if (!form.isConnected || serial !== planVersion) return;
         form.dataset.feedbackPage=plan.game==="cs2" ? plan.page_subtype || "" : "";
         syncFeedback();
         const name = plan.game === "fh5" ? "Forza Horizon 5" : plan.game === "lol" ? "League of Legends" : fidelityGames.get(plan.game) || plan.game;
         const targets = plan.fields.map(field => `<span>${h(sceneFieldNames[field] || field)}</span>`);
         status.innerHTML = [name ? `<span data-i18n-skip>${h(name)}</span>` : "<span>游戏待识别</span>",
-          `<span>${h(cs2PageNames[plan.page_subtype] || scenePageNames[plan.page_type])}</span>`, ...targets.slice(0, 2),
+          `<span>${h(cs2PageNames[plan.page_subtype] || scenePageNames[plan.page_type])}</span>`,
+          ...targets.slice(0, people?.targets?.length ? 0 : 2),
           ...(correction.page_plan_override ? ["<span>已手动调整</span>"] : [])].join(" · ");
         const sub=form.elements.plan_subtype;
         sub.closest("label").hidden = sub.disabled = plan.game !== "cs2";
@@ -321,6 +346,13 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
         const modes = {scene:"全场景", visible_world:"可见场景区域", not_applicable:"不适用"};
         fields.innerHTML = `<span>待核对字段</span> · ${targets.join(" / ") || "<span>按成图识别</span>"}<br>
           <span>相对深度</span> · <span>${h(modes[plan.modalities.depth])}</span>　<span>分割</span> · <span>${h(modes[plan.modalities.semantic])}</span>`;
+        if (checklist?.items?.length) {
+          fields.innerHTML += `<br><span>验收清单</span> · ${checklist.items.length}${checklist.truncated ? "+" : ""}
+            <span class="acceptance-brief" data-i18n-skip>${checklist.items.map((x,i)=>`<span>${i+1}. ${h(x.text)}</span>`).join("")}</span>`;
+        }
+        if (peoplePanel && ["gameplay", "unknown"].includes(plan.page_type)) {
+          form.personLayout = bindPersonPlan(peoplePanel, $("[data-person-summary]", planPanel), people, preview.aspect_ratio);
+        }
       } catch (error) {
         if (form.isConnected && serial === planVersion) { status.textContent = "预览暂不可用"; fields.textContent = error.message; }
       }
@@ -335,6 +367,10 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     input.closest("label").hidden=!show;
   }
   if (planPanel) {
+    if (peoplePanel) form.elements.aspect_ratio.onchange = () => {
+      syncPlan();
+      if (!referenceFrame.disabled && referenceFrame.value === "auto") syncReference();
+    };
     const changed = () => {
       fidelityManual = false;
       syncChecks();
@@ -414,6 +450,9 @@ async function submitSceneGeneration(form) {
   const title = form.elements.title.value.trim();
   const preset = form.elements.preset_id.value;
   const payload = {prompt, provider: "gemini", aspect_ratio: form.elements.aspect_ratio.value, ...scenePlanOverride(form)};
+  const layout = form.personLayout?.();
+  if (layout !== undefined) payload.people_layout = layout;
+  if (form.personLayout && form.elements.people_guide?.checked) payload.people_guide = true;
   if (form.dataset.hudPlanning === "1") payload.plan_hud = true;
   if (form.elements.use_game_memory && !form.elements.use_game_memory.checked) payload.use_game_memory = false;
   if (form.dataset.taskId) payload.task_id = form.dataset.taskId;

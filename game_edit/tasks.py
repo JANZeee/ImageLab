@@ -63,9 +63,9 @@ def _views(catalog, tasks):
         root = _root_id(task["id"])
         video_path = catalog.runs / "videos" / task["id"] / "video.json"
         if video_path.is_file():
-            video = json.loads(video_path.read_bytes())
+            from . import video_annotations
+            video = video_annotations.read_receipt(video_path)
             if video["status"] == "ready":
-                from . import video_annotations
                 video["annotations"] = video_annotations.status(video_path.parent, video["sha256"])
             if (video["status"] == "running" and
                     (datetime.now(UTC) - datetime.fromisoformat(video["updated_at"])).total_seconds() > 1200):

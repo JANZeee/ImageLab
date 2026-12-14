@@ -153,3 +153,29 @@ test("different-size frames retain the split view and explain pixel differences 
   assert.equal(control.disabled, false);
   assert.doesNotMatch(control.title, /尺寸不同/);
 });
+
+test("planned boxes render independently of regular boxes and never carry across images", () => {
+  const c = {...edit("people"),after_sha256:"a".repeat(64),objects:[],
+    reviewedPlayers:[{id:"body-1",category:"pedestrian",bbox_xyxy:[170,116,227,277]}]};
+  const {state, context, overlay} = viewer([c]);
+  state.boxes = false;
+  const selector = context.document.querySelector;
+  const plan = {id:c.id,sha:c.after_sha256,checks:[{planned_xyxy:[140,110,220,260],observed_id:"body-1"}]};
+  context.document.querySelector = q=>q==="[data-layout-toggle][aria-pressed=true]" ? {plan} : selector(q);
+  context.renderOverlay();
+  assert.match(overlay.innerHTML,/data-planned-box x="140" y="110"/);
+  assert.match(overlay.innerHTML,/stroke-dasharray/);
+  assert.match(overlay.innerHTML,/#1 Pedestrian/);
+  assert.equal(state.boxes,false);
+  state.boxes = true;
+  context.renderOverlay();
+  assert.equal((overlay.innerHTML.match(/Pedestrian/g)||[]).length,1);
+  plan.sha = "different";
+  context.renderOverlay();
+  assert.doesNotMatch(overlay.innerHTML,/data-planned-box|#1 Pedestrian/);
+  assert.match(overlay.innerHTML,/Pedestrian/);
+  context.document.querySelector = selector;
+  state.boxes = false;
+  context.renderOverlay();
+  assert.equal(overlay.innerHTML,"");
+});

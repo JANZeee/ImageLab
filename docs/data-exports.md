@@ -13,9 +13,17 @@ Open **Labels → Automatic annotations → Download image and annotations**. Th
 | `ocr.json` | Confirmed words, unresolved readings, HUD fields and verification evidence |
 | `players.json` | Player and other candidates, their boxes and the coverage review |
 | `yolo/classes.txt` and `yolo/labels/image.txt` | Optional single-class player labels with normalized center x, center y, width and height |
+| `targets.json` | Selected classes, observed roles, track IDs and unresolved matches |
+| `targets_yolo/` | Normalized boxes for the selected classes when coverage and identity checks pass |
 | `perception.zip` | Optional nested archive of model-derived depth and segmentation |
 
 JSON boxes use absolute `[left, top, right, bottom]` pixels. Right and bottom are exclusive. An omitted YOLO file means the frame did not meet the player coverage criteria. An eligible frame with no player has an empty label file.
+
+For enhanced runs, `manifest.json` includes an `acceptance` report with the saved image hash and per-requirement findings. Check both the visual verdict and the label evidence. `cross_view` on words and targets distinguishes corroborated observations from uncertain ones. A single view can still be useful. The audit download preserves candidates for review.
+
+## Video layers
+
+Generate the clip first, then select any combination of people and tracks, OCR, depth and segmentation. Each export contains the original and preview MP4s, a manifest, and per-frame RGB and JSON. Read `features` before loading optional arrays or masks. An unselected layer has no annotation data and should never be counted as a negative example.
 
 ## Use depth and segmentation
 

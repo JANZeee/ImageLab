@@ -43,6 +43,7 @@ _HIDDEN_HUD = re.compile(
 _EXTRA_NAMES = {
     "lol": ("league of legends", "英雄联盟"),
     "fh5": ("forza horizon 5", "地平线5", "地平线 5", "極限競速 地平線"),
+    "Cyberpunk 2077": ("cyberpunk2077", "赛博朋克2077", "赛博朋克 2077", "賽博朋克2077", "賽博朋克 2077"),
     "pubg": ("吃鸡", "絕地求生"),
     "supertuxkart": ("超级企鹅卡丁车", "super tux kart", "stk"),
     "wesnoth": ("韦诺之战", "韦诺之戰"),
@@ -113,6 +114,7 @@ def validate_override(value):
 
 
 def classify(prompt, *, registered_games=None, override=None):
+    from . import harness_policy
     from .game_memory import detect_game
 
     text = _normalized(prompt)
@@ -121,9 +123,15 @@ def classify(prompt, *, registered_games=None, override=None):
     game = detect_game(game_text)
     if not game:
         aliases = dict(_EXTRA_NAMES)
+        if harness_policy.enabled():
+            from .style_catalog import ALIASES
+            aliases.update(ALIASES)
         for key, terms in (registered_games or {}).items():
             aliases[key] = (*aliases.get(key, ()), key.replace("-", " "), key, *terms)
-        named = {key for key, terms in aliases.items() if any(_match(game_text, term) for term in (key, *terms))}
+        # A registered library may also contain the bare slug. Respect the
+        # title disambiguation already performed by detect_game above.
+        named = {key for key, terms in aliases.items()
+                 if any(term.casefold() != "asphalt" and _match(game_text, term) for term in (key, *terms))}
         game = next(iter(named)) if len(named) == 1 else override.get("game")
     page = classify_page(prompt)
     # An unspecified screenshot of a named game conventionally means its play view.

@@ -311,6 +311,22 @@ def _sample(catalog, pair, purpose):
     if review:
         labels["review_revision"] = review["revision"]
     assets = {filename: frame}
+    from . import acceptance, frame_annotations, harness_policy
+    plan = pair.data.get("acceptance_plan") or (pair.data.get("generation") or {}).get("acceptance_plan")
+    if harness_policy.enabled() and plan:
+        result = frame_annotations.status(catalog, cid, sha)
+        audit = acceptance.attach(catalog, pair, result).get("acceptance")
+        if audit:
+            labels["acceptance"] = audit
+        if not review:
+            # An incomplete annotation job must never hide an existing image rejection.
+            if (audit and audit["route"] == "image") or public_reviews(catalog, pair.data).get("review_status") == "fail":
+                raise ValueError("画面验收未通过，请检查成图或完成人工审核。")
+            field_kind = {"hud_ocr":"hud", "detection":"count"}.get(purpose)
+            if field_kind and any(item["kind"] == field_kind for item in plan["items"]):
+                if not audit or any(c["kind"] == field_kind and c["annotation"] != "pass"
+                                    for c in audit["checks"]):
+                    raise ValueError("本次训练用途的标签未通过逐项验收，请复核对应字段。")
     review_view = None
     if purpose == "edit_pairs":
         extra, images = _edit(catalog, pair, frame, sha, filename, review)

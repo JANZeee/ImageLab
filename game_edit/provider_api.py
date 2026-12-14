@@ -66,7 +66,7 @@ def catalog(provider, base, key):
     return {"image": images, "vision": vision}
 
 
-def analyze(base, key, model, parts, response_format, timeout=None):
+def analyze(base, key, model, parts, response_format, timeout=None, *, provider=None):
     content = []
     for part in parts:
         if part["type"] == "image":
@@ -83,6 +83,9 @@ def analyze(base, key, model, parts, response_format, timeout=None):
     if base == BASES["deepseek"]:
         body["thinking"] = {"type": "disabled"}
     reply = _json(base + "/chat/completions", key, body, timeout or 180)
+    from . import api_usage
+    vendor = provider or next((k for k, url in BASES.items() if base == url), "compatible")
+    api_usage.record(vendor, model, "vision", reply)
     try:
         choice = reply["choices"][0]
         text = choice["message"]["content"]
@@ -94,7 +97,7 @@ def analyze(base, key, model, parts, response_format, timeout=None):
     raise GeminiError("视觉模型未返回完整的 JSON。")
 
 
-def draw(base, key, model, parts, config):
+def draw(base, key, model, parts, config, *, provider=None):
     images = [part["inlineData"] for part in parts if "inlineData" in part]
     prompt = "\n".join(part["text"] for part in parts if "text" in part)
     ratio = config.get("aspectRatio")
@@ -108,10 +111,10 @@ def draw(base, key, model, parts, config):
             endpoint = base + "/images/edits"
             data = openai_images.edit_image(
                 base64.b64decode(first["data"]), first["mimeType"], prompt, api_key=key, model=model,
-                size=size, endpoint=endpoint, guides=guides)
+                size=size, endpoint=endpoint, guides=guides, provider=provider)
         else:
             endpoint = base + "/images/generations"
-            data = openai_images.generate_image(prompt, api_key=key, model=model, size=size, endpoint=endpoint)
+            data = openai_images.generate_image(prompt, api_key=key, model=model, size=size, endpoint=endpoint, provider=provider)
     except openai_images.OpenAIImageError as exc:
         raise GeminiError(str(exc)) from None
     return data, {"request_endpoint": endpoint, "requested_size": size}

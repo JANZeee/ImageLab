@@ -1,6 +1,8 @@
 import base64
 import io
 import json
+import os
+import tempfile
 import unittest
 from email import policy
 from email.message import Message
@@ -34,6 +36,8 @@ def json_response(data):
 
 class OpenAIImageTests(unittest.TestCase):
     def setUp(self):
+        settings = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"RAZERIMAGELAB_SETTINGS_DIR": settings}))
         self.edited = screenshot("PNG", "blue")
         self.encoded = base64.b64encode(self.edited).decode("ascii")
         self.intent = "把右侧赛车改成蓝色，保留原来的光照。"

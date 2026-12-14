@@ -34,7 +34,7 @@ from .workflow import EditTools, RunError, run_edit
 STATIC = Path(__file__).with_name("static")
 MAX_REQUEST = 23 * 1024 * 1024
 MAX_SETTINGS_REQUEST = 16 * 1024
-SETTINGS_WRITES = {"/api/settings/smoke", "/api/settings/models"}
+SETTINGS_WRITES = {"/api/settings/smoke", "/api/settings/models", "/api/settings/annotations"}
 
 
 def _reject_json_constant(value):
@@ -113,7 +113,10 @@ def gemini_edit(catalog: Catalog, payload: dict) -> dict:
 
 
 def _new_edit(catalog, source, intent, with_people, tools, record=None):
+    from . import edit_guard
     options = {"run_id": record["run_id"]} if record else {}
+    if region := edit_guard.saved_region(catalog, source, intent):
+        options["protected_edit"] = region
     failure = None
     try:
         run, _ = run_edit(source.pixels, source.mime, intent, tools=tools, runs_dir=catalog.runs, **options)
@@ -154,6 +157,7 @@ def _publish_edit(catalog, source, intent, with_people, run, model, reviewer, ca
         output,
         {
             **source.origin,
+            **({"acceptance_plan": saved["acceptance_plan"]} if saved.get("acceptance_plan") else {}),
             "title": intent[:80],
             "instruction": intent,
             "source": model,
@@ -374,6 +378,9 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             if route == "/api/settings":
                 result = agent_settings.get_settings()
+            elif route == "/api/settings/annotations":
+                from . import annotation_policy
+                result = annotation_policy.defaults() if data is None else annotation_policy.save_defaults(data)
             elif route == "/api/settings/smoke":
                 if not self.server.smoke_slot.acquire(blocking=False):
                     return self.json({"error": "连接测试正在进行，请稍后重试。"}, 409)
@@ -414,7 +421,19 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             target = urlsplit(self.path)
             route = target.path
-            if route == "/api/settings":
+            if route == "/api/settings/usage":
+                if not self.local_settings_request():
+                    return self.json({"error": "工作台只接受同源本地请求。"}, 403)
+                from . import api_usage
+                import sqlite3
+                params = parse_qs(target.query, keep_blank_values=True)
+                if set(params) - {"period"} or len(params.get("period", [])) > 1:
+                    return self.json({"error": "无效的统计周期。"}, 400)
+                try:
+                    return self.json(api_usage.summary(params.get("period", ["all"])[0]))
+                except (OSError, sqlite3.Error):
+                    return self.json({"error": "无法读取本机用量记录。"}, 500)
+            if route in ("/api/settings","/api/settings/annotations"):
                 if not self.local_settings_request():
                     return self.json({"error": "工作台只接受同源本地请求。"}, 403)
                 if target.query:
@@ -469,6 +488,7 @@ class LabHandler(BaseHTTPRequestHandler):
                             "workspace_id": self.server.health["workspace_id"],
                             "dataset_id": self.server.health["dataset_id"],
                             "gemini_available": enabled,
+                            "api_usage_available": True,
                             "video_generation": video_generation.config(),
                             "perception_available": True,
                             "model_profile": model_profile(),
@@ -499,6 +519,7 @@ class LabHandler(BaseHTTPRequestHandler):
                             "dataset_exchange_available": True,
                             "training_export_available": True,
                             "frame_annotations_available": True,
+                            "target_policy_available": True,
                             "edit_frame_annotations_available": True,
                             "word_box_verification_available": True,
                             "cs2_page_audit_available": True,
@@ -527,7 +548,7 @@ class LabHandler(BaseHTTPRequestHandler):
                 if route.endswith(".zip"):
                     blob = frame_annotations.export(catalog, cid, sha)
                     return self.send_bytes(blob, "application/zip", filename=cid+"-annotations.zip")
-                return self.json({"report": frame_annotations.status(catalog, cid, sha)})
+                return self.json(frame_annotations.workspace_report(catalog,cid,sha))
             if route == "/api/pixel-labels/export.zip":
                 from . import pixel_labels
                 q = parse_qs(target.query)
@@ -647,6 +668,8 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             target = urlsplit(self.path)
             route = target.path
+            if route == "/api/frame-annotations/policy" and not self.local_settings_request(writing=True):
+                return self.json({"error": "工作台只接受同源本地请求。"}, 403)
             if route in SETTINGS_WRITES:
                 if not self.local_settings_request(writing=True):
                     return self.json({"error": "请从本机工作台打开 API 设置后重试。"}, 403)
@@ -713,6 +736,9 @@ class LabHandler(BaseHTTPRequestHandler):
             return self.json({"task": video_generation.annotate(catalog, data)}, 202)
         if route == "/api/videos":
             return self.json({"task": video_generation.submit(catalog, data)}, 202)
+        if route == "/api/frame-annotations/policy":
+            from . import frame_annotations
+            return self.json(frame_annotations.apply_policy(catalog,data),202)
         if route == "/api/frame-annotations/retry":
             from . import frame_annotations, perception
             if set(data) != {"case_id", "after_sha256"}:

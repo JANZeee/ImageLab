@@ -12,11 +12,13 @@ const fidelityGames = new Map([
 ]);
 function inferFidelityGame(text, supported) {
   const aliases = {cs2:["counter-strike 2","反恐精英2"], pubg:["绝地求生"], apex:["apex英雄"],
-    dota2:["刀塔2"], btd6:["气球塔防6"], asphalt:["狂野飙车"], wesnoth:["韦诺之战"], mindustry:["像素工厂"]};
+    dota2:["刀塔2"], btd6:["气球塔防6"], asphalt:["asphalt 9","狂野飙车"], wesnoth:["韦诺之战"], mindustry:["像素工厂"]};
   const words = text.toLowerCase().match(/[a-z0-9]+/g) || [];
   const normalized = " " + words.join(" ") + " ";
   const hits = supported.filter(id => [id, fidelityGames.get(id), ...(aliases[id] || [])].some(name => {
     if (!name) return false;
+    // Mirror game_memory.detect_game. A road surface should not enable an online review.
+    if (name === "asphalt") return /^asphalt(?:$| gameplay\b)/i.test(text.replace(/[^\p{L}\p{N}_]+/gu, " ").trim());
     if (/[^\x00-\x7f]/.test(name)) return text.includes(name);
     const phrase = (name.toLowerCase().match(/[a-z0-9]+/g) || []).join(" ");
     return normalized.includes(" " + phrase + " ");

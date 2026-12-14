@@ -35,11 +35,39 @@ Open the local address printed in the terminal. The [bundled examples](datasets/
 - Connect each service separately, then select models for generation, editing, removal, planning, review and recheck. Save to apply to new jobs. Screenshots are sent to the services selected for those roles.
 - On Windows, enter keys in the workbench. Alternatively, set `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or the pair `IMAGELAB_BASE_URL` and `IMAGELAB_API_KEY` before launch, then test the connection.
 
+### Plan people before generation
+
+Specify a visible count such as “four pedestrians” in a gameplay prompt. Expand **Generation plan** to check the layout. You can also place 1–8 boxes manually, resize them and choose each role. **Off** disables planning. Text coordinates are the default. For tighter placement, select **Guide placement with a silhouette image**. This sends a synthetic pose guide with the original request and may influence posture.
+
+In **Automatic annotations**, compare planned boxes with independently reviewed detections. A match needs a compatible role and IoU of at least 0.5. The ZIP stores the plan and measured boxes separately in `people-layout.json`. Uncertain coverage holds back YOLO export. `people_yolo/` covers visible people, including pedestrians. `yolo/` is reserved for verified players.
+
+### Keep the same labels across image edits
+
+Choose **API & Model Settings → Automatic annotations** for new tasks. To update an existing task, open **Data labels → Automatic annotations → Task labels** and relabel all versions. The task keeps the same classes, even if the next edit only changes a HUD value. The image and annotations ZIP contains `targets.json` with cross-version IDs. `targets_yolo/` is included only when coverage and links pass review.
+
+For local English OCR, set `RAZERIMAGELAB_OCR_MODELS` to the directory containing the compatible ONNX files and dictionary, then add `--extra ocr` to both uv commands above. Models are supplied separately. Local text extraction does not fall back to a cloud OCR model on error. HUD interpretation and target review can still call a provider. [Local OCR setup in Chinese](docs/annotation-policy.zh-CN.md)
+
+### Verify edits and match references
+
+Text is the default. In **Generate scene**, choose **Use reference image → Find a game reference** to preview a match and its source. ImageLab checks the game and page, then looks for a suitable reference in the library, enabled game memory or supported public galleries. A publisher screenshot can guide rendering and color. Its numbers and promotional camera angle are excluded from the brief. Unsupported pages fall back to the text prompt. Gallery lookups use a fixed list of sources and do not send your prompt to the store.
+
+Open the generation plan to see the checklist. The existing reviewer checks each clause, then ImageLab compares supported counts and values with the final annotations. The image export stores the result in `manifest.json` under `acceptance`. For precise edits, start the instruction with `bbox_xyxy=[left,top,right,bottom]` in original image pixels. ImageLab also protects a single HUD value when prior OCR and HUD labels agree. Unconfirmed detections remain reviewable.
+
+For an optional two-candidate edit, use `python -m game_edit edit input.png --intent "Change speed from 143 to 128" --compare-two`. This can bill two drawings and two reviews. The workbench never starts this experiment automatically. Set `IMAGELAB_HARNESS=legacy` before starting the server to disable these enhancements without migrating saved cases.
+
+### Usage and cost
+
+Open **API & Model Settings → API Usage and Price** to see recorded model calls, token counts and estimated costs. Missing usage or pricing information can make this total incomplete. Check the provider invoice for actual charges.
+
 ### Video annotations
 
-Choose **Generate video** and enter a prompt. You can add a reference image. Video generation uses your Google Gemini connection and may incur charges. Once the clip is saved, ImageLab runs local models on each frame. Keep the service open during analysis. The first run downloads model weights. For a clip created before this update, choose **Annotate entire clip**.
+Choose **Generate video**, enter a prompt and optionally attach a reference. Video generation uses your Google Gemini connection and may incur charges. Once the clip is ready you can preview or download it immediately. No frame analysis starts until you select at least one layer and click **Start analysis**.
 
-Switch between **Original** and **Four panels** at the same playback position. **Export dataset** includes both MP4s, a manifest and one directory per frame. Each frame contains RGB, relative depth (float32 NPY), semantic and instance masks (PNG), and JSON with timestamps, person tracks and OCR. Pixel boxes use an exclusive right and bottom edge. Depth is relative, and track IDs may change after occlusion. OCR uses Windows OCR and lists uncertain readings separately. Frames without an OCR engine are explicitly marked.
+Select people and tracks, OCR boxes, relative depth, or semantic and instance masks in any combination. Processing runs locally and may download model weights on first use. Keep the service open during analysis. Switching back to a completed combination for the same clip reuses the saved export. A new combination may recompute shared layers.
+
+**Export dataset** contains the original and preview MP4s, a manifest, and RGB and JSON for each frame, plus only the layers you selected. Depth is relative (float32 NPY), masks use frame-local IDs (PNG), and boxes use exclusive right and bottom coordinates. Video OCR requires Windows OCR. Extracting a single frame creates a separate image task whose automatic annotations can use cloud APIs.
+
+[Try the image and video smoke tests](experiments/game-coverage-20/media-study.md)
 
 ### Reproduce the live demo
 
