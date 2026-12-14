@@ -12,9 +12,11 @@ English · [简体中文](README.zh-CN.md)
 
 ## Quick start
 
-Run from the repository root with Python 3.11+ and uv.
+Use Python 3.11+ and uv. In a new terminal, clone the repository and start the workbench.
 
 ```powershell
+git clone https://github.com/JANZeee/ImageLab.git
+cd ImageLab
 uv sync --locked
 uv run --locked RAZERImageLab --runs-dir ./runs
 ```
@@ -25,6 +27,18 @@ Open the local address printed in the terminal. The [bundled examples](datasets/
 2. Edit a HUD value, place an object or remove it with a point, box or mask. Use the compare slider or difference view to inspect what changed.
 3. Open **Labels** to inspect OCR, HUD values, player boxes and available perception layers. Use **Review** for the human decision.
 4. Download a single frame and its labels, or use training export to check which samples qualify for a particular task.
+
+### Reproduce the live demo
+
+Keep the workbench running. On Windows, open **API & model settings**, enter your Gemini key, run the connection test and save the model choices. You can also set `GEMINI_API_KEY` before starting the workbench. To match the example, select `gemini-nano-banana-3` for generation and editing, `gemini-4-argon` for planning and rechecks, and `gemini-3.1-flash-lite` for review. Available models depend on your account.
+
+Run this command in a second terminal at the repository root. Each run creates a new task and uses your Gemini quota. The first run also downloads and verifies Depth Anything V2 and MaskFormer weights from Hugging Face for local CPU inference.
+
+```powershell
+uv run --locked python experiments/game-coverage-20/run_demo.py
+```
+
+The [demo](experiments/game-coverage-20/run_demo.py) generates a scene, edits the filter level, waits for automatic annotations and reopens both exports. Look in the printed `runs/vesper-…` directory for `dataset.zip`, `readback.json`, prompts and model IDs. The check validates frame identity, label coordinates, map files and edit lineage. Inspect the visible numbers and player coverage in **Vesper Ash Relay**. Model outputs can vary between runs.
 
 ## How the harness works
 

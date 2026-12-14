@@ -12,9 +12,11 @@
 
 ## 快速开始
 
-安装 Python 3.11 或更新版本和 uv，在仓库根目录运行。
+安装 Python 3.11 或更新版本和 uv，打开终端，克隆仓库并启动工作台。
 
 ```powershell
+git clone https://github.com/JANZeee/ImageLab.git
+cd ImageLab
 uv sync --locked
 uv run --locked RAZERImageLab --runs-dir ./runs
 ```
@@ -25,6 +27,18 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 2. 修改 HUD 数值、放置对象，或用点选、框选和蒙版移除对象。通过对比滑块或差异视图检查改动。
 3. 在「数据标注」里查看 OCR、HUD、玩家框和可用的感知图层，在「质量复核」里保存人工决定。
 4. 下载单帧图像与标签，或按检测、OCR 等用途预检并导出训练样本。
+
+### 复现实测示例
+
+保持工作台运行。在 Windows 上打开「API 与模型设置」，输入自己的 Gemini 密钥，运行冒烟测试并保存模型选择。也可以在启动前设置环境变量 `GEMINI_API_KEY`。本例用 `gemini-nano-banana-3` 生成和编辑，用 `gemini-4-argon` 规划和复查，用 `gemini-3.1-flash-lite` 审查。可用模型取决于账号权限。
+
+在仓库根目录另开一个终端，运行下面的命令。每次运行会新建任务并使用 Gemini 配额。首次运行还会从 Hugging Face 下载并校验 Depth Anything V2 和 MaskFormer 权重，用本地 CPU 推理。
+
+```powershell
+uv run --locked python experiments/game-coverage-20/run_demo.py
+```
+
+[示例脚本](experiments/game-coverage-20/run_demo.py)会生成场景、修改滤芯读数、等待自动标注，再读回两份导出包。终端打印的 `runs/vesper-…` 目录包含 `dataset.zip`、`readback.json`、提示词及模型 ID。脚本会核对图像哈希、标签坐标范围、感知图文件和版本关系。打开工作台里的 **Vesper Ash Relay** 任务即可对照画面检查数值和玩家覆盖。不同批次的成图和标注可能有差异。
 
 ## Harness 如何运行
 
