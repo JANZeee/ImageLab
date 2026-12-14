@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$ImagePath, [string]$Language = "")
+param([Parameter(Mandatory=$true)][string]$ImagePath, [string]$Language = "", [switch]$IncludeAngle)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
@@ -36,5 +36,9 @@ try {
       })
   })
   [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
-  ConvertTo-Json -InputObject $lines -Depth 6 -Compress
+  if ($IncludeAngle) {
+      ConvertTo-Json -InputObject @{lines=$lines;angle=[double]$result.TextAngle} -Depth 7 -Compress
+  } else {
+      ConvertTo-Json -InputObject $lines -Depth 6 -Compress
+  }
 } finally { $stream.Dispose() }

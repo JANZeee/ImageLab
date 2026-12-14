@@ -10,7 +10,7 @@ from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
 from . import gemini
 from .catalog import MAX_PIXELS, MAX_UPLOAD, Catalog, RevisionConflict, digest, reference_objects
 from .images import INPUT_FORMATS
-from .model_policy import checked_model, gemini_key, image_model
+from .model_policy import checked_model, gemini_key, image_model, provider_for
 from .pixel_regions import component_boxes, context_box, max_channel_change
 
 
@@ -468,7 +468,7 @@ def _reuse_scene_draw(catalog, payload, instruction):
     pair = catalog.get(payload.get("case_id"))
     previous = pair.data
     record = previous.get("removal")
-    if (previous.get("editor_provider") != "gemini" or previous.get("operation") != "remove" or
+    if (previous.get("editor_provider") not in ("gemini", "openai", "compatible") or previous.get("operation") != "remove" or
             not isinstance(record, dict) or record.get("context_mode") != "full" or not record.get("draw_reusable") or
             not previous.get("removal_draw")):
         raise ValueError("该案例未保存可重新使用的整幅场景修复结果。")
@@ -493,7 +493,7 @@ def _reuse_scene_draw(catalog, payload, instruction):
         metadata["reused_draw_from_case_id"] = previous["id"]
         return _render_scene_draw(rgb, allowed, source_png, record["prompt"], record["model"], result, metadata, color_mode)
 
-    return _apply_removal(catalog, payload, predict, "gemini", instruction=record["prompt"], full_scene=True,
+    return _apply_removal(catalog, payload, predict, previous["editor_provider"], instruction=record["prompt"], full_scene=True,
                           input_annotations=snapshot)
 
 
@@ -502,8 +502,8 @@ def remove_object(catalog: Catalog, payload: dict, *, api_key: str | None = None
         from .removal_restore import restore_source
 
         return restore_source(catalog, payload)
-    if payload.get("provider", "gemini") != "gemini":
-        raise ValueError("移除对象使用 Gemini 修复引擎。")
+    if payload.get("provider", "gemini") not in ("gemini", provider_for(model or image_model("removal"))):
+        raise ValueError("请选择已配置的图像去除服务。")
     instruction = payload.get("instruction", "")
     if not isinstance(instruction, str) or len(instruction) > 2000:
         raise ValueError("移除指令必须是 2000 字以内的文本。")
@@ -518,7 +518,7 @@ def remove_object(catalog: Catalog, payload: dict, *, api_key: str | None = None
         return _reuse_scene_draw(catalog, payload, instruction)
     key = gemini_key() if api_key is None else api_key.strip()
     if not key:
-        raise gemini.GeminiError("请设置 GEMINI_API_KEY 环境变量。")
+        raise gemini.GeminiError("请先配置图像去除模型和密钥。")
     use_full_scene = bool(instruction) and mode != "local"
     if mode == "full" and not instruction:
         raise ValueError("使用整幅场景修复时，请描述要移除的目标和背景。")
@@ -527,9 +527,9 @@ def remove_object(catalog: Catalog, payload: dict, *, api_key: str | None = None
         settings["boundary_color_mode"] = _boundary_color_mode(payload)
     elif "boundary_color_mode" in payload:
         raise ValueError("修复颜色选项仅用于整幅场景修复。")
-    predict = partial(_scene_prediction if use_full_scene else _cloud_prediction, **settings, api_key=key,
-                      model=checked_model(model) if model is not None else image_model("removal"))
-    return _apply_removal(catalog, payload, predict, "gemini", instruction=instruction, full_scene=use_full_scene)
+    selected = checked_model(model) if model is not None else image_model("removal")
+    predict = partial(_scene_prediction if use_full_scene else _cloud_prediction, **settings, api_key=key, model=selected)
+    return _apply_removal(catalog, payload, predict, provider_for(selected), instruction=instruction, full_scene=use_full_scene)
 
 
 def _apply_removal(catalog, payload, predict, provider, *, instruction="", full_scene=False, input_annotations=None):

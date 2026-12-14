@@ -16,13 +16,13 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from . import PRODUCT_NAME, __version__, workspace_id
-from . import agent_settings, hud_annotations, hud_reader, human_review, layout, scene_generation, tasks
+from . import agent_settings, hud_annotations, hud_reader, human_review, layout, scene_generation, tasks, video_generation
 from .case_review import check_case, public_reviews
 from .catalog import Catalog, RevisionConflict, clean_text, digest
 from .challenge import latest_challenge, run_challenge
 from .experiment import get_experiment, list_experiments, run_experiment
 from .gemini import GeminiError, edit_image
-from .gemini_credential import gemini_key as api_key
+from .model_policy import gemini_key as api_key, image_key, provider_for
 from .gameplay_sources import supported_games
 from .grounding import STRATEGIES
 from .images import as_png, compare_pixels, publish_bytes
@@ -61,11 +61,11 @@ class EditAttemptClosed(RevisionConflict):
 
 
 def gemini_edit(catalog: Catalog, payload: dict) -> dict:
-    key = api_key()
+    key = image_key("edit", api_key)
     if not key and "request_id" not in payload:
-        raise ValueError("当前没有配置 Gemini API Key，可使用本地 HUD 编辑。")
-    if payload.get("provider", "gemini") != "gemini":
-        raise ValueError("当前工作台的模型服务为 Gemini。")
+        raise ValueError("请在 API 与模型设置中配置图像和视觉模型。")
+    if payload.get("provider", "gemini") not in ("gemini", provider_for(image_model("edit"))):
+        raise ValueError("请选择已配置的图像编辑服务。")
     if payload.get("review", True) is not True:
         raise ValueError("Gemini 编辑需要成图审查。")
     model, reviewer = image_model("edit"), vision_model("review")
@@ -105,7 +105,7 @@ def gemini_edit(catalog: Catalog, payload: dict) -> dict:
                 raise EditAttemptClosed("上次编辑没有可恢复的成图。再次提交会发起新的模型调用。")
             return _publish_edit(catalog, source, intent, with_people, run, record["model"], record["reviewer"], cid)
         if not key:
-            raise ValueError("当前没有配置 Gemini API Key，可使用本地 HUD 编辑。")
+            raise ValueError("请在 API 与模型设置中配置图像和视觉模型。")
         record = {"input_sha256": signature, "case_id": "local-" + uuid4().hex, "run_id": uuid4().hex,
                   "model": model, "reviewer": reviewer}
         publish_bytes(json.dumps(record).encode(), path)
@@ -157,11 +157,11 @@ def _publish_edit(catalog, source, intent, with_people, run, model, reviewer, ca
             "title": intent[:80],
             "instruction": intent,
             "source": model,
-            "editor_provider": "gemini",
+            "editor_provider": provider_for(model),
             "source_kind": "model_edit",
             "run_id": run.name,
             "review_status": status,
-            "semantic_review": {**report, "model": reviewer, "role": "review", "provider": "gemini"},
+            "semantic_review": {**report, "model": reviewer, "role": "review", "provider": provider_for(reviewer)},
             "review_reasons": report["reasons"],
             "pixel_checks": report["pixel_checks"],
             "annotation_source": annotations["source"],
@@ -188,7 +188,7 @@ class LabServer(ThreadingHTTPServer):
         self.catalog = catalog
         self.health = {
             "app": PRODUCT_NAME,
-            "agent_policy": "gemini-only-v1",
+            "agent_policy": "multi-provider-v2",
             "version": __version__,
             "status": "ok",
             "workspace_id": workspace_id(catalog.runs),
@@ -439,6 +439,8 @@ class LabHandler(BaseHTTPRequestHandler):
                 if sha:
                     return self.send_bytes(game_memory.reference(catalog,game,sha),"image/png",revalidate=True)
                 return self.json(game_memory.profile(catalog,game))
+            if match := re.fullmatch(r"/api/videos/(task-[a-f0-9]{32})/(clip[.]mp4|preview[.]mp4|annotations[.]zip)", route):
+                return video_generation.stream(self, catalog, match[1], match[2])
             if route == "/api/tasks":
                 return self.json({"tasks": tasks.list_tasks(catalog)})
             if match := re.fullmatch(r"/api/cs2-page-evidence/([\w-]+)/([a-f0-9]{64})/([a-f0-9]{64})\.png", route):
@@ -467,6 +469,7 @@ class LabHandler(BaseHTTPRequestHandler):
                             "workspace_id": self.server.health["workspace_id"],
                             "dataset_id": self.server.health["dataset_id"],
                             "gemini_available": enabled,
+                            "video_generation": video_generation.config(),
                             "perception_available": True,
                             "model_profile": model_profile(),
                             "agents": agent_models(),
@@ -475,7 +478,8 @@ class LabHandler(BaseHTTPRequestHandler):
                             "pubg_validation_available": enabled,
                             "gameplay_fidelity_available": enabled,
                             "gameplay_fidelity_games": supported_games(),
-                            "gemini_removal_available": enabled,
+                            "gemini_removal_available": enabled and bool(image_key("removal", api_key)),
+                            "image_edit_available": enabled and bool(image_key("edit", api_key)),
                             "gemini_image_model": image_model("edit"),
                             "gemini_planner_model": vision_model("planner"),
                             "gemini_review_model": vision_model("review"),
@@ -610,6 +614,7 @@ class LabHandler(BaseHTTPRequestHandler):
                 "/static/styles.css",
                 "/static/task-upload.webp",
                 "/static/task-generate.webp",
+                "/static/task-video.webp",
                 "/static/app.js",
                 "/static/favicon.svg",
                 "/static/blind.js",
@@ -704,6 +709,10 @@ class LabHandler(BaseHTTPRequestHandler):
 
     def workspace_post(self, route, data):
         _, catalog = self.selected_catalog()
+        if route == "/api/videos/annotate":
+            return self.json({"task": video_generation.annotate(catalog, data)}, 202)
+        if route == "/api/videos":
+            return self.json({"task": video_generation.submit(catalog, data)}, 202)
         if route == "/api/frame-annotations/retry":
             from . import frame_annotations, perception
             if set(data) != {"case_id", "after_sha256"}:
@@ -863,8 +872,8 @@ class LabHandler(BaseHTTPRequestHandler):
             return self.json({"plan": layout.freeze(catalog, data)}, 201)
         if match := re.fullmatch(r"/api/layouts/([0-9a-f]{32})/render", route):
             case = layout.execute(catalog, match[1], data,
-                                  api_key=api_key(), model=image_model("edit"))
-            if case.get("editor_provider") == "gemini":
+                                  api_key=image_key("edit", api_key), model=image_model("edit"))
+            if case.get("editor_provider") in ("gemini", "openai", "compatible"):
                 case = check_case(catalog, case, "review")
             return self.published_frame(catalog, {"case": hud_annotations.read_visible(catalog, case)})
         if route.startswith("/api/blind/"):
@@ -881,7 +890,7 @@ class LabHandler(BaseHTTPRequestHandler):
             if data.get("reuse_draw") is True or data.get("provider") == "restore_source":
                 case = remove_object(catalog, data)
             else:
-                case = remove_object(catalog, data, api_key=api_key(), model=image_model("removal"))
+                case = remove_object(catalog, data, api_key=image_key("removal", api_key), model=image_model("removal"))
                 case = check_case(catalog, case, "recheck")
             return self.published_frame(catalog, {"case": hud_annotations.read_visible(catalog, case)})
         if route == "/api/edits/remove/propose":
@@ -954,7 +963,7 @@ class LabHandler(BaseHTTPRequestHandler):
             case = tasks.start(catalog, task_id, route, data, handlers[route])
         else:
             case = handlers[route](data)
-        if route == "/api/generations" and case["generation"]["provider"] == "gemini":
+        if route == "/api/generations" and case["generation"]["provider"] in ("gemini", "openai", "compatible"):
             # A receipt identifies the first draw and its first review. Model
             # changes apply to a new request or the explicit recheck route.
             case = public_reviews(catalog, case)

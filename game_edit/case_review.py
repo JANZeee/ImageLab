@@ -11,7 +11,7 @@ from .catalog import RevisionConflict, digest
 from .gemini import GeminiError
 from .images import as_png, publish_bytes, read_source
 from .layout import _render_lock
-from .model_policy import gemini_key, vision_model
+from .model_policy import gemini_key, vision_model, provider_for
 from .review import review_edit
 from .workflow import write_json
 
@@ -339,7 +339,7 @@ def check_case(catalog, case, role, *, retry=False):
                     _check_hud(existing, focus["pixel_evidence"])
                     write_json(path, existing)
                     return public_reviews(catalog, case)
-        record = {"provider": "gemini", "model": model, "role": role, "before_sha256": digest(before),
+        record = {"provider": provider_for(model), "model": model, "role": role, "before_sha256": digest(before),
                   "after_sha256": digest(after), "reference": "prompt" if standalone else "before_and_after",
                   "created_at": datetime.now(UTC).isoformat()}
         if reference is not None:

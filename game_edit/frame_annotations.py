@@ -15,7 +15,7 @@ from . import agent_settings, cs2_page_audit as audit, hud_annotations, hud_read
 from .catalog import RevisionConflict, digest
 from .gemini_people import _pixel_box, displayed_frame
 from .layout import _render_lock
-from .model_policy import gemini_key, vision_model
+from .model_policy import gemini_key, vision_model, provider_for
 from .people_annotations import annotate_people
 from .workflow import write_json
 
@@ -525,7 +525,7 @@ def process(catalog, cid, sha):
             transcript = pool.submit(transcribe)
             players = branch("players", HUD_PLAYER_RECIPE if parent else PLAYER_RECIPE, _players)
             model, word_result = transcript.result()
-            ocr = {**text.result(), "words":word_result["words"], "word_source":"gemini",
+            ocr = {**text.result(), "words":word_result["words"], "word_source":provider_for(model),
                    "word_geometry":WORD_GEOMETRY, "unresolved_words":word_result.get("unresolved_words",[]),
                    "word_model":model, "word_status":"partial" if word_result.get("error") else "ready"}
         errors = {name: row["error"] for name, row in (("ocr", ocr), ("players", players)) if row.get("error")}

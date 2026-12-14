@@ -2,13 +2,13 @@
 
 English · [简体中文](README.zh-CN.md)
 
-**ImageLab is a local workbench for editing game screenshots and turning them into training data.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
+**ImageLab generates and edits game screenshots and turns images and short videos into labeled datasets.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
 
 ![ImageLab workbench showing a reviewed player box, OCR overlays and perception previews on a storm survival scene](docs/images/workbench.webp)
 
 *Vesper Ash Relay, an original synthetic scene. The Labels panel shows OCR, player boxes and estimated depth and segmentation for the edited frame.*
 
-[Quick start](#quick-start) · [How the harness works](#how-the-harness-works) · [What you can export](#what-you-can-export) · [Benchmark](#benchmark)
+[Quick start](#quick-start) · [Video annotations](#video-annotations) · [How the harness works](#how-the-harness-works) · [What you can export](#what-you-can-export) · [Benchmark](#benchmark)
 
 ## Quick start
 
@@ -21,12 +21,25 @@ uv sync --locked
 uv run --locked RAZERImageLab --runs-dir ./runs
 ```
 
-Open the local address printed in the terminal. The [bundled examples](datasets/pairs.json) include 14 original procedural before-and-after pairs for offline review. For cloud generation, model-assisted editing and automatic text review, enter a Gemini credential in **API & Model Settings**.
+Open the local address printed in the terminal. The [bundled examples](datasets/pairs.json) include 14 original procedural before-and-after pairs for offline review. For cloud generation, model-assisted editing and automatic text review, connect a provider in **API & Model Settings**.
 
 1. Choose **New task**, then upload a screenshot or generate a scene from a prompt.
 2. Edit a HUD value, place an object or remove it with a point, box or mask. Use the compare slider or difference view to inspect what changed.
 3. Open **Labels** to inspect OCR, HUD values, player boxes and available perception layers. Use **Review** for the human decision.
 4. Download a single frame and its labels, or use training export to check which samples qualify for a particular task.
+
+### Models and providers
+
+- **Google Gemini** and **OpenAI** offer image and vision roles. **DeepSeek** is available for vision roles when the account lists a supported Flash model.
+- **OpenAI Compatible** takes a base URL (including the API path), a vision model ID and an optional image model ID. The service must accept inline images and JSON output at `/chat/completions`. Drawing requires `/images/generations` and `/images/edits` with base64 PNG output. Use HTTPS or loopback HTTP.
+- Connect each service separately, then select models for generation, editing, removal, planning, review and recheck. Save to apply to new jobs. Screenshots are sent to the services selected for those roles.
+- On Windows, enter keys in the workbench. Alternatively, set `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or the pair `IMAGELAB_BASE_URL` and `IMAGELAB_API_KEY` before launch, then test the connection.
+
+### Video annotations
+
+Choose **Generate video** and enter a prompt. You can add a reference image. Video generation uses your Google Gemini connection and may incur charges. Once the clip is saved, ImageLab runs local models on each frame. Keep the service open during analysis. The first run downloads model weights. For a clip created before this update, choose **Annotate entire clip**.
+
+Switch between **Original** and **Four panels** at the same playback position. **Export dataset** includes both MP4s, a manifest and one directory per frame. Each frame contains RGB, relative depth (float32 NPY), semantic and instance masks (PNG), and JSON with timestamps, person tracks and OCR. Pixel boxes use an exclusive right and bottom edge. Depth is relative, and track IDs may change after occlusion. OCR uses Windows OCR and lists uncertain readings separately. Frames without an OCR engine are explicitly marked.
 
 ### Reproduce the live demo
 

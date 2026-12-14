@@ -168,3 +168,19 @@ test("ordinary errors retry in place and pending recovery cannot navigate a clos
   assert.equal(closed.lookups, 1);
   assert.doesNotMatch(closed.html, /href=/);
 });
+
+test("provider selector keeps custom endpoints separate and vision-only models out of drawing", () => {
+  const ui = harness();
+  const vision = "deepseek:deepseek-flash";
+  const data = {...snapshot, models: {vision: [vision], image: []},
+    connections: {compatible: {base_url: "https://test.example/v1", models: {vision: ["compatible:org/vision"], image: []}},
+      deepseek: {verified: true, models: {vision: [vision], image: []}}}};
+  const custom = ui.apiSettingsContent(data, {}, "compatible");
+  assert.match(custom, /id="api-base".*value="https:\/\/test.example\/v1"/);
+  assert.match(custom, /id="api-vision".*value="org\/vision"/);
+  const vendor = ui.apiSettingsContent(data, {}, "deepseek");
+  assert.doesNotMatch(vendor, /id="api-base"/);
+  assert.match(vendor, /id="api-role-generation"[^>]*disabled/);
+  assert.match(vendor, /value="deepseek:deepseek-flash"/);
+  for (const label of ["Google Gemini", "OpenAI", "DeepSeek", "OpenAI Compatible"]) assert.ok(vendor.includes(label));
+});

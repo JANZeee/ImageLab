@@ -22,6 +22,7 @@ const icons = {
   panel:
     '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16 M6 9h6 M6 12h4"/>',
   file: '<path d="M5 3h9l5 5v13H5z M14 3v5h5 M8 12h8 M8 16h6"/>',
+  video: '<rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/>',
   play: '<path d="m9 5 10 7-10 7z" fill="currentColor" stroke="none"/>',
   upload: '<path d="M12 15V3m-5 5 5-5 5 5 M4 15v5h16v-5"/>',
   image:
@@ -106,7 +107,7 @@ const state = {
 const getCase = () => state.cases.find((c) => c.id === state.activeId);
 function singleFrameLabel(c) {
   if (c?.source_kind === "dataset_import") return "导入成图";
-  if (c?.source_kind === "generated_scene") return "生成图像";
+  if (c?.source_kind === "generated_scene") return "已生成图像";
   return c?.source_kind === "screenshot" ? "原图" : "";
 }
 function comparisonSource(c) {
@@ -274,11 +275,12 @@ function applyWorkbenchConfig(config) {
   const memoryNav = $("#game-memory-nav");
   if (memoryNav) memoryNav.hidden = !config.game_memory_available;
   $("#engine-state").dataset.ready = String(config.gemini_available);
-  $("#engine-state span").textContent = config.gemini_available ? "Gemini 已配置" : "Gemini 尚未配置";
+  $("#engine-state span").textContent = config.gemini_available ? "API 已配置" : "API 尚未配置";
 }
 function render() {
   state.route = activeRoute();
   const currentTask = getTask();
+  watchVideoTasks();
   const taskLanding = state.route === "workspace" && !state.activeId;
   document.body.classList.toggle("task-start", taskLanding);
   $("#task-list").innerHTML = taskSidebarView(state.tasks, state.route === "workspace" ? state.taskId : null);
@@ -330,6 +332,10 @@ function render() {
     return;
   }
   if (state.route === "workspace") {
+    if (taskLanding && currentTask?.video) {
+      renderVideoTask(body, currentTask);
+      return;
+    }
     body.innerHTML = taskLanding ? taskStartView(currentTask) : workspace();
     bindInspectorTabs();
     bindViewer();
@@ -412,11 +418,11 @@ function peoplePanel(c) {
   const detection = peopleDetection(c);
   const request = peopleRequests.get(c.id);
   const configured = state.config.gemini_available;
-  const action = request?.pending ? "正在检测…" : detection ? "查看检测结果" : "Gemini 检测人物";
+  const action = request?.pending ? "正在检测…" : detection ? "查看检测结果" : "检测人物";
   const button = `<button type="button" class="text-btn" data-act="detect-people" ${request?.pending || (!detection && !configured) ? "disabled" : ""}>${icon("frame")}${action}</button>`;
   const refresh = detection && configured && detection.model !== state.config.people_detection_model
-    ? `<button type="button" class="text-btn" data-act="refresh-people" ${request?.pending ? "disabled" : ""}>用 Gemini 重新检测</button>` : "";
-  const setup = !detection && !configured ? '<p class="fine">配置 Gemini 密钥即可检测人物。</p>' : "";
+    ? `<button type="button" class="text-btn" data-act="refresh-people" ${request?.pending ? "disabled" : ""}>重新检测人物</button>` : "";
+  const setup = !detection && !configured ? '<p class="fine">连接视觉模型即可检测人物。</p>' : "";
   const error = request?.error ? `<p class="people-error" role="alert">${h(request.error)}</p>` : "";
   let results = "";
   if (detection) {
@@ -588,7 +594,7 @@ function details(c, rootCase) {
     </section>
     ${pane("review")}
       <div class="studio-actions">${humanReviewButton(c)}
-      ${state.config.case_recheck_available && c.after_sha256 && c.before_sha256 ? tool("recheck-case", "frame", "Gemini 复查", "重新核验成图") : ""}
+      ${state.config.case_recheck_available && c.after_sha256 && c.before_sha256 ? tool("recheck-case", "frame", "模型复查", "重新核验成图") : ""}
       ${state.config.object_diagnostics_available && c.source_kind === "layout_edit" && c.layout_verification?.objects?.length
         ? tool("inspect-object", "frame", "人物诊断", "核对成图、冻结框和标签") : ""}</div>
       ${state.config.hud_digit_audit_available && c.after_sha256 ? '<section class="people-panel" data-digit-audit aria-live="polite"></section>' : ""}
@@ -1239,7 +1245,7 @@ function editModal(tab, reuseDraw = false) {
     if (!upload) form.elements.source_image.value = "";
   }
   const editors = [
-    ["gemini", "Gemini 编辑"], ["intent", "按指令改数值"], ["hud", "本地 HUD"], ["composite", "插入素材"],
+    ["gemini", "模型编辑"], ["intent", "按指令改数值"], ["hud", "本地 HUD"], ["composite", "插入素材"],
   ];
   const tabs = `<div class="tabs-inline" role="group" aria-label="编辑方式">${editors.map(([key, label]) => `<button type="button" class="mode ${key === tab ? "active" : ""}" aria-pressed="${key === tab}" data-edit-tab="${key}">${label}</button>`).join("")}</div>`;
   if (tab === "remove" && hasRemovalEditor(state.config)) return openRemovalEditor(c, "", options, syncUploadField, reuseDraw);
@@ -1248,14 +1254,14 @@ function editModal(tab, reuseDraw = false) {
   if (tab === "composite") return openCompositeEditor(c, tabs, options, syncUploadField);
   if (tab === "gemini") {
     const model = state.config.agents?.edit || state.config.gemini_image_model;
-    const configured = state.config.gemini_available;
+    const configured = state.config.image_edit_available ?? state.config.gemini_available;
     const setup = !configured ? '<div class="removal-setup"><strong>此模型尚未配置</strong><p class="form-help"><button type="button" class="text-btn" data-act="api-settings">打开 API 与模型设置</button></p></div>' : "";
     modal(
       "编辑样本",
       `${tabs}${setup}<form id="gemini-editor">${model ? `<p class="form-help">图像模型 · <code>${h(model)}</code></p>` : ""}${options}
         <label>编辑指令<textarea class="input" name="instruction" maxlength="2000" required placeholder="描述要编辑的对象与目标效果"></textarea></label>
-        <p class="form-help">Gemini 会自动对照原图与编辑指令审查成图。</p>
-        <label class="check-option"><input type="checkbox" name="annotate_people">成图后使用 Gemini 检测人物</label>
+        <p class="form-help">视觉模型会对照原图与编辑指令审查成图。</p>
+        <label class="check-option"><input type="checkbox" name="annotate_people">成图后检测人物</label>
         ${modelProgress(`正在等待 ${model || "Gemini"} 返回编辑结果…`)}${formEnd("生成编辑图")}</form>`,
     );
     const form = $(`#${tab}-editor`);
@@ -1600,6 +1606,10 @@ async function submitModal(event) {
   const origin = location.href;
   try {
     let result;
+    if (form.id === "video-generator") {
+      await submitVideo(form);
+      return;
+    }
     if (form.id === "challenge-runner") {
       const picker = form.elements.comparison, comparison = picker.value;
       picker.disabled = true;
@@ -1797,7 +1807,7 @@ document.addEventListener("click", async (e) => {
   if (!el || el.disabled) return;
   if (busy && dialog.contains(el)) return;
   const taskAction = el.dataset.act;
-  if (["new-task", "task-upload", "task-generate"].includes(taskAction)) {
+  if (["new-task", "task-upload", "task-generate", "task-video"].includes(taskAction)) {
     await beginTask(taskAction);
     return;
   }

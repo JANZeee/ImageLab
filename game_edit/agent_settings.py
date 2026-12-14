@@ -1,7 +1,8 @@
-"""Verify Gemini access, persist compatible agent routes and snapshot them for each job."""
+"""Verify provider access, persist compatible agent routes and snapshot them for each job."""
 
 import json
 import re
+import os
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from http.client import HTTPException
@@ -13,11 +14,14 @@ from uuid import uuid4
 
 from PIL import Image
 
-from . import gemini, settings_store
+from . import gemini, provider_api, settings_store
 from .catalog import RevisionConflict
-from .gemini_credential import key_fingerprint, resolve_key
+from .gemini_credential import key_fingerprint
 from .layout import _render_lock
-from .model_policy import DEFAULT_IMAGE_MODEL, DEFAULT_VISION_MODEL, IMAGE_ROLES, VISION_ROLES, agent_models
+from .model_policy import (
+    DEFAULT_IMAGE_MODEL, DEFAULT_VISION_MODEL, EXTERNAL, IMAGE_ROLES, VISION_ROLES,
+    agent_models, checked_model, credential, profiles,
+)
 
 
 class SettingsConflict(ValueError):
@@ -34,21 +38,37 @@ def runtime_snapshot(state=None):
         settings_store.request_state.reset(token)
 
 
-def _public(state):
+def _connection(provider, profile):
+    if provider == "compatible" and not profile and os.getenv("IMAGELAB_BASE_URL"):
+        try:
+            profile = {"base_url": provider_api.base_url(provider, os.environ["IMAGELAB_BASE_URL"])}
+        except ValueError:
+            pass
     try:
-        key, source = resolve_key(state)
+        key, source = credential(provider, profile)
     except OSError:
-        # A copied DPAPI profile is recoverable by enrolling a new key.
         key, source = "", "none"
-    verified = bool(key and state.get("key_hash") == key_fingerprint(key))
-    with runtime_snapshot(state if verified else {}):
+    verified = bool(key and profile.get("key_hash") == key_fingerprint(key))
+    return {"configured": bool(key), "source": source, "verified": verified,
+            "base_url": profile.get("base_url", ""),
+            "verified_at": profile.get("verified_at") if verified else None,
+            "probe_model": profile.get("probe_model") if verified else None,
+            "models": profile["models"] if verified else {"image": [], "vision": []}}
+
+
+def _public(state):
+    saved = profiles(state)
+    connections = {name: _connection(name, saved.get(name, {})) for name in ("gemini", *EXTERNAL)}
+    if state.get("damaged"):
+        connections["gemini"] = _connection("gemini", state)
+    models = {kind: [m for item in connections.values() for m in item["models"][kind]]
+              for kind in ("image", "vision")}
+    with runtime_snapshot(state):
         roles = agent_models()
-    return {"provider": "gemini", "configured": bool(key), "source": source,
-            "verified": verified, "verified_at": state.get("verified_at") if verified else None,
-            "probe_model": state.get("probe_model") if verified else None,
-            "revision": state.get("revision", "initial"),
-            "roles": {role: roles[role] for role in (*IMAGE_ROLES, *VISION_ROLES)},
-            "models": state["models"] if verified else {"image": [], "vision": []}}
+    primary = state.get("last_provider", "gemini")
+    return {**connections[primary], "provider": primary, "connections": connections,
+            "revision": state.get("revision", "initial"), "models": models,
+            "roles": {role: roles[role] for role in (*IMAGE_ROLES, *VISION_ROLES)}}
 
 
 def get_settings():
@@ -113,11 +133,13 @@ def _catalog(key):
     return {kind: sorted(names) for kind, names in buckets.items()}
 
 
-def _probe(key, model):
+def _probe(key, model, base=None):
     tile = BytesIO()
     Image.new("RGB", (32, 32), "red").save(tile, format="PNG")
-    blocks = gemini.interact(
-        api_key=key, model=model,
+    probe = gemini.interact if not base else provider_api.analyze
+    route = {"base": base, "key": key} if base else {"api_key": key}
+    blocks = probe(
+        **route, model=model,
         parts=[{"type": "text", "text": "Return the solid tile's color as JSON."},
                gemini.image_part(tile.getvalue(), "image/png")],
         response_format={"type": "text", "mime_type": "application/json",
@@ -128,7 +150,7 @@ def _probe(key, model):
     except (ValueError, TypeError, KeyError, RecursionError):
         output = None
     if output != {"color": "red"}:
-        raise gemini.GeminiError("Gemini 未通过视觉与结构化输出校验，请核对模型访问权限后重试。")
+        raise gemini.GeminiError("模型未通过视觉与结构化输出校验，请核对模型访问权限后重试。")
 
 
 @contextmanager
@@ -147,38 +169,85 @@ def _mutation(data, allowed):
         raise SettingsConflict("设置正在更新，请稍后重试。") from None
 
 
-def smoke_settings(data):
-    with _mutation(data, {"api_key"}) as old:
-        raw = data.get("api_key", "")
-        if not isinstance(raw, str):
-            raise ValueError("请输入有效的 Gemini API Key。")
-        key = raw.strip()
-        replacement = bool(key)
-        if not replacement:
-            key, _ = resolve_key(old)
-        if not key or not re.fullmatch(r"[!-~]{1,512}", key):
-            raise ValueError("请输入有效的 Gemini API Key。")
+def _verify(provider, key, data):
+    if provider == "gemini":
         models = _catalog(key)
         probe = next((name for name in (DEFAULT_VISION_MODEL, "gemini-2.5-flash-lite", "gemini-flash-lite-latest")
                       if name in models["vision"]), models["vision"][0])
-        _probe(key, probe)
-        current = _public(old)["roles"]
-        image_default = next((name for name in (DEFAULT_IMAGE_MODEL, "gemini-3.1-flash-lite-image",
-                             "gemini-3.1-flash-image", "gemini-2.5-flash-image")
-                             if name in models["image"]), models["image"][0])
+        with runtime_snapshot({}):
+            _probe(key, probe)
+        return {"models": models, "probe_model": probe}
+    base = provider_api.base_url(provider, data.get("base_url"))
+    if provider == "compatible":
+        vision, image = data.get("vision_model"), data.get("image_model", "")
+        if not isinstance(vision, str) or not vision or not isinstance(image, str):
+            raise ValueError("请填写兼容服务的视觉模型 ID。")
+        models = {"vision": [vision], "image": [image] if image else []}
+    else:
+        models = provider_api.catalog(provider, base, key)
+    qualified = {kind: [checked_model(f"{provider}:{name}") for name in names]
+                 for kind, names in models.items()}
+    probe = next((name for name in ("gpt-4.1-mini", "gpt-4o-mini", "gpt-5-mini")
+                  if name in models["vision"]), models["vision"][0])
+    _probe(key, probe, base)
+    return {"base_url": base, "models": qualified, "probe_model": probe}
+
+
+def smoke_settings(data):
+    if not isinstance(data, dict):
+        raise ValueError("设置请求格式无效。")
+    provider = data.get("provider", "gemini")
+    if provider not in ("gemini", *EXTERNAL):
+        raise ValueError("请选择有效的 API 服务。")
+    fields = {"provider", "api_key"}
+    if provider == "compatible":
+        fields.update({"base_url", "vision_model", "image_model"})
+    with _mutation(data, fields) as old:
+        saved = profiles(old)
+        previous = saved.get(provider, {})
+        raw = data.get("api_key", "")
+        if not isinstance(raw, str):
+            raise ValueError("请输入有效的 API Key。")
+        key = raw.strip()
+        if not key:
+            if provider == "compatible":
+                base = provider_api.base_url(provider, data.get("base_url"))
+                if base != previous.get("base_url"):
+                    previous = {"base_url": base}
+            key, _ = credential(provider, previous)
+        if not key or not re.fullmatch(r"[!-~]{1,512}", key):
+            raise ValueError("请输入有效的 API Key。")
+        verified = _verify(provider, key, data)
+        profile = {**verified, "key_hash": key_fingerprint(key), "verified_at": datetime.now(UTC).isoformat()}
+        if raw.strip():
+            profile["protected_key"] = settings_store.seal(key)
+            if settings_store.unseal(profile["protected_key"]) != key:
+                raise OSError("Windows 无法核对加密后的工作台凭据。")
+        elif previous.get("protected_key"):
+            profile["protected_key"] = previous["protected_key"]
+        profile["credential_source"] = "workbench" if profile.get("protected_key") else "external"
+        connections = {**saved, provider: profile}
+        public = _public(old)
+        current = public["roles"]
         roles = {}
         for role, model in current.items():
-            choices = models["image" if role in IMAGE_ROLES else "vision"]
-            roles[role] = model if model in choices else (image_default if role in IMAGE_ROLES else probe)
-        new = {"version": 1, "roles": roles, "models": models, "key_hash": key_fingerprint(key),
-               "probe_model": probe, "verified_at": datetime.now(UTC).isoformat(), "revision": uuid4().hex}
-        if replacement:
-            new["protected_key"] = settings_store.seal(key)
-            if settings_store.unseal(new["protected_key"]) != key:
-                raise OSError("Windows 无法核对加密后的工作台凭据。")
-        elif old.get("protected_key"):
-            new["protected_key"] = old["protected_key"]
-        new["credential_source"] = "workbench" if new.get("protected_key") else "external"
+            kind = "image" if role in IMAGE_ROLES else "vision"
+            choices = profile["models"][kind] or [
+                m for name, entry in public["connections"].items() if name != provider for m in entry["models"][kind]
+            ]
+            if any(model in entry["models"][kind] for name, entry in connections.items()
+                   if name == provider or public["connections"][name]["verified"]):
+                roles[role] = model
+            elif choices:
+                preferred = (DEFAULT_IMAGE_MODEL, "gemini-3.1-flash-lite-image",
+                             "gemini-3.1-flash-image", "gemini-2.5-flash-image") if kind == "image" else (
+                                 verified["probe_model"], f"{provider}:{verified['probe_model']}")
+                roles[role] = next((name for name in preferred if name in choices), choices[0])
+        new = {"roles": roles, "revision": uuid4().hex}
+        if set(connections) == {"gemini"}:
+            new.update(version=1, **profile)
+        else:
+            new.update(version=2, connections=connections, last_provider=provider)
         settings_store.write(new)
         return _public(new)
 
@@ -186,15 +255,18 @@ def smoke_settings(data):
 def save_models(data):
     with _mutation(data, {"roles"}) as state:
         current = _public(state)
-        if not current["verified"]:
+        if not any(item["verified"] for item in current["connections"].values()):
             raise ValueError("请先运行 API 冒烟测试，再配置模型。")
         roles = data.get("roles")
-        if not isinstance(roles, dict) or roles.keys() != current["roles"].keys() or any(
+        expected = set(VISION_ROLES)
+        if current["models"]["image"]:
+            expected.update(IMAGE_ROLES)
+        if not isinstance(roles, dict) or roles.keys() != expected or any(
             not isinstance(model, str) or model not in current["models"]["image" if role in IMAGE_ROLES else "vision"]
             for role, model in roles.items()
         ):
             raise ValueError("请为全部六个角色选择相应类别的可用模型。")
-        if roles == current["roles"]:
+        if roles == state.get("roles"):
             return current
         new = {**state, "roles": roles, "revision": uuid4().hex}
         settings_store.write(new)

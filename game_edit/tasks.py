@@ -61,6 +61,19 @@ def _views(catalog, tasks):
     result = []
     for task in tasks:
         root = _root_id(task["id"])
+        video_path = catalog.runs / "videos" / task["id"] / "video.json"
+        if video_path.is_file():
+            video = json.loads(video_path.read_bytes())
+            if video["status"] == "ready":
+                from . import video_annotations
+                video["annotations"] = video_annotations.status(video_path.parent, video["sha256"])
+            if (video["status"] == "running" and
+                    (datetime.now(UTC) - datetime.fromisoformat(video["updated_at"])).total_seconds() > 1200):
+                video.update(status="failed", error="视频任务中断，请检查 Google 任务记录。")
+            result.append({**task, "title": task["title"] or video["title"] or timestamp_title(task["created_at"]),
+                           "status": "active", "root_case_id": None, "latest_case_id": None, "case_ids": [],
+                           "video": video, "updated_at": video["updated_at"]})
+            continue
         members = []
         if root in cases:
             pending, seen = [root], set()
@@ -100,6 +113,8 @@ def start(catalog, task_id, route, payload, produce):
                                ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode())
     cid = _root_id(task_id)
     with _render_lock(path.with_suffix(".lock"), "此任务正在创建首张图像，请稍后查看。"):
+        if (catalog.runs / "videos" / task_id / "video.json").is_file():
+            raise RevisionConflict("此任务已有内容，请新建任务。")
         if (catalog.imports / cid / "case.json").is_file():
             pair = catalog.get(cid)
             if pair.data.get("task_input_sha256") != recipe:

@@ -8,10 +8,9 @@ from datetime import UTC, datetime
 from .case_review import public_reviews
 from .catalog import RevisionConflict, digest
 from .gemini import GeminiError
-from .gemini_credential import gemini_key
 from . import hud_reader
 from .layout import _render_lock
-from .model_policy import vision_model
+from .model_policy import gemini_key, vision_model, provider_for
 from .people_annotations import public_with_people
 from .workflow import write_json
 
@@ -202,7 +201,7 @@ def extract(catalog, payload, *, retry_error=True, binding_only=False):
                 raise ValueError("请先在 API 设置中配置 Gemini，再读取 HUD。")
             record = {"schema_version": _VERSION, "reader_revision": revision,
                       "case_id": case_id, "image_sha256": sha, "frame": "after",
-                      "provider": "gemini", "model": model, "model_role": "review", "agent": "hud_reader", "source": "model_reading",
+                      "provider": provider_for(model), "model": model, "model_role": "review", "agent": "hud_reader", "source": "model_reading",
                       "image_size": [pair.data["width"], pair.data["height"]],
                       "created_at": datetime.now(UTC).isoformat()}
             # If the process exits after dispatch, replay the saved frame without buying another read.

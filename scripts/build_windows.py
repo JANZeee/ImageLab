@@ -41,7 +41,7 @@ def notices(app):
     store = app / "licenses"
     store.mkdir(exist_ok=True)
     shutil.copyfile(Path(sys.base_prefix) / "LICENSE.txt", store / "Python.txt")
-    for name in ("pillow", "numpy", "onnxruntime", "protobuf", "packaging", "flatbuffers", "pyinstaller"):
+    for name in ("pillow", "imageio-ffmpeg", "numpy", "onnxruntime", "protobuf", "packaging", "flatbuffers", "pyinstaller"):
         dist = metadata.distribution(name)
         for item in dist.files or []:
             if item.name.lower().startswith(("license", "copying", "thirdpartynotice", "notice")):
@@ -79,6 +79,7 @@ def build():
             "--name", PRODUCT_NAME, "--paths", str(ROOT), "--icon", str(ROOT / "game_edit/static/brand.ico"),
             "--version-file", str(version_file),
             "--specpath", str(BUILD), "--workpath", str(BUILD / "analysis"), "--distpath", str(BUILD / "release"),
+            "--collect-all", "imageio_ffmpeg",
             "--collect-binaries", "onnxruntime", "--add-data", f"{ROOT / 'game_edit/static'}:game_edit/static",
             "--add-data", f"{ROOT / 'game_edit/gameplay_references.json'}:game_edit",
             "--add-data", f"{ROOT / 'game_edit/hud_ocr_words.ps1'}:game_edit",

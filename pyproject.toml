@@ -8,7 +8,12 @@ dynamic = ["version"]
 description = "RAZERImageLab local game image editing and annotation workbench"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["Pillow>=10.1", "numpy>=1.26,<3", "onnxruntime>=1.23,<2"]
+dependencies = [
+    "Pillow>=10.1",
+    "imageio-ffmpeg>=0.6,<1",
+    "numpy>=1.26,<3",
+    "onnxruntime>=1.23,<2",
+]
 
 [project.optional-dependencies]
 people = ["numpy>=1.26,<3", "onnxruntime>=1.23,<2"]

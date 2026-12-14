@@ -155,9 +155,10 @@ def verify(archive):
 
                 health = api("/api/health")
                 assert health["version"] == version
-                assert health["app"] == "RAZERImageLab" and health["agent_policy"] == "gemini-only-v1"
+                assert health["app"] == "RAZERImageLab" and health["agent_policy"] == "multi-provider-v2"
                 config = api("/api/config")
                 assert config["portable_build"] and config["screenshot_import_available"]
+                assert config["video_generation"]["annotations"] is True
                 assert config["pubg_validation_available"] == config["gemini_available"]
                 shell = get("/")
                 assert b"RAZERImageLab" in shell and b'id="task-list"' in shell

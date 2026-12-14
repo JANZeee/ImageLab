@@ -13,7 +13,7 @@ from PIL import Image
 from . import gemini, hud_plan, page_plan, scene_quality
 from .catalog import Catalog, MAX_PIXELS, RevisionConflict, clean_text, digest, optional_title, upload_png
 from .images import as_png, publish_bytes
-from .model_policy import gemini_key, image_model
+from .model_policy import gemini_key, image_model, image_key, provider_for
 from .workflow import write_json
 
 PRESETS = Path(__file__).with_name("static") / "scene-presets.json"
@@ -21,7 +21,8 @@ PRESETS = Path(__file__).with_name("static") / "scene-presets.json"
 
 def config() -> dict:
     return {
-        "providers": {"gemini": {"available": bool(gemini_key()), "model": image_model("generation")}},
+        "providers": {"gemini": {"available": bool(image_key("generation", gemini_key)),
+                                  "model": image_model("generation")}},
         "reference_policies": ["auto", "none", "random"],
         "hud_planning": True,
         "native_hud": True,
@@ -141,7 +142,7 @@ def _replay(catalog, receipt_path, fingerprint, provider, legacy_fingerprint=Non
     if receipt["fingerprint"] != fingerprint and (receipt.get("title_policy") or receipt["fingerprint"] != legacy_fingerprint):
         raise RevisionConflict("同一请求 ID 已用于不同的场景生成参数。")
     if "error" in receipt:
-        if provider == "gemini":
+        if provider in ("gemini", "openai", "compatible"):
             raise gemini.GeminiError(receipt["error"])
         raise ValueError(receipt["error"])
     case_id = receipt["case_id"]
@@ -179,6 +180,9 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         except UnicodeEncodeError:
             raise ValueError("标题和提示词需要有效的 Unicode 文本。") from None
     provider = payload.get("provider", "gemini")
+    active_provider = provider_for(image_model("generation"))
+    if provider == "gemini":
+        provider = active_provider
     seed = payload.get("seed")
     ratio = payload.get("aspect_ratio", "3:2")
     if ratio not in ("3:2", "16:9"):
@@ -236,8 +240,8 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         receipt_path = catalog.runs / "generations" / (digest(request_id.encode()) + ".json")
         if receipt_path.is_file():
             return _replay(catalog, receipt_path, fingerprint, provider, legacy_fingerprint)
-    if provider != "gemini":
-        raise ValueError("新场景使用 Gemini 生成。")
+    if provider != active_provider:
+        raise ValueError("请选择已配置的图像生成服务（Gemini、OpenAI 或兼容服务）。")
     if "seed" in payload:
         raise ValueError("Gemini 场景生成不接受随机种子。")
     if preset_id is not None and preset_id not in [p["id"] for p in json.loads(PRESETS.read_bytes())]:
@@ -285,9 +289,9 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         rw, rh = map(int, ratio.split(":"))
         memory = game_memory.recall(catalog, prompt, rw / rh,
                                     **({"game": plan["game"]} if override and "game" in override else {}))
-    key = gemini_key()
+    key = image_key("generation", gemini_key)
     if not key:
-        raise ValueError("请在工作台左下角的 API 设置中测试 Gemini 密钥，或配置 GEMINI_API_KEY。")
+        raise ValueError("请在工作台左下角的 API 设置中配置图像生成服务。")
     model = image_model("generation")
     if receipt_path is not None:
         # Claim before the model call. A disconnected/restarted client can recover a

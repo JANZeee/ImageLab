@@ -9,7 +9,7 @@ function apiRoleFields(snapshot, draft = {}) {
   return Object.entries(apiRoleGroups).map(([kind, group]) => {
     const available = snapshot.models[kind];
     const fields = Object.entries(group.roles).map(([role, label]) => {
-      const active = snapshot.roles[role] || "";
+      const active = available.length || !snapshot.connections ? snapshot.roles[role] || "" : "";
       const selected = available.includes(draft[role]) ? draft[role] : active;
       const current = !available.includes(selected) && selected
         ? `<option value="" disabled selected data-i18n-skip>${h(selected)}</option>` : "";
@@ -18,7 +18,7 @@ function apiRoleFields(snapshot, draft = {}) {
       return `<label for="api-role-${role}">${label}<select id="api-role-${role}" data-api-role="${role}" ${available.length ? "" : "disabled"}>
         ${current}${empty}${options}</select></label>`;
     }).join("");
-    const unavailable = snapshot.verified && !available.length
+    const unavailable = snapshot.models.vision.length && !available.length
       ? '<p class="api-role-note">此密钥没有可选的兼容模型。</p>' : "";
     return `<div class="api-role-group"><h4>${group.title}</h4>${fields}${unavailable}</div>`;
   }).join("");
@@ -29,21 +29,35 @@ function apiConnectionLabel(snapshot) {
   return snapshot.configured ? "已配置 · 待校验" : "尚未连接";
 }
 
-function apiSettingsContent(snapshot, draft) {
+const apiProviders = {gemini: "Google Gemini", openai: "OpenAI", deepseek: "DeepSeek", compatible: "OpenAI Compatible"};
+
+function apiSettingsContent(snapshot, draft, provider = snapshot.provider || "gemini") {
+  const connection = snapshot.connections?.[provider] || snapshot;
+  const custom = provider === "compatible";
+  const options = Object.entries(apiProviders).map(([id, name]) =>
+    `<option value="${id}" data-i18n-skip ${id === provider ? "selected" : ""}>${name}${snapshot.connections?.[id]?.verified ? " ✓" : ""}</option>`).join("");
+  const modelName = kind => (connection.models[kind][0] || "").replace(/^compatible:/, "");
+  const hint = provider === "deepseek" ? "DeepSeek 负责读图与复核。生成和编辑请搭配图像服务。"
+    : "用内置小图测试视觉和 JSON 响应，不会调用绘图。";
   const sources = {workbench: "工作台安全存储", environment: "环境变量", windows: "Windows 凭据管理器"};
-  const badge = apiConnectionLabel(snapshot);
-  const source = sources[snapshot.source];
-  return `<section class="api-connection" aria-labelledby="api-provider">
+  const badge = apiConnectionLabel(connection);
+  const source = sources[connection.source];
+  return `<section class="api-connection" aria-label="API">
     <div class="api-provider-row"><div class="api-provider-title"><span class="api-provider-icon">${icon("scene")}</span>
-      <h3 id="api-provider" data-i18n-skip>Google Gemini</h3></div><span class="api-status" data-verified="${!!snapshot.verified}"><i aria-hidden="true"></i><span id="api-status-label">${badge}</span></span></div>
+      <select id="api-provider" aria-label="API 服务商">${options}</select></div><span class="api-status" data-verified="${!!connection.verified}"><i aria-hidden="true"></i><span id="api-status-label">${badge}</span></span></div>
+    ${custom ? `<div class="api-custom">
+      <label><span>API 基础地址</span><input class="input" id="api-base" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1" value="${h(connection.base_url || "")}"></label>
+      <label><span>视觉模型 ID</span><input class="input" id="api-vision" autocomplete="off" spellcheck="false" value="${h(modelName("vision"))}"></label>
+      <label><span>图像模型 ID（可选）</span><input class="input" id="api-image" autocomplete="off" spellcheck="false" value="${h(modelName("image"))}"></label>
+    </div>` : ""}
     <label class="api-key-label" for="api-key-entry">API 密钥</label>
     <div class="api-key-row"><input id="api-key-entry" class="input" type="password" spellcheck="false" autocomplete="off" autocapitalize="off"
-      aria-describedby="api-key-help" placeholder="${snapshot.configured ? "输入新密钥可更换当前连接" : "粘贴 Gemini API 密钥"}">
-      <button type="button" class="btn secondary" id="api-smoke">${snapshot.configured ? "运行冒烟测试" : "测试并启用"}</button></div>
-    <p id="api-key-help" class="api-help">使用内置测试图校验 Gemini。新密钥通过后立即启用。</p>
+      aria-describedby="api-key-help" placeholder="${connection.configured ? "输入新密钥可更换当前连接" : "粘贴 API 密钥"}">
+      <button type="button" class="btn secondary" id="api-smoke">${connection.configured ? "运行冒烟测试" : "测试并连接"}</button></div>
+    <p id="api-key-help" class="api-help">${hint}</p>
     ${source ? `<p class="api-key-source"><span>密钥来源</span><span>${source}</span>
-      ${snapshot.verified_at ? `<span class="api-stamp"><span>上次通过</span> <time datetime="${h(snapshot.verified_at)}">${h(fmtDate(snapshot.verified_at))}</time></span>` : ""}</p>` : ""}
-    ${snapshot.verified && snapshot.probe_model ? `<p class="api-key-source"><span>冒烟模型</span><code data-i18n-skip>${h(snapshot.probe_model)}</code></p>` : ""}
+      ${connection.verified_at ? `<span class="api-stamp"><span>上次通过</span> <time datetime="${h(connection.verified_at)}">${h(fmtDate(connection.verified_at))}</time></span>` : ""}</p>` : ""}
+    ${connection.verified && connection.probe_model ? `<p class="api-key-source"><span>冒烟模型</span><code data-i18n-skip>${h(connection.probe_model)}</code></p>` : ""}
     </section>
     <section class="api-roles" aria-labelledby="api-roles-heading"><h3 id="api-roles-heading">Agent 模型分配</h3>
       <p class="api-help" id="api-role-help"></p>
@@ -95,6 +109,7 @@ function openApiSettings() {
   const panel = $("#api-settings");
   const here = () => dialog.open && panel.isConnected;
   const find = selector => $(selector, panel);
+  let provider = "";
   let snapshot, pending = false, stale = false, failedProbe = "";
 
   function message(text, type = "") {
@@ -105,30 +120,39 @@ function openApiSettings() {
     node.setAttribute("role", type === "error" ? "alert" : "status");
   }
   function selections() {
-    return Object.fromEntries($$("[data-api-role]", panel).map(field => [field.dataset.apiRole, field.value]));
+    return Object.fromEntries($$("[data-api-role]", panel).filter(field => !field.disabled).map(field => [field.dataset.apiRole, field.value]));
   }
   function sync() {
     const key = find("#api-key-entry"), roles = selections();
-    const replacing = !!key.value.trim();
-    const locked = pending || stale || !snapshot.verified || replacing || failedProbe === "current";
+    const connection = snapshot.connections?.[provider] || snapshot;
+    const custom = provider === "compatible";
+    const endpointChanged = custom && find("#api-base").value.trim().replace(/\/+$/, "") !== connection.base_url;
+    const replacing = !!key.value.trim() || endpointChanged || (custom && ["vision", "image"].some(kind =>
+      find("#api-" + kind).value.trim() !== (connection.models[kind][0] || "").replace(/^compatible:/, "")));
+    const verified = snapshot.models.vision.length > 0;
+    const locked = pending || stale || !verified || replacing || failedProbe === "current";
     const badge = replacing ? (failedProbe === "candidate" ? "新密钥未通过" : "新密钥待校验")
-      : failedProbe === "current" ? "本次测试失败" : apiConnectionLabel(snapshot);
+      : failedProbe === "current" ? "本次测试失败" : apiConnectionLabel(connection);
     find("#api-status-label").textContent = badge;
-    find(".api-status").dataset.verified = String(snapshot.verified && !replacing && !failedProbe);
+    find(".api-status").dataset.verified = String(connection.verified && !replacing && !failedProbe);
     const changed = Object.entries(roles).some(([role, value]) => value && snapshot.roles[role] !== value);
     find("#api-assignments").disabled = locked;
     find("#api-role-help").textContent = locked && !pending && !stale
-      ? "通过密钥校验后可调整各角色的模型。" : "选择当前密钥可用的模型，更改将用于后续调用。";
-    find("#api-smoke").disabled = pending || stale || (!key.value.trim() && !snapshot.configured);
+      ? "通过密钥校验后可调整各角色的模型。" : "可混用已连接服务的模型。保存后应用于后续任务。";
+    find("#api-provider").disabled = pending || stale;
+    for (const input of $$(".api-custom input", panel)) input.disabled = pending || stale;
+    find("#api-smoke").disabled = pending || stale || (!key.value.trim() && (!connection.configured || endpointChanged))
+      || (custom && (!find("#api-base").value.trim() || !find("#api-vision").value.trim()));
     key.disabled = pending || stale;
     find("#api-save").disabled = locked || !changed || !Object.values(roles).every(Boolean);
-    draftChanged = !!key.value || changed;
+    draftChanged = replacing || changed;
   }
   function paint(next, draft = {}) {
     snapshot = next;
     stale = false;
     failedProbe = "";
-    panel.innerHTML = apiSettingsContent(snapshot, draft);
+    provider ||= snapshot.provider || "gemini";
+    panel.innerHTML = apiSettingsContent(snapshot, draft, provider);
     sync();
   }
   async function load() {
@@ -172,7 +196,13 @@ function openApiSettings() {
     const trigger = find(testing ? "#api-smoke" : "#api-save");
     if (!here() || pending || trigger.disabled) return;
     const field = find("#api-key-entry"), roles = selections(), key = field.value.trim();
-    const payload = testing ? (key ? {api_key: key} : {}) : {roles};
+    const payload = testing ? {provider} : {roles};
+    if (testing && key) payload.api_key = key;
+    if (testing && provider === "compatible") {
+      payload.base_url = find("#api-base").value.trim();
+      payload.vision_model = find("#api-vision").value.trim();
+      payload.image_model = find("#api-image").value.trim();
+    }
     pending = busy = true;
     sync();
     panel.setAttribute("aria-busy", "true");
@@ -218,7 +248,13 @@ function openApiSettings() {
     message("");
     sync();
   };
-  panel.onchange = () => { if (snapshot && !pending && !stale) sync(); };
+  panel.onchange = event => {
+    if (!snapshot || pending || stale) return;
+    if (event.target.id === "api-provider") {
+      provider = event.target.value;
+      paint(snapshot, selections());
+    } else sync();
+  };
   panel.onclick = event => {
     const button = event.target.closest("button");
     if (!button || button.disabled) return;

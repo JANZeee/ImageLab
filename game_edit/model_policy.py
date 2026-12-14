@@ -3,7 +3,7 @@
 import os
 import re
 
-from .gemini_credential import gemini_key, key_fingerprint
+from .gemini_credential import key_fingerprint, resolve_key
 from . import settings_store
 
 DEFAULT_IMAGE_MODEL = "gemini-nano-banana-2.1"
@@ -11,6 +11,7 @@ DEFAULT_VISION_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_PROFILE = "baseline"
 IMAGE_ROLES = ("generation", "edit", "removal")
 VISION_ROLES = ("planner", "review", "recheck")
+EXTERNAL = {"openai": "OPENAI_API_KEY", "deepseek": "DEEPSEEK_API_KEY", "compatible": "IMAGELAB_API_KEY"}
 MODEL_PROFILES = {
     "baseline": {
         **dict.fromkeys(IMAGE_ROLES, DEFAULT_IMAGE_MODEL),
@@ -28,9 +29,60 @@ MODEL_PROFILES = {
 
 
 def checked_model(value):
+    if isinstance(value, str) and ":" in value:
+        provider, name = value.split(":", 1)
+        if provider in EXTERNAL and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", name):
+            return value
+        raise ValueError("无效的模型 ID。")
     if not isinstance(value, str) or not re.fullmatch(r"nano-banana|(?:gemini-|nano-banana-)[A-Za-z0-9][A-Za-z0-9._-]{0,100}", value):
         raise ValueError("请指定 Gemini 模型 ID。")
     return value
+
+
+def provider_for(model):
+    return model.split(":", 1)[0] if ":" in model else "gemini"
+
+
+def profiles(state):
+    if state.get("version") == 2:
+        return state["connections"]
+    if state.get("version") != 1:
+        return {}
+    return {"gemini": {k: v for k, v in state.items() if k not in ("version", "roles", "revision", "_request_key")}}
+
+
+def credential(provider, profile):
+    if provider == "gemini":
+        return resolve_key(profile)
+    if profile.get("protected_key"):
+        return settings_store.unseal(profile["protected_key"]), "workbench"
+    key = os.getenv(EXTERNAL[provider], "").strip()
+    if provider == "compatible" and profile.get("base_url") != os.getenv("IMAGELAB_BASE_URL", "").rstrip("/"):
+        return "", "none"
+    return (key, "environment") if key else ("", "none")
+
+
+def model_key(model, state=None):
+    state = settings_store.active() if state is None else state
+    provider = provider_for(model)
+    if state.get("version") != 2 and provider == "gemini":
+        return resolve_key(state)[0]
+    profile = profiles(state).get(provider, {})
+    key, _ = credential(provider, profile)
+    if not key or key_fingerprint(key) != profile.get("key_hash"):
+        return ""
+    return key
+
+
+def image_key(role, default_key):
+    if settings_store.active().get("version") == 2:
+        return model_key(image_model(role))
+    return default_key()
+
+
+def gemini_key():
+    """Default vision credential for legacy callers. Adapters bind each call to its own route."""
+    return model_key(vision_model("review"))
 
 
 def model_profile():
@@ -42,7 +94,9 @@ def model_profile():
 
 def _selected(role):
     state = settings_store.active()
-    if state.get("roles") and (state.get("protected_key") or state.get("key_hash") == key_fingerprint(gemini_key())):
+    if state.get("version") == 2:
+        return state["roles"].get(role)
+    if state.get("roles") and (state.get("protected_key") or state.get("key_hash") == key_fingerprint(resolve_key(state)[0])):
         return checked_model(state["roles"][role])
     return None
 
@@ -70,8 +124,9 @@ def vision_model(role="review"):
 
 
 def agent_models():
-    return {
-        "provider": "gemini",
+    roles = {
         **{role: image_model(role) for role in IMAGE_ROLES},
         **{role: vision_model(role) for role in VISION_ROLES},
     }
+    providers = {provider_for(model) for model in roles.values()}
+    return {"provider": next(iter(providers)) if len(providers) == 1 else "mixed", **roles}

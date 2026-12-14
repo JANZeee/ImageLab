@@ -112,6 +112,7 @@ async function beginTask(action, referenceCase = null, useCurrentReference = fal
     }
     if (origin !== location.href) { render(); return; }
     showWorkspaceSelection(task.id, task.latest_case_id);
+    if (action === "task-video") videoModal(task.id);
     if (action === "task-upload") screenshotModal(task.id);
     if (action === "task-generate") sceneGenerationModal(referenceCase, task.id, useCurrentReference);
     if (action === "new-task") document.querySelector('[data-act="task-upload"]')?.focus();
@@ -182,16 +183,16 @@ const composerJobs = new Set();
 function taskComposerView(task, image) {
   const key = composerKey(task.id, image.id);
   const pending = composerJobs.has(key), draft = composerDrafts.get(key) || "";
-  const enabled = state.config.gemini_available && !pending;
-  const message = composerErrors.get(key) || (!state.config.gemini_available
-    ? "请从左下角的 API 与模型设置连接 Gemini。" : "");
+  const enabled = (state.config.image_edit_available ?? state.config.gemini_available) && !pending;
+  const message = composerErrors.get(key) || (!(state.config.image_edit_available ?? state.config.gemini_available)
+    ? "请先在 API 与模型设置中连接图像服务。" : "");
   // HTML consumes one newline at the start of a textarea. Supply it before the exact draft.
   return `<form id="task-composer" class="task-composer" data-task-id="${h(task.id)}" data-case-id="${h(image.id)}" aria-busy="${pending}">
     <label for="task-instruction">编辑指令</label>
     <div class="composer-input"><textarea id="task-instruction" name="instruction" rows="2" maxlength="2000" required
       placeholder="下一步想怎样修改这张图像？" aria-describedby="task-edit-status" ${pending ? "disabled" : ""}>
 ${h(draft)}</textarea>
-    <div class="composer-controls"><span data-i18n-skip>Gemini</span>
+    <div class="composer-controls"><span data-i18n-skip>${h(state.config.agents?.edit?.split(":")[0] === "openai" ? "OpenAI" : state.config.agents?.edit?.startsWith("compatible:") ? "OpenAI Compatible" : "Gemini")}</span>
       <button type="submit" class="btn lime" ${enabled && draft.trim() ? "" : "disabled"}>${icon("arrow")}执行编辑</button></div></div>
     <p id="task-edit-status" class="composer-feedback" role="status" ${message ? "" : "hidden"}>${h(message)}</p>
     ${modelProgress("正在编辑并审查画面…", pending)}</form>`;
@@ -207,7 +208,7 @@ function bindTaskComposer() {
     saveComposerDraft(key, field.value);
     composerErrors.delete(key);
     form.querySelector(".composer-feedback").hidden = true;
-    send.disabled = !field.value.trim() || !state.config.gemini_available || composerJobs.has(key);
+    send.disabled = !field.value.trim() || !(state.config.image_edit_available ?? state.config.gemini_available) || composerJobs.has(key);
   };
   field.onkeydown = event => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
@@ -219,7 +220,7 @@ function bindTaskComposer() {
     event.preventDefault();
     const submittedText = field.value;
     const instruction = submittedText.trim();
-    if (!instruction || !state.config.gemini_available || composerJobs.has(key)) return;
+    if (!instruction || !(state.config.image_edit_available ?? state.config.gemini_available) || composerJobs.has(key)) return;
     composerJobs.add(key);
     saveComposerDraft(key, submittedText);
     composerErrors.delete(key);

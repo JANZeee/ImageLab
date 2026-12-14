@@ -309,11 +309,11 @@ class RemovalTests(unittest.TestCase):
         payload = {**self.source, "target_id": "actor"}
         with patch.object(gemini, "edit_with_mask_reference", return_value=(png(self.original), {})) as edit:
             for provider in ("openai", "local", "unknown"):
-                with self.subTest(provider=provider), self.assertRaisesRegex(ValueError, "Gemini"):
+                with self.subTest(provider=provider), self.assertRaisesRegex(ValueError, "请选择已配置的图像去除服务"):
                     remove_object(self.catalog, {**payload, "provider": provider})
             with self.assertRaisesRegex(ValueError, "Gemini"):
                 remove_object(self.catalog, payload, model="gpt-image")
-            with self.assertRaisesRegex(gemini.GeminiError, "GEMINI_API_KEY"):
+            with self.assertRaisesRegex(gemini.GeminiError, "请先配置图像去除模型和密钥"):
                 remove_object(self.catalog, payload, api_key="")
             edit.assert_not_called()
             with self.assertRaisesRegex(gemini.GeminiError, "尺寸"):

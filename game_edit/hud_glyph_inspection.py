@@ -11,7 +11,7 @@ from . import gemini
 from .catalog import RevisionConflict, digest
 from .gemini_people import displayed_frame
 from .layout import _render_lock
-from .model_policy import gemini_key, vision_model
+from .model_policy import gemini_key, vision_model, provider_for
 from .workflow import write_json
 
 
@@ -175,7 +175,7 @@ def inspect(catalog, payload):
             region["status"] = status
         report = {"id": receipt, "reader_revision": _REVISION, "case_id": cid, "frame": "after",
                   "image_sha256": sha, "image_size": list(image.size), "model": model, "model_role": role,
-                  "provider": "gemini", "reading_id": reading_id, "regions": regions,
+                  "provider": provider_for(model), "reading_id": reading_id, "regions": regions,
                   "created_at": datetime.now(UTC).isoformat()}
         write_json(report_path, report)
         return report

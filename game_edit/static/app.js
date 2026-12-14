@@ -238,6 +238,58 @@
     "暂无任务": "No tasks yet",
     "未命名任务": "Untitled task",
     "草稿": "Draft",
+    "开始新任务": "Start a new task",
+    "上传或生成图像，也可以从文字或参考图生成短视频。": "Upload an image, generate a new one, or create a short video.",
+    "生成视频": "Generate video",
+    "输入描述，可添加参考图": "Add a prompt and optional image",
+    "生成中": "Generating",
+    "完成后自动在本地逐帧标注并合成四宫格，首次使用需下载模型。": "Local frame analysis and a four-panel preview follow automatically. Models download on first use.",
+    "标注中": "Labeling",
+    "等待标注": "Queued for annotation",
+    "正在逐帧标注": "Analyzing frames",
+    "正在合成四宫格并打包": "Rendering and packaging",
+    "标注进度": "Annotation progress",
+    "人物检测、OCR、相对深度和语义分割在本地运行。请保持工作台服务开启。": "People detection, OCR, relative depth and segmentation run locally. Keep the workbench service running.",
+    "视频预览": "Video preview",
+    "原视频": "Original",
+    "四宫格": "Four panels",
+    "下载四宫格": "Download preview",
+    "导出标注包": "Export dataset",
+    "总帧数": "Frames",
+    "人物框": "Person boxes",
+    "人物轨迹": "Tracks",
+    "OCR 文本框": "OCR boxes",
+    "含稳定读数的帧": "Frames with consistent text",
+    "压缩包包含两段视频、逐帧原图、人物与 OCR 标签、深度数组、语义和实例分割图。待复核候选单独列出。": "Includes both videos, RGB frames, people, OCR, depth arrays and semantic and instance masks. Uncertain detections are listed separately.",
+    "部分帧的 OCR 不可用，请检查 Windows OCR 语言包。": "OCR was unavailable on some frames. Check the Windows OCR language pack.",
+    "重新标注": "Reprocess",
+    "四宫格展示原视频、动态标注、相对深度和语义分割。": "Original video, dynamic labels, relative depth and semantic segmentation.",
+    "这段视频尚未自动标注。": "This video has no annotations yet.",
+    "标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。": "Annotation stopped. The original is safe. Check model availability and free disk space.",
+    "标注整段视频": "Annotate entire clip",
+    "继续标注": "Resume annotation",
+    "请先在设置中连接 Google Gemini。": "Connect Google Gemini in settings first.",
+    "添加参考图（可选）": "Add a reference image (optional)",
+    "移除参考图": "Remove reference image",
+    "视频描述": "Video prompt",
+    "描述场景、人物动作和镜头变化…": "Describe the scene, movement and camera direction…",
+    "视频时长": "Duration",
+    "生成将调用 Gemini API，按服务商费率计费。": "Generation uses the Gemini API. Provider charges apply.",
+    "视频未生成": "Video generation failed",
+    "正在生成视频": "Generating video",
+    "可以切换任务，生成完成后从左侧任务列表查看。": "You can switch tasks and return to the video from the sidebar.",
+    "提取当前帧": "Extract frame",
+    "请重启本地工作台以启用视频生成。": "Restart the local workbench to enable video generation.",
+    "正在保存当前帧并启动自动标注…": "Saving the frame and starting automatic annotation…",
+    "下载 MP4": "Download MP4",
+    "新建视频任务": "New video task",
+    "提取的画面会作为新图像任务打开，自动运行标注。": "Extracting a frame opens a new image task and starts automatic annotation.",
+    "播放失败，请下载视频后查看。": "Playback failed. Download the video to view it.",
+    "模型未返回有效的 MP4 视频。": "The model did not return a valid MP4 video.",
+    "视频生成失败，请检查网络和本地存储空间。": "Video generation failed. Check network access and storage.",
+    "视频任务中断，请检查 Google 任务记录。": "The video job was interrupted. Check your Google request history.",
+    "视频生成超时，请检查 Google 任务记录。": "Video generation timed out. Check your Google request history.",
+    "已有两个视频正在生成，请稍后再试。": "Two videos are being generated. Try again later.",
     "开始图像任务": "Start an image task",
     "在同一任务中编辑画面、比较版本并导出标注。": "Edit your scene, compare versions, and export annotations in one task.",
     "上传图像": "Upload image",
@@ -911,7 +963,7 @@
     "Gemini 场景生成不接受随机种子。": "Gemini scene generation does not accept a seed.",
     "移除对象使用 Gemini 修复引擎。": "Object removal uses Gemini inpainting.",
     "生成记录": "Generation details",
-    "生成图像": "Generated image",
+    "已生成图像": "Generated image",
     "生成图像已添加到素材库": "Generated image added to the asset library",
     "请更新并重启本地工作台服务，以启用整幅场景生成。": "Update and restart the local workbench service to enable scene generation.",
     "打开截图或生成场景，即可开始编辑。": "Open a screenshot or generate a scene to start editing.",
@@ -1050,6 +1102,33 @@
     "生成引擎": "Generation engine",
     "本地扩散模型": "Local diffusion",
     "图像模型": "Image model",
+    "API 服务商": "API provider",
+    "API 基础地址": "API base URL",
+    "视觉模型 ID": "Vision model ID",
+    "图像模型 ID（可选）": "Image model ID (optional)",
+    "粘贴 API 密钥": "Paste your API key",
+    "测试并连接": "Test & connect",
+    "可混用已连接服务的模型。保存后应用于后续任务。": "Mix models from connected providers. Changes apply to future tasks.",
+    "DeepSeek 负责读图与复核。生成和编辑请搭配图像服务。": "DeepSeek handles vision and review. Connect an image provider for generation and editing.",
+    "用内置小图测试视觉和 JSON 响应，不会调用绘图。": "Tests vision and JSON output with a small image. No image generation is requested.",
+    "请先在 API 与模型设置中连接图像服务。": "Connect an image provider in API & model settings.",
+    "API 已配置": "API configured",
+    "API 尚未配置": "API not configured",
+    "模型复查": "Model review",
+    "模型编辑": "Model edit",
+    "重新检测人物": "Detect people again",
+    "连接视觉模型即可检测人物。": "Connect a vision model to detect people.",
+    "成图后检测人物": "Detect people after editing",
+    "视觉模型会对照原图与编辑指令审查成图。": "The vision model checks the result against the source and instructions.",
+    "API 连接失败或响应无效。": "Connection failed or the API returned an invalid response.",
+    "请填写 HTTPS 服务地址，或本机 HTTP 地址，包含 API 路径。": "Enter an HTTPS or local HTTP URL including the API path.",
+    "当前账号缺少兼容的视觉模型。": "No compatible vision model is available to this account.",
+    "模型未通过视觉与结构化输出校验，请核对模型访问权限后重试。": "Vision and JSON verification failed. Check model access.",
+    "请填写兼容服务的视觉模型 ID。": "Enter a vision model ID for this service.",
+    "API 未返回模型列表。": "The service did not return a model list.",
+    "API 密钥已更改或不可用，请重新测试连接。": "The API key changed or is unavailable. Test the connection again.",
+    "视觉模型未返回完整的 JSON。": "The vision model returned incomplete or invalid JSON.",
+    "请先配置图像去除模型和密钥。": "Configure an image removal model and key first.",
     "API 与模型设置": "API & model settings",
     "打开 API 与模型设置": "Open API & model settings",
     "请从左下角的 API 与模型设置连接 Gemini。": "Connect Gemini in API & model settings at the bottom left.",
@@ -1777,6 +1856,8 @@
       (_, detail) => FrameI18n.t(detail) + " The asset sheet was saved. Reprocess it locally, choose transparent PNGs or request a new sheet."],
     [/^([^\r\n]{1,512}) 素材图已保存，可调整外观素材后继续使用此布局。$/u,
       (_, detail) => FrameI18n.t(detail) + " The asset sheet was saved. Adjust the assets and render this layout again."],
+    [/^API 请求失败（HTTP (\d{3})），请检查地址、密钥和模型权限。$/u,
+      (_, code) => "API request failed (HTTP " + code + "). Check the base URL, API key and model access."],
     [/^(OpenAI|Gemini) 请求失败（HTTP (\d{3})(?:，([\w /-]{1,100}))?）。([^\r\n]{1,240})$/u,
       (_, provider, code, flags, hint) => provider + " request failed (HTTP " + code + (flags ? ", " + flags : "") + ")." + (hint ? " " + FrameI18n.t(hint) : "")],
   ];
@@ -5357,6 +5438,7 @@ function taskStartView() {
   const sources = [
     {action: "task-upload", glyph: "upload", title: "上传图像", hint: "PNG · JPG · WebP", preview: "upload"},
     {action: "task-generate", glyph: "scene", title: "生成图像", hint: "从文字描述或参考图开始", preview: "generate"},
+    {action: "task-video", glyph: "video", title: "生成视频", hint: "输入描述，可添加参考图", preview: "video"},
   ];
   const cards = sources.map(({action, glyph, title, hint, preview}) =>
     `<button class="task-source-card" type="button" data-act="${action}">
@@ -5375,8 +5457,8 @@ function taskStartView() {
   return `<section class="task-welcome" aria-labelledby="task-welcome-title">
     <div class="task-welcome-head">
       <span class="task-welcome-glyph" aria-hidden="true">${icon("layers")}</span>
-      <h1 id="task-welcome-title">开始图像任务</h1>
-      <p>在同一任务中编辑画面、比较版本并导出标注。</p>
+      <h1 id="task-welcome-title">开始新任务</h1>
+      <p>上传或生成图像，也可以从文字或参考图生成短视频。</p>
     </div>
     <div class="task-source-grid" role="group" aria-label="选择开始方式">${cards}</div>
   </section>`;
@@ -5392,11 +5474,13 @@ function taskSidebarView(tasks, activeId) {
     const skipTranslation = task.title ? " data-i18n-skip" : "";
     return `<button class="task-link${active ? " is-current" : ""}" type="button"
       data-act="select-task" data-task-id="${h(task.id)}" ${active ? 'aria-current="page"' : ""}>
-      <span class="task-link-icon">${icon(draft ? "file" : "layers")}</span>
+      <span class="task-link-icon">${icon(task.video ? "video" : draft ? "file" : "layers")}</span>
       <span class="task-link-info">
         <span class="task-link-copy"${skipTranslation} title="${h(title)}">${h(title)}</span>
         ${updated !== "—" ? `<time class="task-link-time" datetime="${h(task.updated_at)}">${h(updated)}</time>` : ""}
       </span>
+      ${task.video?.status === "running" ? '<small class="task-draft">生成中</small>' : ""}
+      ${["queued","analyzing","exporting"].includes(task.video?.annotations?.status) ? '<small class="task-draft">标注中</small>' : ""}
       ${draft ? '<small class="task-draft">草稿</small>' : ""}
     </button>`;
   }).join("");
@@ -5423,6 +5507,252 @@ function taskVersionsView(task, cases, activeId) {
   return `<section class="task-revisions" aria-label="版本记录">
     <div class="task-revisions-head">${icon("layers")}<h2>版本记录</h2><span>${task.case_ids.length}</span></div>
     <div class="task-revision-row">${cards}</div></section>`;
+}
+;
+"use strict";
+
+let videoPollTimer;
+
+// Update only the task list when a background clip finishes so an open image
+// editor, its unsaved input and an unrelated video player stay untouched.
+function videoBusy(task) {
+  return task.video?.status === "running" ||
+    ["queued","analyzing","exporting"].includes(task.video?.annotations?.status);
+}
+
+function watchVideoTasks() {
+  clearTimeout(videoPollTimer);
+  const pending = state.tasks.filter(videoBusy);
+  if (!pending.length) return;
+  videoPollTimer = setTimeout(async () => {
+    let redraw = false, changed = false;
+    for (const task of pending) {
+      if (!state.tasks.includes(task)) continue;
+      const visible = () => state.route === "workspace" && state.taskId === task.id;
+      try {
+        const {task:next} = await api("/api/tasks/" + task.id);
+        if (!state.tasks.includes(task)) continue;
+        if (visible() && $("#video-notice") && task.video.status === "running") $("#video-notice").textContent = "";
+        if (!next.video || next.video.status === "running") continue;
+        if (task.video.status === "ready") {
+          const before = task.video.annotations?.status;
+          task.video = next.video;
+          if (visible()) renderVideoAnnotations(task);
+          if (before !== task.video.annotations?.status) changed = true;
+          continue;
+        }
+        rememberTask(next);
+        changed = true;
+        if (visible()) redraw = true;
+      } catch (err) {
+        if (visible() && $("#video-notice")) $("#video-notice").textContent = err.message;
+      }
+    }
+    if (redraw) return render();
+    if (changed) $("#task-list").innerHTML = taskSidebarView(state.tasks, state.route === "workspace" ? state.taskId : null);
+    watchVideoTasks();
+  }, 2500);
+}
+
+function videoModal(taskId, previous = null) {
+  const config = state.config.video_generation;
+  if (!config) {
+    modal("生成视频", '<p class="form-help">请重启本地工作台以启用视频生成。</p>');
+    return;
+  }
+  if (!config.available) {
+    modal("生成视频", `<p class="form-help">请先在设置中连接 Google Gemini。</p>
+      ${btn("打开 API 与模型设置", "api-settings", "lime")}`);
+    return;
+  }
+  const options = config.durations.map(n => `<option value="${n}" ${n === (previous?.seconds || 5) ? "selected" : ""}>${n} s</option>`).join("");
+  modal("生成视频", `<form id="video-generator" data-task-id="${h(taskId)}">
+    <div class="video-meta">${icon("video")}<strong>Gemini Omni 1.2 Flash</strong><span>16:9　·　720p</span></div>
+    <label>视频描述<textarea class="input" required maxlength="2000" rows="4" name="prompt" placeholder="描述场景、人物动作和镜头变化…">${h(previous?.prompt || "")}</textarea></label>
+    <label class="video-source">
+      <input type="file" name="source_image" accept="image/png,image/jpeg,image/webp" aria-label="选择参考图">
+      <span class="video-ref">${icon("upload")}</span>
+      <span><strong>添加参考图（可选）</strong><small>PNG、JPEG 或 WebP，最大 8 MiB</small></span>
+    </label>
+    <button class="text-btn" type="button" id="remove-video-source" hidden>移除参考图</button>
+    <div class="video-options">
+      <label>项目名称（可选）<input name="title" class="input" maxlength="160" placeholder="留空使用创建时间" value="${h(previous?.title || "")}"></label>
+      <label>视频时长<select name="seconds">${options}</select></label>
+    </div>
+    <p class="form-help">生成将调用 Gemini API，按服务商费率计费。</p>
+    <p class="form-help">完成后自动在本地逐帧标注并合成四宫格，首次使用需下载模型。</p>
+    ${formEnd("生成视频")}</form>`);
+  const form = $("#video-generator"), file = form.elements.source_image;
+  const remove = $("#remove-video-source"), art = $(".video-ref", form);
+  const submit = $('button[type=submit]', form);
+  const sync = () => {submit.disabled = !form.elements.prompt.value.trim() || busy;};
+  form.elements.prompt.oninput = sync;
+  let preview;
+  const reset = () => {
+    if (preview) URL.revokeObjectURL(preview);
+    preview = null;
+    art.innerHTML = icon("upload");
+    remove.hidden = true;
+  };
+  file.onchange = () => {
+    formError("");
+    reset();
+    if (!file.files.length) return;
+    try {
+      preview = URL.createObjectURL(validateUpload(file.files[0]));
+      const img = new Image();
+      img.alt = "";
+      img.src = preview;
+      art.replaceChildren(img);
+      remove.hidden = false;
+    } catch (err) { file.value = ""; formError(err.message); }
+  };
+  remove.onclick = () => {file.value = ""; reset();};
+  dialog.addEventListener("close", reset, {once:true});
+  sync();
+  form.elements.prompt.focus();
+}
+
+async function submitVideo(form) {
+  const f = form.elements, file = f.source_image.files[0];
+  const data = {task_id:form.dataset.taskId, prompt:f.prompt.value.trim(), title:f.title.value.trim(),
+    seconds:Number(f.seconds.value)};
+  if (file) data.source_image = await asDataURL(validateUpload(file));
+  const {task} = await post("/api/videos", data);
+  rememberTask(task);
+  if (form.isConnected && dialog.open) {
+    draftChanged = false;
+    dialog.close();
+    showWorkspaceSelection(task.id, null);
+  }
+}
+
+function renderVideoTask(body, task) {
+  const v = task.video;
+  const ready = v.status === "ready", failed = v.status === "failed";
+  const url = packUrl(`/api/videos/${task.id}/clip.mp4`);
+  body.innerHTML = `<section class="video-workspace">
+    <div class="video-meta">${icon("video")}<strong>Gemini Omni 1.2 Flash</strong>
+      <span>720p　·　${v.seconds} s</span></div>
+    ${ready ? `<video id="generated-clip" src="${h(url)}" controls playsinline preload="auto"></video>`
+      : `<div class="video-pending" role="status">${failed ? icon("video") : '<div class="video-spinner"></div>'}
+        <h2>${failed ? "视频未生成" : "正在生成视频"}</h2>
+        <p>${failed ? h(v.error) : "可以切换任务，生成完成后从左侧任务列表查看。"}</p></div>`}
+    ${ready ? '<div id="video-analysis" aria-live="polite"></div>' : ""}
+    <div class="video-actions">
+      <div><small>视频描述</small><p data-i18n-skip>${h(v.prompt)}</p></div>
+      ${ready ? `<button type="button" class="btn secondary" id="video-frame" disabled>${icon("scene")}<span>提取当前帧</span></button>
+        <a class="btn lime" download="${h(task.id)}.mp4" href="${h(url)}">${icon("download")}<span>下载 MP4</span></a>`
+        : failed ? '<button type="button" class="btn secondary" id="video-retry">新建视频任务</button>' : ""}
+    </div>
+    <p class="form-help" id="video-notice" role="status">${ready ? "提取的画面会作为新图像任务打开，自动运行标注。" : ""}</p>
+  </section>`;
+  const notice = $("#video-notice");
+  if (ready) {
+    const video = $("#generated-clip"), capture = $("#video-frame");
+    video.onloadeddata = () => {capture.disabled = false;};
+    if (video.readyState >= 2) capture.disabled = false;
+    renderVideoAnnotations(task);
+    video.onerror = () => {notice.textContent = "播放失败，请下载视频后查看。";};
+    capture.onclick = async () => {
+      capture.disabled = true;
+      video.pause();
+      notice.textContent = "正在保存当前帧并启动自动标注…";
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0);
+        const image = canvas.toDataURL("image/png");
+        const name = task.title.slice(0,130) + " · " + video.currentTime.toFixed(2) + "s";
+        const draft = await post("/api/tasks", {request_id:crypto.randomUUID(),title:name});
+        const result = await post("/api/screenshots", {task_id:draft.task.id,title:name,source_image:image});
+        rememberTask(result.task);
+        if (!state.cases.some(c=>c.id===result.case.id)) state.cases.push(result.case);
+        if (capture.isConnected) showWorkspaceSelection(result.task.id, result.case.id);
+      } catch (error) { notice.textContent = error.message; }
+      finally {capture.disabled = false;}
+    };
+  } else if (failed) {
+    $("#video-retry").onclick = async () => {
+      await beginTask("new-task");
+      if (getTask()?.status === "draft") videoModal(state.taskId,v);
+    };
+  }
+}
+;
+"use strict";
+
+function renderVideoAnnotations(task) {
+  const panel = $("#video-analysis");
+  if (!panel || getTask()?.id !== task.id) return;
+  const v = task.video, a = v.annotations || {status:"idle"};
+  const base = "/api/videos/" + task.id + "/";
+  const src = file => packUrl(base + file);
+  const button = label => `<button type="button" id="video-annotate" class="btn secondary">${label}</button>`;
+  if (videoBusy(task)) {
+    const stages = {queued:"等待标注",analyzing:"正在逐帧标注",exporting:"正在合成四宫格并打包"};
+    panel.innerHTML = `<div class="video-analysis-row"><strong>${stages[a.status]}</strong>
+      <progress aria-label="标注进度" ${a.total ? `value="${a.done}" max="${a.total}"` : ""}></progress>
+      <span>${a.total ? `${a.done} / ${a.total}` : ""}</span></div>
+      <small>人物检测、OCR、相对深度和语义分割在本地运行。请保持工作台服务开启。</small>`;
+    return;
+  }
+  if (a.status === "ready") {
+    const stat = (name,value) => `<span>${name}</span> <b>${value}</b>`;
+    panel.innerHTML = `<div class="video-analysis-row">
+      <div class="video-switch" role="group" aria-label="视频预览">
+        <button type="button" aria-pressed="true" data-preview="clip.mp4">原视频</button>
+        <button type="button" aria-pressed="false" data-preview="preview.mp4">四宫格</button>
+      </div>
+      <a class="btn secondary" href="${h(src("preview.mp4"))}" download="${task.id}-preview.mp4">${icon("download")}<span>下载四宫格</span></a>
+      <a class="btn lime" href="${h(src("annotations.zip"))}" download="${task.id}-annotations.zip">${icon("download")}<span>导出标注包</span>
+        <b>${(a.sizes["annotations.zip"]/1048576).toFixed(1)} MiB</b></a>
+    </div>
+    <div class="video-stats">${stat("总帧数",a.frames)} ${stat("人物框",a.people)}
+      ${stat("人物轨迹",a.tracks)} ${stat("OCR 文本框",a.ocr)}
+      ${stat("含稳定读数的帧",a.ocr_frames+" / "+a.frames)}</div>
+    <small>压缩包包含两段视频、逐帧原图、人物与 OCR 标签、深度数组、语义和实例分割图。待复核候选单独列出。</small>
+    ${a.ocr_missing ? `<div class="video-analysis-row"><span>部分帧的 OCR 不可用，请检查 Windows OCR 语言包。</span>${button("重新标注")}</div>` : ""}`;
+    const video = $("#generated-clip"), capture = $("#video-frame");
+    for (const control of panel.querySelectorAll("[data-preview]")) {
+      control.onclick = () => {
+        if (control.getAttribute("aria-pressed") === "true") return;
+        const playing = !video.paused, time = video.currentTime;
+        for (const option of panel.querySelectorAll("[data-preview]"))
+          option.setAttribute("aria-pressed", String(control === option));
+        const grid = control.dataset.preview === "preview.mp4";
+        capture.hidden = grid;
+        capture.disabled = true;
+        $("#video-notice").textContent = grid ? "四宫格展示原视频、动态标注、相对深度和语义分割。" :
+          "提取的画面会作为新图像任务打开，自动运行标注。";
+        video.onloadedmetadata = () => {
+          video.currentTime = Math.min(time, video.duration);
+          if (playing) video.play().catch(()=>{});
+        };
+        video.src = src(control.dataset.preview);
+      };
+    }
+  } else {
+    const idle = a.status === "idle";
+    panel.innerHTML = `<div class="video-analysis-row"><span>${idle ? "这段视频尚未自动标注。" :
+      "标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。"}</span>
+      ${button(idle ? "标注整段视频" : "继续标注")}</div>`;
+  }
+  const start = $("#video-annotate");
+  if (start) start.onclick = async () => {
+    start.disabled = true;
+    try {
+      const {task:updated} = await post("/api/videos/annotate", {task_id:task.id, sha256:v.sha256});
+      if (!state.tasks.includes(task)) return;
+      task.video = updated.video;
+      if (start.isConnected) renderVideoAnnotations(task);
+      $("#task-list").innerHTML = taskSidebarView(state.tasks, state.route === "workspace" ? state.taskId : null);
+      watchVideoTasks();
+    } catch (error) {
+      if (start.isConnected) {$("#video-notice").textContent = error.message; start.disabled = false;}
+    }
+  };
 }
 ;
 "use strict";
@@ -5539,6 +5869,7 @@ async function beginTask(action, referenceCase = null, useCurrentReference = fal
     }
     if (origin !== location.href) { render(); return; }
     showWorkspaceSelection(task.id, task.latest_case_id);
+    if (action === "task-video") videoModal(task.id);
     if (action === "task-upload") screenshotModal(task.id);
     if (action === "task-generate") sceneGenerationModal(referenceCase, task.id, useCurrentReference);
     if (action === "new-task") document.querySelector('[data-act="task-upload"]')?.focus();
@@ -5609,16 +5940,16 @@ const composerJobs = new Set();
 function taskComposerView(task, image) {
   const key = composerKey(task.id, image.id);
   const pending = composerJobs.has(key), draft = composerDrafts.get(key) || "";
-  const enabled = state.config.gemini_available && !pending;
-  const message = composerErrors.get(key) || (!state.config.gemini_available
-    ? "请从左下角的 API 与模型设置连接 Gemini。" : "");
+  const enabled = (state.config.image_edit_available ?? state.config.gemini_available) && !pending;
+  const message = composerErrors.get(key) || (!(state.config.image_edit_available ?? state.config.gemini_available)
+    ? "请先在 API 与模型设置中连接图像服务。" : "");
   // HTML consumes one newline at the start of a textarea. Supply it before the exact draft.
   return `<form id="task-composer" class="task-composer" data-task-id="${h(task.id)}" data-case-id="${h(image.id)}" aria-busy="${pending}">
     <label for="task-instruction">编辑指令</label>
     <div class="composer-input"><textarea id="task-instruction" name="instruction" rows="2" maxlength="2000" required
       placeholder="下一步想怎样修改这张图像？" aria-describedby="task-edit-status" ${pending ? "disabled" : ""}>
 ${h(draft)}</textarea>
-    <div class="composer-controls"><span data-i18n-skip>Gemini</span>
+    <div class="composer-controls"><span data-i18n-skip>${h(state.config.agents?.edit?.split(":")[0] === "openai" ? "OpenAI" : state.config.agents?.edit?.startsWith("compatible:") ? "OpenAI Compatible" : "Gemini")}</span>
       <button type="submit" class="btn lime" ${enabled && draft.trim() ? "" : "disabled"}>${icon("arrow")}执行编辑</button></div></div>
     <p id="task-edit-status" class="composer-feedback" role="status" ${message ? "" : "hidden"}>${h(message)}</p>
     ${modelProgress("正在编辑并审查画面…", pending)}</form>`;
@@ -5634,7 +5965,7 @@ function bindTaskComposer() {
     saveComposerDraft(key, field.value);
     composerErrors.delete(key);
     form.querySelector(".composer-feedback").hidden = true;
-    send.disabled = !field.value.trim() || !state.config.gemini_available || composerJobs.has(key);
+    send.disabled = !field.value.trim() || !(state.config.image_edit_available ?? state.config.gemini_available) || composerJobs.has(key);
   };
   field.onkeydown = event => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
@@ -5646,7 +5977,7 @@ function bindTaskComposer() {
     event.preventDefault();
     const submittedText = field.value;
     const instruction = submittedText.trim();
-    if (!instruction || !state.config.gemini_available || composerJobs.has(key)) return;
+    if (!instruction || !(state.config.image_edit_available ?? state.config.gemini_available) || composerJobs.has(key)) return;
     composerJobs.add(key);
     saveComposerDraft(key, submittedText);
     composerErrors.delete(key);
@@ -5735,7 +6066,7 @@ function apiRoleFields(snapshot, draft = {}) {
   return Object.entries(apiRoleGroups).map(([kind, group]) => {
     const available = snapshot.models[kind];
     const fields = Object.entries(group.roles).map(([role, label]) => {
-      const active = snapshot.roles[role] || "";
+      const active = available.length || !snapshot.connections ? snapshot.roles[role] || "" : "";
       const selected = available.includes(draft[role]) ? draft[role] : active;
       const current = !available.includes(selected) && selected
         ? `<option value="" disabled selected data-i18n-skip>${h(selected)}</option>` : "";
@@ -5744,7 +6075,7 @@ function apiRoleFields(snapshot, draft = {}) {
       return `<label for="api-role-${role}">${label}<select id="api-role-${role}" data-api-role="${role}" ${available.length ? "" : "disabled"}>
         ${current}${empty}${options}</select></label>`;
     }).join("");
-    const unavailable = snapshot.verified && !available.length
+    const unavailable = snapshot.models.vision.length && !available.length
       ? '<p class="api-role-note">此密钥没有可选的兼容模型。</p>' : "";
     return `<div class="api-role-group"><h4>${group.title}</h4>${fields}${unavailable}</div>`;
   }).join("");
@@ -5755,21 +6086,35 @@ function apiConnectionLabel(snapshot) {
   return snapshot.configured ? "已配置 · 待校验" : "尚未连接";
 }
 
-function apiSettingsContent(snapshot, draft) {
+const apiProviders = {gemini: "Google Gemini", openai: "OpenAI", deepseek: "DeepSeek", compatible: "OpenAI Compatible"};
+
+function apiSettingsContent(snapshot, draft, provider = snapshot.provider || "gemini") {
+  const connection = snapshot.connections?.[provider] || snapshot;
+  const custom = provider === "compatible";
+  const options = Object.entries(apiProviders).map(([id, name]) =>
+    `<option value="${id}" data-i18n-skip ${id === provider ? "selected" : ""}>${name}${snapshot.connections?.[id]?.verified ? " ✓" : ""}</option>`).join("");
+  const modelName = kind => (connection.models[kind][0] || "").replace(/^compatible:/, "");
+  const hint = provider === "deepseek" ? "DeepSeek 负责读图与复核。生成和编辑请搭配图像服务。"
+    : "用内置小图测试视觉和 JSON 响应，不会调用绘图。";
   const sources = {workbench: "工作台安全存储", environment: "环境变量", windows: "Windows 凭据管理器"};
-  const badge = apiConnectionLabel(snapshot);
-  const source = sources[snapshot.source];
-  return `<section class="api-connection" aria-labelledby="api-provider">
+  const badge = apiConnectionLabel(connection);
+  const source = sources[connection.source];
+  return `<section class="api-connection" aria-label="API">
     <div class="api-provider-row"><div class="api-provider-title"><span class="api-provider-icon">${icon("scene")}</span>
-      <h3 id="api-provider" data-i18n-skip>Google Gemini</h3></div><span class="api-status" data-verified="${!!snapshot.verified}"><i aria-hidden="true"></i><span id="api-status-label">${badge}</span></span></div>
+      <select id="api-provider" aria-label="API 服务商">${options}</select></div><span class="api-status" data-verified="${!!connection.verified}"><i aria-hidden="true"></i><span id="api-status-label">${badge}</span></span></div>
+    ${custom ? `<div class="api-custom">
+      <label><span>API 基础地址</span><input class="input" id="api-base" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1" value="${h(connection.base_url || "")}"></label>
+      <label><span>视觉模型 ID</span><input class="input" id="api-vision" autocomplete="off" spellcheck="false" value="${h(modelName("vision"))}"></label>
+      <label><span>图像模型 ID（可选）</span><input class="input" id="api-image" autocomplete="off" spellcheck="false" value="${h(modelName("image"))}"></label>
+    </div>` : ""}
     <label class="api-key-label" for="api-key-entry">API 密钥</label>
     <div class="api-key-row"><input id="api-key-entry" class="input" type="password" spellcheck="false" autocomplete="off" autocapitalize="off"
-      aria-describedby="api-key-help" placeholder="${snapshot.configured ? "输入新密钥可更换当前连接" : "粘贴 Gemini API 密钥"}">
-      <button type="button" class="btn secondary" id="api-smoke">${snapshot.configured ? "运行冒烟测试" : "测试并启用"}</button></div>
-    <p id="api-key-help" class="api-help">使用内置测试图校验 Gemini。新密钥通过后立即启用。</p>
+      aria-describedby="api-key-help" placeholder="${connection.configured ? "输入新密钥可更换当前连接" : "粘贴 API 密钥"}">
+      <button type="button" class="btn secondary" id="api-smoke">${connection.configured ? "运行冒烟测试" : "测试并连接"}</button></div>
+    <p id="api-key-help" class="api-help">${hint}</p>
     ${source ? `<p class="api-key-source"><span>密钥来源</span><span>${source}</span>
-      ${snapshot.verified_at ? `<span class="api-stamp"><span>上次通过</span> <time datetime="${h(snapshot.verified_at)}">${h(fmtDate(snapshot.verified_at))}</time></span>` : ""}</p>` : ""}
-    ${snapshot.verified && snapshot.probe_model ? `<p class="api-key-source"><span>冒烟模型</span><code data-i18n-skip>${h(snapshot.probe_model)}</code></p>` : ""}
+      ${connection.verified_at ? `<span class="api-stamp"><span>上次通过</span> <time datetime="${h(connection.verified_at)}">${h(fmtDate(connection.verified_at))}</time></span>` : ""}</p>` : ""}
+    ${connection.verified && connection.probe_model ? `<p class="api-key-source"><span>冒烟模型</span><code data-i18n-skip>${h(connection.probe_model)}</code></p>` : ""}
     </section>
     <section class="api-roles" aria-labelledby="api-roles-heading"><h3 id="api-roles-heading">Agent 模型分配</h3>
       <p class="api-help" id="api-role-help"></p>
@@ -5821,6 +6166,7 @@ function openApiSettings() {
   const panel = $("#api-settings");
   const here = () => dialog.open && panel.isConnected;
   const find = selector => $(selector, panel);
+  let provider = "";
   let snapshot, pending = false, stale = false, failedProbe = "";
 
   function message(text, type = "") {
@@ -5831,30 +6177,39 @@ function openApiSettings() {
     node.setAttribute("role", type === "error" ? "alert" : "status");
   }
   function selections() {
-    return Object.fromEntries($$("[data-api-role]", panel).map(field => [field.dataset.apiRole, field.value]));
+    return Object.fromEntries($$("[data-api-role]", panel).filter(field => !field.disabled).map(field => [field.dataset.apiRole, field.value]));
   }
   function sync() {
     const key = find("#api-key-entry"), roles = selections();
-    const replacing = !!key.value.trim();
-    const locked = pending || stale || !snapshot.verified || replacing || failedProbe === "current";
+    const connection = snapshot.connections?.[provider] || snapshot;
+    const custom = provider === "compatible";
+    const endpointChanged = custom && find("#api-base").value.trim().replace(/\/+$/, "") !== connection.base_url;
+    const replacing = !!key.value.trim() || endpointChanged || (custom && ["vision", "image"].some(kind =>
+      find("#api-" + kind).value.trim() !== (connection.models[kind][0] || "").replace(/^compatible:/, "")));
+    const verified = snapshot.models.vision.length > 0;
+    const locked = pending || stale || !verified || replacing || failedProbe === "current";
     const badge = replacing ? (failedProbe === "candidate" ? "新密钥未通过" : "新密钥待校验")
-      : failedProbe === "current" ? "本次测试失败" : apiConnectionLabel(snapshot);
+      : failedProbe === "current" ? "本次测试失败" : apiConnectionLabel(connection);
     find("#api-status-label").textContent = badge;
-    find(".api-status").dataset.verified = String(snapshot.verified && !replacing && !failedProbe);
+    find(".api-status").dataset.verified = String(connection.verified && !replacing && !failedProbe);
     const changed = Object.entries(roles).some(([role, value]) => value && snapshot.roles[role] !== value);
     find("#api-assignments").disabled = locked;
     find("#api-role-help").textContent = locked && !pending && !stale
-      ? "通过密钥校验后可调整各角色的模型。" : "选择当前密钥可用的模型，更改将用于后续调用。";
-    find("#api-smoke").disabled = pending || stale || (!key.value.trim() && !snapshot.configured);
+      ? "通过密钥校验后可调整各角色的模型。" : "可混用已连接服务的模型。保存后应用于后续任务。";
+    find("#api-provider").disabled = pending || stale;
+    for (const input of $$(".api-custom input", panel)) input.disabled = pending || stale;
+    find("#api-smoke").disabled = pending || stale || (!key.value.trim() && (!connection.configured || endpointChanged))
+      || (custom && (!find("#api-base").value.trim() || !find("#api-vision").value.trim()));
     key.disabled = pending || stale;
     find("#api-save").disabled = locked || !changed || !Object.values(roles).every(Boolean);
-    draftChanged = !!key.value || changed;
+    draftChanged = replacing || changed;
   }
   function paint(next, draft = {}) {
     snapshot = next;
     stale = false;
     failedProbe = "";
-    panel.innerHTML = apiSettingsContent(snapshot, draft);
+    provider ||= snapshot.provider || "gemini";
+    panel.innerHTML = apiSettingsContent(snapshot, draft, provider);
     sync();
   }
   async function load() {
@@ -5898,7 +6253,13 @@ function openApiSettings() {
     const trigger = find(testing ? "#api-smoke" : "#api-save");
     if (!here() || pending || trigger.disabled) return;
     const field = find("#api-key-entry"), roles = selections(), key = field.value.trim();
-    const payload = testing ? (key ? {api_key: key} : {}) : {roles};
+    const payload = testing ? {provider} : {roles};
+    if (testing && key) payload.api_key = key;
+    if (testing && provider === "compatible") {
+      payload.base_url = find("#api-base").value.trim();
+      payload.vision_model = find("#api-vision").value.trim();
+      payload.image_model = find("#api-image").value.trim();
+    }
     pending = busy = true;
     sync();
     panel.setAttribute("aria-busy", "true");
@@ -5944,7 +6305,13 @@ function openApiSettings() {
     message("");
     sync();
   };
-  panel.onchange = () => { if (snapshot && !pending && !stale) sync(); };
+  panel.onchange = event => {
+    if (!snapshot || pending || stale) return;
+    if (event.target.id === "api-provider") {
+      provider = event.target.value;
+      paint(snapshot, selections());
+    } else sync();
+  };
   panel.onclick = event => {
     const button = event.target.closest("button");
     if (!button || button.disabled) return;
@@ -6028,6 +6395,7 @@ const icons = {
   panel:
     '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16 M6 9h6 M6 12h4"/>',
   file: '<path d="M5 3h9l5 5v13H5z M14 3v5h5 M8 12h8 M8 16h6"/>',
+  video: '<rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/>',
   play: '<path d="m9 5 10 7-10 7z" fill="currentColor" stroke="none"/>',
   upload: '<path d="M12 15V3m-5 5 5-5 5 5 M4 15v5h16v-5"/>',
   image:
@@ -6112,7 +6480,7 @@ const state = {
 const getCase = () => state.cases.find((c) => c.id === state.activeId);
 function singleFrameLabel(c) {
   if (c?.source_kind === "dataset_import") return "导入成图";
-  if (c?.source_kind === "generated_scene") return "生成图像";
+  if (c?.source_kind === "generated_scene") return "已生成图像";
   return c?.source_kind === "screenshot" ? "原图" : "";
 }
 function comparisonSource(c) {
@@ -6280,11 +6648,12 @@ function applyWorkbenchConfig(config) {
   const memoryNav = $("#game-memory-nav");
   if (memoryNav) memoryNav.hidden = !config.game_memory_available;
   $("#engine-state").dataset.ready = String(config.gemini_available);
-  $("#engine-state span").textContent = config.gemini_available ? "Gemini 已配置" : "Gemini 尚未配置";
+  $("#engine-state span").textContent = config.gemini_available ? "API 已配置" : "API 尚未配置";
 }
 function render() {
   state.route = activeRoute();
   const currentTask = getTask();
+  watchVideoTasks();
   const taskLanding = state.route === "workspace" && !state.activeId;
   document.body.classList.toggle("task-start", taskLanding);
   $("#task-list").innerHTML = taskSidebarView(state.tasks, state.route === "workspace" ? state.taskId : null);
@@ -6336,6 +6705,10 @@ function render() {
     return;
   }
   if (state.route === "workspace") {
+    if (taskLanding && currentTask?.video) {
+      renderVideoTask(body, currentTask);
+      return;
+    }
     body.innerHTML = taskLanding ? taskStartView(currentTask) : workspace();
     bindInspectorTabs();
     bindViewer();
@@ -6418,11 +6791,11 @@ function peoplePanel(c) {
   const detection = peopleDetection(c);
   const request = peopleRequests.get(c.id);
   const configured = state.config.gemini_available;
-  const action = request?.pending ? "正在检测…" : detection ? "查看检测结果" : "Gemini 检测人物";
+  const action = request?.pending ? "正在检测…" : detection ? "查看检测结果" : "检测人物";
   const button = `<button type="button" class="text-btn" data-act="detect-people" ${request?.pending || (!detection && !configured) ? "disabled" : ""}>${icon("frame")}${action}</button>`;
   const refresh = detection && configured && detection.model !== state.config.people_detection_model
-    ? `<button type="button" class="text-btn" data-act="refresh-people" ${request?.pending ? "disabled" : ""}>用 Gemini 重新检测</button>` : "";
-  const setup = !detection && !configured ? '<p class="fine">配置 Gemini 密钥即可检测人物。</p>' : "";
+    ? `<button type="button" class="text-btn" data-act="refresh-people" ${request?.pending ? "disabled" : ""}>重新检测人物</button>` : "";
+  const setup = !detection && !configured ? '<p class="fine">连接视觉模型即可检测人物。</p>' : "";
   const error = request?.error ? `<p class="people-error" role="alert">${h(request.error)}</p>` : "";
   let results = "";
   if (detection) {
@@ -6594,7 +6967,7 @@ function details(c, rootCase) {
     </section>
     ${pane("review")}
       <div class="studio-actions">${humanReviewButton(c)}
-      ${state.config.case_recheck_available && c.after_sha256 && c.before_sha256 ? tool("recheck-case", "frame", "Gemini 复查", "重新核验成图") : ""}
+      ${state.config.case_recheck_available && c.after_sha256 && c.before_sha256 ? tool("recheck-case", "frame", "模型复查", "重新核验成图") : ""}
       ${state.config.object_diagnostics_available && c.source_kind === "layout_edit" && c.layout_verification?.objects?.length
         ? tool("inspect-object", "frame", "人物诊断", "核对成图、冻结框和标签") : ""}</div>
       ${state.config.hud_digit_audit_available && c.after_sha256 ? '<section class="people-panel" data-digit-audit aria-live="polite"></section>' : ""}
@@ -7245,7 +7618,7 @@ function editModal(tab, reuseDraw = false) {
     if (!upload) form.elements.source_image.value = "";
   }
   const editors = [
-    ["gemini", "Gemini 编辑"], ["intent", "按指令改数值"], ["hud", "本地 HUD"], ["composite", "插入素材"],
+    ["gemini", "模型编辑"], ["intent", "按指令改数值"], ["hud", "本地 HUD"], ["composite", "插入素材"],
   ];
   const tabs = `<div class="tabs-inline" role="group" aria-label="编辑方式">${editors.map(([key, label]) => `<button type="button" class="mode ${key === tab ? "active" : ""}" aria-pressed="${key === tab}" data-edit-tab="${key}">${label}</button>`).join("")}</div>`;
   if (tab === "remove" && hasRemovalEditor(state.config)) return openRemovalEditor(c, "", options, syncUploadField, reuseDraw);
@@ -7254,14 +7627,14 @@ function editModal(tab, reuseDraw = false) {
   if (tab === "composite") return openCompositeEditor(c, tabs, options, syncUploadField);
   if (tab === "gemini") {
     const model = state.config.agents?.edit || state.config.gemini_image_model;
-    const configured = state.config.gemini_available;
+    const configured = state.config.image_edit_available ?? state.config.gemini_available;
     const setup = !configured ? '<div class="removal-setup"><strong>此模型尚未配置</strong><p class="form-help"><button type="button" class="text-btn" data-act="api-settings">打开 API 与模型设置</button></p></div>' : "";
     modal(
       "编辑样本",
       `${tabs}${setup}<form id="gemini-editor">${model ? `<p class="form-help">图像模型 · <code>${h(model)}</code></p>` : ""}${options}
         <label>编辑指令<textarea class="input" name="instruction" maxlength="2000" required placeholder="描述要编辑的对象与目标效果"></textarea></label>
-        <p class="form-help">Gemini 会自动对照原图与编辑指令审查成图。</p>
-        <label class="check-option"><input type="checkbox" name="annotate_people">成图后使用 Gemini 检测人物</label>
+        <p class="form-help">视觉模型会对照原图与编辑指令审查成图。</p>
+        <label class="check-option"><input type="checkbox" name="annotate_people">成图后检测人物</label>
         ${modelProgress(`正在等待 ${model || "Gemini"} 返回编辑结果…`)}${formEnd("生成编辑图")}</form>`,
     );
     const form = $(`#${tab}-editor`);
@@ -7606,6 +7979,10 @@ async function submitModal(event) {
   const origin = location.href;
   try {
     let result;
+    if (form.id === "video-generator") {
+      await submitVideo(form);
+      return;
+    }
     if (form.id === "challenge-runner") {
       const picker = form.elements.comparison, comparison = picker.value;
       picker.disabled = true;
@@ -7803,7 +8180,7 @@ document.addEventListener("click", async (e) => {
   if (!el || el.disabled) return;
   if (busy && dialog.contains(el)) return;
   const taskAction = el.dataset.act;
-  if (["new-task", "task-upload", "task-generate"].includes(taskAction)) {
+  if (["new-task", "task-upload", "task-generate", "task-video"].includes(taskAction)) {
     await beginTask(taskAction);
     return;
   }

@@ -11,8 +11,8 @@ from . import gemini, model_policy
 
 def planner_model(payload: dict) -> str:
     model = model_policy.vision_model("planner")
-    if payload.get("provider", "gemini") != "gemini" or payload.get("model", model) != model:
-        raise ValueError("请选择已配置的 Gemini 规划模型。")
+    if payload.get("provider", "gemini") not in ("gemini", model_policy.provider_for(model)) or payload.get("model", model) != model:
+        raise ValueError("请选择已配置的规划模型。")
     return model
 
 
@@ -65,7 +65,7 @@ def infer_bar_plan(before_png: bytes, instruction: str) -> dict:
     if operation == "unsupported":
         raise ValueError("Gemini 无法识别该指令对应的血条或能量条。")
     return {
-        "provider": "gemini",
+        "provider": model_policy.provider_for(model),
         "model": model,
         "elapsed_ms": round(1000 * (perf_counter() - start)),
         "target_kind": {"set_energy": "energy", "set_health": "health"}[operation],

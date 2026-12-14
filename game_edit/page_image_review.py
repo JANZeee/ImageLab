@@ -55,7 +55,7 @@ def _verified(catalog, case_id, expected_sha):
     if expected_sha != pair.data.get("after_sha256") or digest(rgb) != expected_sha:
         raise RevisionConflict("待审查的成图版本已改变。")
     gen = pair.data.get("generation", {})
-    if pair.data.get("source_kind") != "generated_scene" or gen.get("provider") != "gemini":
+    if pair.data.get("source_kind") != "generated_scene" or gen.get("provider") not in ("gemini", "openai", "compatible"):
         raise ValueError("此校对适用于 Gemini 生成的游戏页面。")
     return pair, rgb, saved_reference(pair)
 

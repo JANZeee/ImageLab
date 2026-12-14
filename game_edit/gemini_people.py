@@ -8,7 +8,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageOps
 from . import gemini
 from .catalog import MAX_PIXELS
 from .images import INPUT_FORMATS
-from .model_policy import gemini_key, vision_model
+from .model_policy import gemini_key, vision_model, provider_for
 from .removal import _dilate, _png
 
 
@@ -207,7 +207,7 @@ def segment_person(image, point, *, instruction=""):
                         and ImageChops.lighter(subject, candidate).getextrema()[0] == 0):
                     shadow, decision = candidate, "clear"
     return subject, shadow, {
-        "provider": "gemini", "subject_model": model, "subject_method": subject_method,
+        "provider": provider_for(model), "subject_model": model, "subject_method": subject_method,
         "needs_manual_refinement": subject_method == "gemini_coarse_box",
         "shadow_method": "gemini_normalized_polygon",
         "shadow_details": {"model": model, "reported_status": status, "decision": decision},

@@ -28,7 +28,8 @@ class _NoRedirects(HTTPRedirectHandler):
         return None
 
 
-def _edit_request(image_bytes, mime_type, instruction, api_key, model, *, background, size, quality, mask_png=None):
+def _edit_request(image_bytes, mime_type, instruction, api_key, model, *, background, size, quality, mask_png=None,
+                  endpoint=EDITS_URL, guides=()):
     if not api_key.strip():
         raise OpenAIImageError("请设置 OPENAI_API_KEY 环境变量。")
     if not model.strip():
@@ -47,13 +48,18 @@ def _edit_request(image_bytes, mime_type, instruction, api_key, model, *, backgr
             continue
         field = f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
         parts.append(field.encode("utf-8"))
-    filename = f"screenshot.{_EXTENSIONS[mime_type]}"
-    file_header = (
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="image"; filename="{filename}"\r\n'
-        f"Content-Type: {mime_type}\r\n\r\n"
-    )
-    parts.extend((file_header.encode("ascii"), image_bytes, b"\r\n"))
+    images = [(image_bytes, mime_type)]
+    images.extend((base64.b64decode(row["data"]), row["mimeType"]) for row in guides)
+    field_name = "image[]" if guides else "image"
+    for index, (raw, mime) in enumerate(images):
+        stem = f"guide-{index}" if index else "screenshot"
+        filename = f"{stem}.{_EXTENSIONS[mime]}"
+        file_header = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{field_name}"; filename="{filename}"\r\n'
+            f"Content-Type: {mime}\r\n\r\n"
+        )
+        parts.extend((file_header.encode("ascii"), raw, b"\r\n"))
     if mask_png is not None:
         try:
             with Image.open(BytesIO(image_bytes)) as source, Image.open(BytesIO(mask_png), formats=["PNG"]) as mask:
@@ -65,7 +71,7 @@ def _edit_request(image_bytes, mime_type, instruction, api_key, model, *, backgr
                        "Content-Type: image/png\r\n\r\n")
         parts.extend((mask_header.encode("ascii"), mask_png, b"\r\n"))
     parts.append(f"--{boundary}--\r\n".encode("ascii"))
-    request = Request(EDITS_URL, data=b"".join(parts), method="POST", headers={
+    request = Request(endpoint, data=b"".join(parts), method="POST", headers={
         "Content-Type": f"multipart/form-data; boundary={boundary}",
         "Accept": "application/json",
     })
@@ -125,19 +131,21 @@ def _send(request: Request) -> bytes:
 def edit_image(
     image_bytes: bytes, mime_type: str, instruction: str, *, api_key: str, model: str,
     background: str | None = None, size: str | None = None, quality: str | None = None, mask_png: bytes | None = None,
+    endpoint: str = EDITS_URL, guides=(),
 ) -> bytes:
     """Upload one screenshot and its instruction, returning the edited PNG bytes."""
     request = _edit_request(image_bytes, mime_type, instruction, api_key, model,
-                            background=background, size=size, quality=quality, mask_png=mask_png)
+                            background=background, size=size, quality=quality, mask_png=mask_png,
+                            endpoint=endpoint, guides=guides)
     return _send(request)
 
 
-def generate_image(prompt: str, *, api_key: str, model: str) -> bytes:
+def generate_image(prompt: str, *, api_key: str, model: str, size="1536x1024", endpoint=GENERATIONS_URL) -> bytes:
     """Request one landscape PNG from text alone."""
     if not api_key.strip() or not model.strip() or not prompt.strip():
         raise OpenAIImageError("OpenAI 场景生成需要 API Key、模型 ID 和提示词。")
-    body = {"model": model, "prompt": prompt, "n": 1, "size": "1536x1024", "output_format": "png"}
-    request = Request(GENERATIONS_URL, data=json.dumps(body).encode(), method="POST",
+    body = {"model": model, "prompt": prompt, "n": 1, "size": size, "output_format": "png"}
+    request = Request(endpoint, data=json.dumps(body).encode(), method="POST",
                       headers={"Content-Type": "application/json", "Accept": "application/json"})
     request.add_unredirected_header("Authorization", f"Bearer {api_key.strip()}")
     return _send(request)

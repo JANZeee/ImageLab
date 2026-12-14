@@ -49,7 +49,7 @@ def same_workbench(port, identity, dataset_id):
         body = json.loads(response.read(4097))
         with runtime_snapshot():
             matches = isinstance(body, dict) and all(body.get(key) == value for key, value in {
-                "app": PRODUCT_NAME, "version": __version__, "status": "ok", "agent_policy": "gemini-only-v1",
+                "app": PRODUCT_NAME, "version": __version__, "status": "ok", "agent_policy": "multi-provider-v2",
                 "model_profile": model_profile(), "agents": agent_models(),
                 "workspace_id": identity, "dataset_id": dataset_id, "hud_digit_audit": True,
             }.items())
@@ -61,6 +61,7 @@ def same_workbench(port, identity, dataset_id):
             return False
         config = json.loads(response.read(65537))
         return (isinstance(config, dict) and config.get("training_export_available") is True
+                and (config.get("video_generation") or {}).get("annotations") is True
                 and config.get("frame_annotations_available") is True
                 and config.get("edit_frame_annotations_available") is True
                 and config.get("word_box_verification_available") is True

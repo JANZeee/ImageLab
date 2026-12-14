@@ -93,7 +93,7 @@ class GeminiPlannerTests(unittest.TestCase):
     def test_explicit_legacy_model_or_provider_rejected_before_inference(self):
         with patch("game_edit.gemini.interact") as chat:
             for legacy in ({"provider": "ollama"}, {"model": "qwen3-vl:2b-instruct"}):
-                with self.subTest(legacy=legacy), self.assertRaisesRegex(ValueError, "Gemini"):
+                with self.subTest(legacy=legacy), self.assertRaisesRegex(ValueError, "请选择已配置的规划模型"):
                     edit_intent(self.catalog, {**self.payload, **legacy}, planner=infer_bar_plan)
         chat.assert_not_called()
         self.assertEqual(list(self.catalog.imports.glob("*/case.json")), [])

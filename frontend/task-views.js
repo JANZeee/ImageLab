@@ -4,6 +4,7 @@ function taskStartView() {
   const sources = [
     {action: "task-upload", glyph: "upload", title: "上传图像", hint: "PNG · JPG · WebP", preview: "upload"},
     {action: "task-generate", glyph: "scene", title: "生成图像", hint: "从文字描述或参考图开始", preview: "generate"},
+    {action: "task-video", glyph: "video", title: "生成视频", hint: "输入描述，可添加参考图", preview: "video"},
   ];
   const cards = sources.map(({action, glyph, title, hint, preview}) =>
     `<button class="task-source-card" type="button" data-act="${action}">
@@ -22,8 +23,8 @@ function taskStartView() {
   return `<section class="task-welcome" aria-labelledby="task-welcome-title">
     <div class="task-welcome-head">
       <span class="task-welcome-glyph" aria-hidden="true">${icon("layers")}</span>
-      <h1 id="task-welcome-title">开始图像任务</h1>
-      <p>在同一任务中编辑画面、比较版本并导出标注。</p>
+      <h1 id="task-welcome-title">开始新任务</h1>
+      <p>上传或生成图像，也可以从文字或参考图生成短视频。</p>
     </div>
     <div class="task-source-grid" role="group" aria-label="选择开始方式">${cards}</div>
   </section>`;
@@ -39,11 +40,13 @@ function taskSidebarView(tasks, activeId) {
     const skipTranslation = task.title ? " data-i18n-skip" : "";
     return `<button class="task-link${active ? " is-current" : ""}" type="button"
       data-act="select-task" data-task-id="${h(task.id)}" ${active ? 'aria-current="page"' : ""}>
-      <span class="task-link-icon">${icon(draft ? "file" : "layers")}</span>
+      <span class="task-link-icon">${icon(task.video ? "video" : draft ? "file" : "layers")}</span>
       <span class="task-link-info">
         <span class="task-link-copy"${skipTranslation} title="${h(title)}">${h(title)}</span>
         ${updated !== "—" ? `<time class="task-link-time" datetime="${h(task.updated_at)}">${h(updated)}</time>` : ""}
       </span>
+      ${task.video?.status === "running" ? '<small class="task-draft">生成中</small>' : ""}
+      ${["queued","analyzing","exporting"].includes(task.video?.annotations?.status) ? '<small class="task-draft">标注中</small>' : ""}
       ${draft ? '<small class="task-draft">草稿</small>' : ""}
     </button>`;
   }).join("");

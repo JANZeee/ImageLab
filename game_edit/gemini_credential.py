@@ -75,6 +75,8 @@ def resolve_key(state):
     """Use an explicitly enrolled desktop key before legacy configuration."""
     if state.get("damaged"):
         return "", "none"
+    if state.get("version") == 2:
+        state = state["connections"].get("gemini", {})
     if state.get("protected_key"):
         return settings_store.unseal(state["protected_key"]), "workbench"
     for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):

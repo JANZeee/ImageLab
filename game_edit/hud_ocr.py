@@ -1,5 +1,6 @@
 """Refine a model's text location when local OCR finds a unique literal match nearby."""
 import json
+import math
 import os
 import re
 import subprocess
@@ -14,7 +15,20 @@ from PIL import Image
 from .hud_status_strip import refine_status_strip
 
 
-def _words(image, fields=(), *, alternate_scale=False, latin_numbers=False):
+def _original_box(box, size, angle):
+    """Map the deskewed Windows OCR rectangle back to the captured image."""
+    w, h = size
+    rad = math.radians(angle)
+    c, s = math.cos(rad), math.sin(rad)
+    l, t, r, b = box
+    corners = [(x-w/2, y-h/2) for x in (l, r) for y in (t, b)]
+    xs = [w/2+x*c-y*s for x,y in corners]
+    ys = [h/2+x*s+y*c for x,y in corners]
+    return [max(0, round(min(xs))), max(0, round(min(ys))),
+            min(w, round(max(xs))), min(h, round(max(ys)))]
+
+
+def _words(image, fields=(), *, alternate_scale=False, latin_numbers=False, original_coords=False):
     if os.name != "nt":
         return []
     shell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -29,6 +43,8 @@ def _words(image, fields=(), *, alternate_scale=False, latin_numbers=False):
     letters = [c for c in sample if c.isalpha()]
     latin = len(letters) >= 6 and sum(c.isascii() for c in letters) > .90 * len(letters)
     language = ["-Language", "en-US"] if latin or (latin_numbers and all(c.isascii() for c in letters)) else []
+    if original_coords:
+        language.append("-IncludeAngle")
     with tempfile.TemporaryDirectory(prefix="imagelab-ocr-") as directory:
         frame = Path(directory) / "frame.png"
         image.resize(size, Image.Resampling.LANCZOS).convert("RGB").save(frame)
@@ -37,6 +53,12 @@ def _words(image, fields=(), *, alternate_scale=False, latin_numbers=False):
             capture_output=True, timeout=12, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
         )
     lines = json.loads(result.stdout.decode("utf-8-sig"))
+    if original_coords:
+        angle, lines = lines["angle"], lines["lines"]
+        if angle:
+            for line in lines:
+                for word in line:
+                    word["box"] = _original_box(word["box"], size, angle)
     factors = (image.width / size[0], image.height / size[1]) * 2
     for line in lines:
         for word in line:

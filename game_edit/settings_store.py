@@ -37,7 +37,38 @@ def read():
         return {}
     try:
         state = json.loads(raw)
-        from .model_policy import IMAGE_ROLES, VISION_ROLES, checked_model
+        from .model_policy import EXTERNAL, IMAGE_ROLES, VISION_ROLES, checked_model, provider_for
+        if isinstance(state, dict) and state.get("version") == 2:
+            connections = state["connections"]
+            roles = state["roles"]
+            if not (isinstance(connections, dict) and connections and isinstance(roles, dict)
+                    and isinstance(state["revision"], str) and state["revision"]):
+                raise ValueError
+            if state["last_provider"] not in connections or not set(VISION_ROLES).issubset(roles):
+                raise ValueError
+            for provider, profile in connections.items():
+                if provider not in {"gemini", *EXTERNAL} or not isinstance(profile, dict):
+                    raise ValueError
+                if not all(isinstance(profile[k], str) and profile[k] for k in ("key_hash", "verified_at", "probe_model")):
+                    raise ValueError
+                if provider in EXTERNAL:
+                    from .provider_api import base_url
+                    if base_url(provider, profile["base_url"]) != profile["base_url"]:
+                        raise ValueError
+                if not profile["models"]["vision"] or ("protected_key" in profile and not isinstance(profile["protected_key"], str)):
+                    raise ValueError
+                if profile.get("credential_source") == "workbench" and not profile.get("protected_key"):
+                    raise ValueError
+                for kind in ("image", "vision"):
+                    names = profile["models"][kind]
+                    if not isinstance(names, list) or any(provider_for(checked_model(m)) != provider for m in names):
+                        raise ValueError
+            for role, model in roles.items():
+                provider = provider_for(checked_model(model))
+                if role not in IMAGE_ROLES + VISION_ROLES or model not in connections[provider]["models"][
+                        "image" if role in IMAGE_ROLES else "vision"]:
+                    raise ValueError
+            return state
         if isinstance(state, dict) and state.get("version") == 1:
             roles, models = state["roles"], state["models"]
             if (isinstance(roles, dict) and roles.keys() == set(IMAGE_ROLES + VISION_ROLES)
@@ -83,7 +114,7 @@ class _Blob(ctypes.Structure):
 
 def _protect(data, encrypt):
     if sys.platform != "win32":
-        raise OSError("保存新密钥需要 Windows 用户加密服务，可配置 GEMINI_API_KEY 后测试。")
+        raise OSError("保存新密钥需要 Windows 用户加密服务，可配置对应服务的环境变量后测试。")
     crypt = ctypes.WinDLL("crypt32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     operation = crypt.CryptProtectData if encrypt else crypt.CryptUnprotectData

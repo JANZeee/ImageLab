@@ -11,7 +11,7 @@ from PIL import ImageDraw, ImageFont
 
 from .catalog import Catalog, Pair, RevisionConflict, digest
 from .gemini_people import detect_people, displayed_frame
-from .model_policy import vision_model
+from .model_policy import vision_model, provider_for
 
 
 _LEGACY_DETECTOR = "opencv-zoo-yolox-s-2022nov-people-v1"
@@ -124,7 +124,7 @@ def annotate_people(catalog: Catalog, payload: dict) -> dict:
                 "image_size": list(image.size),
                 "coordinate_system": "absolute_pixels_xyxy_half_open",
                 "source": "model_detection",
-                "provider": "gemini",
+                "provider": provider_for(model),
                 "model": model,
                 "objects": objects,
             }

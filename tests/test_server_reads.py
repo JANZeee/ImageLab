@@ -147,7 +147,7 @@ class ServerReadTests(unittest.TestCase):
             status, headers, raw = self.request("/api/health")
         self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
         self.assertEqual(json.loads(raw), {
-            "app": PRODUCT_NAME, "version": __version__, "status": "ok", "agent_policy": "gemini-only-v1",
+            "app": PRODUCT_NAME, "version": __version__, "status": "ok", "agent_policy": "multi-provider-v2",
             "model_profile": model_profile(), "agents": agent_models(),
             "hud_digit_audit": True,
             "workspace_id": workspace_id(self.catalog.runs), "dataset_id": workspace_id(self.root),

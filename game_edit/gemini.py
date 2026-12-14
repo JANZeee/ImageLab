@@ -11,7 +11,8 @@ from PIL import Image
 
 from .catalog import MAX_PIXELS
 from .images import INPUT_FORMATS, as_png
-from .model_policy import DEFAULT_IMAGE_MODEL, checked_model
+from .model_policy import DEFAULT_IMAGE_MODEL, checked_model, model_key, provider_for
+from . import settings_store
 
 DEFAULT_MODEL = DEFAULT_IMAGE_MODEL
 INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
@@ -105,8 +106,31 @@ def _post(url: str, body: dict, api_key: str, *, timeout=180, **headers) -> dict
     return result
 
 
+def _route(model, kind, api_key):
+    """Select credentials at the transport boundary, including nested agent calls."""
+    from .provider_api import base_url
+
+    state = settings_store.active()
+    provider = provider_for(checked_model(model))
+    if provider == "gemini" and state.get("version") != 2:
+        return None, api_key, model
+    connection = state.get("connections", {}).get(provider, {})
+    if model not in connection.get("models", {}).get(kind, []):
+        raise GeminiError("此模型未通过对应服务的配置校验。")
+    key = model_key(model, state)
+    if not key:
+        raise GeminiError("API 密钥已更改或不可用，请重新测试连接。")
+    if provider == "gemini":
+        return None, key, model
+    return base_url(provider, connection.get("base_url")), key, model.split(":", 1)[1]
+
+
 def interact(*, api_key: str, model: str, parts: list[dict], response_format: dict, timeout=None) -> list[dict]:
     """Return final model content blocks from one stateless request."""
+    base, api_key, model = _route(model, "vision", api_key)
+    if base:
+        from .provider_api import analyze
+        return analyze(base, api_key, model, parts, response_format, timeout)
     result = _post(INTERACTIONS_URL, {
         "model": checked_model(model), "input": parts, "response_format": response_format, "store": False,
     }, api_key, **{"Api-Revision": "2026-05-20"}, **({"timeout":timeout} if timeout is not None else {}))
@@ -146,6 +170,10 @@ def _inline_image(data: bytes, mime_type: str) -> dict:
 
 
 def _generate_image(parts, *, api_key, model, image_config=None):
+    base, api_key, model = _route(model, "image", api_key)
+    if base:
+        from .provider_api import draw
+        return draw(base, api_key, model, parts, image_config or {})
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{checked_model(model)}:generateContent"
     config = {"responseModalities": ["IMAGE"]}
     if image_config:

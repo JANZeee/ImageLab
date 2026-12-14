@@ -11,6 +11,7 @@ from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
+from .model_policy import provider_for
 from PIL import Image, ImageDraw
 
 from .catalog import (
@@ -325,7 +326,7 @@ def propose(catalog, payload):
         raise GeminiError(
             "模型未给出完整且互不重叠的布局，请重试或手动框选。"
         ) from exc
-    return {**source, "provider": "gemini", "model": model, "objects": objects}
+    return {**source, "provider": provider_for(model), "model": model, "objects": objects}
 
 
 def execute(
@@ -359,7 +360,7 @@ def execute(
             sprites[oid] = upload_png(entry)
     elif provider == "gemini":
         if payload.get("model", model) != model:
-            raise ValueError("请选择已配置的 Gemini 图像模型。")
+            raise ValueError("请选择已配置的图像模型。")
         if payload.get("assets"):
             raise ValueError("生成外观时无需同时提交自备素材。")
     else:
@@ -414,7 +415,7 @@ def execute(
                         sprites = split_layout_sheet(sheet.read_bytes(), ids)
                     else:
                         if not api_key.strip():
-                            raise ValueError("Gemini 外观生成需要配置 Gemini API Key。")
+                            raise ValueError("外观生成需要先配置图像服务。")
                         requests.mkdir(parents=True, exist_ok=True)
                         sheet = requests / f"{uuid4().hex}.png"
                         sprites = generate_layout_sprites(
@@ -484,7 +485,7 @@ def execute(
                 **plan["source_origin"],
                 "source_kind": "layout_edit",
                 "source": model if provider == "gemini" else "用户人物素材",
-                "editor_provider": provider,
+                "editor_provider": provider_for(model) if provider == "gemini" else provider,
                 "title": plan["instruction"][:80],
                 "instruction": plan["instruction"],
                 "layout_plan_id": plan_id,

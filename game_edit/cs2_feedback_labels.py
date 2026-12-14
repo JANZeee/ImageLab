@@ -11,7 +11,7 @@ from . import cs2_page_audit as audit, hud_annotations, hud_discovery, hud_reade
 from . import perception, training_export
 from .catalog import RevisionConflict, digest
 from .layout import _render_lock
-from .model_policy import gemini_key, vision_model
+from .model_policy import gemini_key, vision_model, provider_for
 
 
 def read_frame(image_bytes, page_plan, *, model=None):
@@ -23,7 +23,7 @@ def read_frame(image_bytes, page_plan, *, model=None):
         size = list(image.size)
     return {**reading, "schema_version": 1, "frame": "after", "image_sha256": digest(image_bytes),
             "image_size": size, "reader_revision": hud_reader.HUD_READER_REVISION,
-            "localization_revision": hud_reader.HUD_LOCALIZATION_REVISION, "provider": "gemini",
+            "localization_revision": hud_reader.HUD_LOCALIZATION_REVISION, "provider": provider_for(model),
             "model": model, "model_role": "review", "agent": "hud_reader", "source": "model_reading",
             "created_at": datetime.now(UTC).isoformat()}
 

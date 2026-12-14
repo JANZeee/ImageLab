@@ -146,7 +146,7 @@ def run_diagnostics(catalog, payload, *, repair=False):
     if matte_policy is not None:
         info = record.get("layout_appearance_sheet") or {}
         path = info.get("file", "")
-        if (matte_policy != "reserved_spill" or record.get("editor_provider") != "gemini"
+        if (matte_policy != "reserved_spill" or record.get("editor_provider") not in ("gemini", "openai", "compatible")
                 or not re.fullmatch(r"sheets/[0-9a-f]{64}/[0-9a-f]{32}\.png", path)):
             raise ValueError("边界去色需要原始品红素材图和保留底色的生成记录。")
         raw = (catalog.runs / "layouts" / plan["plan_id"] / path).read_bytes()
@@ -174,7 +174,7 @@ def run_diagnostics(catalog, payload, *, repair=False):
     label = objects[indices[0]] if indices else None
     args = dict(background=background, scene=scene, sprite=sprite, alpha=alpha, target=target,
                 label=label, label_image_sha256=record["after_sha256"] if label else None,
-                policy=policy, matte_key="magenta" if record.get("editor_provider") in ("gemini", "openai") else None,
+                policy=policy, matte_key="magenta" if record.get("editor_provider") in ("gemini", "openai", "compatible") else None,
                 matte_policy=matte_policy)
     if not repair:
         diagnostic = object_diagnostics.diagnose(**args)
