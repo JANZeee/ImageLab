@@ -84,7 +84,7 @@
     "Gemini 尚未配置，可在编辑工具中使用本地 HUD 和素材。": "Gemini is not configured. Local HUD and asset tools are available in Editing tools.",
     "编辑已保存为新版本。": "Edit saved as a new version.",
     "RAZERImageLab · 游戏图像工作台": "RAZERImageLab · Image studio",
-    "RAZERImageLab 工作台": "RAZERImageLab studio",
+    "ImageLab 工作台": "ImageLab studio",
     "打开主内容": "Skip to main content",
     "图像工作台": "Image studio",
     "素材库": "Asset library",

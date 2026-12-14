@@ -154,13 +154,10 @@ code {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  font: 600 1.06rem/1 "Segoe UI", Arial, sans-serif;
   color: var(--text);
   white-space: nowrap;
-  line-height: 1;
 }
-.brand img { flex: none; display: block; }
-.brand .brand-lockup { display: block; width: 12rem; max-width: 100%; height: auto; }
 #main-nav, .header-utilities {
   display: flex;
   align-items: center;
@@ -2162,7 +2159,6 @@ dialog:has(.layout-editor) {
 }
 .sidebar-brand { display: flex; align-items: center; min-height: var(--mast-height); padding-inline: 5px; }
 .sidebar-brand .brand { min-width: 0; border-radius: 6px; }
-.sidebar-brand .brand-lockup { width: min(100%, 12.7rem); }
 .sidebar-navigation { padding-top: 10px; }
 .new-task {
   display: flex;

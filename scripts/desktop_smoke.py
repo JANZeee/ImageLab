@@ -106,26 +106,10 @@ def desktop_geometry(page):
     assert no_overflow, "Desktop has horizontal page overflow"
     brand = page.locator(".sidebar-brand .brand")
     expect(brand).to_be_visible()
-    raster = Image.open(BytesIO(brand.screenshot(scale="css", animations="disabled"))).convert("RGB")
-    green = []
-    white = []
-    for x in range(raster.width):
-        for y in range(raster.height):
-            r, g, b = raster.getpixel((x, y))
-            if g > 125 and g > 2 * r and g > 2 * b:
-                green.append((x, y))
-            elif min(r, g, b) > 150 and max(r, g, b) - min(r, g, b) < 42:
-                white.append((x, y))
-    assert green and white, "Brand glyphs missing from the rasterized lockup"
-    # Use the middle of the green word (exclude the snake at left and TM at right).
-    gx, gr = min(x for x, _ in green), max(x for x, _ in green)
-    green_y = [y for x, y in green if gx + (gr - gx) * 0.49 <= x <= gx + (gr - gx) * 0.78]
-    # Compare the white initial capital I, avoiding the descender of the lowercase g.
-    first_white = min(x for x, _ in white)
-    white_y = [y for x, y in white if x == first_white or x == first_white + 1]
-    bounds = [[min(s), max(s)] for s in (green_y, white_y)]
-    assert max(abs(a - b) for a, b in zip(*bounds)) <= 2, f"Misaligned brand cap edges: {bounds}"
-    return {"razer_cap_y": bounds[0], "imagelab_cap_y": bounds[1]}
+    expect(brand).to_have_text("ImageLab")
+    expect(brand.locator("img, svg")).to_have_count(0)
+    expect(brand).to_have_attribute("href", "#workspace")
+    return {"brand": brand.inner_text()}
 
 
 def landing_matrix(page, base, output):
@@ -351,6 +335,8 @@ def main():
     output = options.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     sample = ROOT / "datasets" / "packs" / "generated-scenes-01" / "images" / "desert-grid.png"
+    if not sample.is_file():
+        sample = ROOT / "datasets" / "scenes" / "apex.png"
     with tempfile.TemporaryDirectory(prefix="razer-browser-smoke-") as temp:
         workspace = Path(temp)
         with isolated_server(workspace) as (base, calls), sync_playwright() as pw:
