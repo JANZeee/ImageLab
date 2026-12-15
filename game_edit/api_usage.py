@@ -7,7 +7,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from . import settings_store
+from . import batch_meter, settings_store
 
 AS_OF = "2026-12-14"
 SOURCES = {
@@ -161,6 +161,13 @@ def _image_only(response):
         and not part.get("thought") and not part.get("text") for part in parts))
 
 
+def public_model(name):
+    """Keep endpoint strings or accidental credentials out of usage and estimates."""
+    if "://" in name or re.search(r"(?i)(?:^|[/:])(?:sk-|AIza|ghp_|github_pat_|Bearer:|AKIA)", name):
+        return "redacted"
+    return name
+
+
 def record(provider, model, kind, payload, *, when=None, history_id=None):
     """Meter once after the terminal HTTP response. Accounting must not interrupt inference."""
     try:
@@ -168,8 +175,7 @@ def record(provider, model, kind, payload, *, when=None, history_id=None):
             return
         if not isinstance(model, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}", model):
             return
-        if "://" in model or re.match(r"(?i)^(?:sk-|AIza|ghp_|github_pat_|Bearer:|AKIA)", model):
-            model = "redacted"
+        model = public_model(model)
         when = when or datetime.now(timezone.utc)
         payload = payload if isinstance(payload, dict) else {}
         usage = payload.get("usageMetadata") or payload.get("usage")
@@ -182,6 +188,7 @@ def record(provider, model, kind, payload, *, when=None, history_id=None):
         event = hashlib.sha256(history_id.encode()).hexdigest() if history_id else uuid4().hex
         row = dict(event=event, created=int(when.timestamp()), provider=provider, model=model, kind=kind,
                    priced_at=AS_OF, historical=int(bool(history_id)), **counts)
+        batch_meter.record(event, kind, counts["cost_nano"], counts["total_tokens"], row["created"])
         with closing(_database()) as db, db:
             db.execute("""INSERT OR IGNORE INTO usage VALUES (:event,:created,:provider,:model,:kind,
                 :input_tokens,:output_tokens,:cached_tokens,:total_tokens,:media_tokens,:thinking_tokens,

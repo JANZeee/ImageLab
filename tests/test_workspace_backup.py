@@ -36,6 +36,27 @@ class WorkspaceBackupTests(unittest.TestCase):
         self.asset.write_bytes(b"original")
         self.args = [self.runs, self.datasets, self.snapshot]
 
+    def test_transient_windows_lock_retries_without_overwriting_destination(self):
+        stage = self.root / "verified"
+        stage.mkdir()
+        original = Path.rename
+        busy = PermissionError("busy")
+        busy.winerror = 32
+        attempts = []
+
+        def once(current, target):
+            attempts.append(current)
+            if len(attempts) == 1:
+                raise busy
+            return original(current, target)
+
+        with patch.object(Path, "rename", once), patch.object(wb.time, "sleep"):
+            wb._publish_folder(stage, self.snapshot)
+        self.assertEqual(len(attempts), 2)
+        self.assertTrue(self.snapshot.is_dir())
+        with self.assertRaises(FileExistsError):
+            wb._publish_folder(stage, self.snapshot)
+
     def test_offline_round_trip_with_database_pauses_and_task_versions(self):
         source = "local-" + "b" * 32
         stamp = "2026-01-01T08:00:00Z"

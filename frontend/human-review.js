@@ -411,6 +411,7 @@ async function humanReviewModal(c) {
       }
       const active = getCase();
       active.human_review = {status:saved.status, stale:saved.stale, revision:saved.revision, updated_at:saved.updated_at};
+      if (typeof BatchStudio !== "undefined") BatchStudio.reviewChanged(c.id);
       draftChanged = false;
       dialog.close();
       render();

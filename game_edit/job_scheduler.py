@@ -199,6 +199,7 @@ def settle_cancel(catalog, job):
 
 
 def _execute(root, catalog, job, marker):
+    from . import batch_jobs, batch_meter
     queue = root.job_queue
 
     def progress(stage, done, total):
@@ -212,7 +213,7 @@ def _execute(root, catalog, job, marker):
         if reason:
             return reason
         progress("starting", 0, 0)
-        with job_progress.observe(progress), (
+        with batch_meter.track(queue, batch_jobs.linked(queue, job=job)), job_progress.observe(progress), (
             nullcontext() if job.lane == "annotations" else agent_settings.runtime_snapshot()
         ):
             if job.lane == "annotations":

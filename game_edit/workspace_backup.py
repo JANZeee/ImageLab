@@ -10,6 +10,7 @@ import sqlite3
 import stat
 import sys
 import tempfile
+import time
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -252,10 +253,23 @@ def _publish(roots, target, tree, *, snapshot=None, expected=None):
         report["databases"] = _verify_payload(_scan(_roots(stage)), manifest, temp)
         if _scan(roots, live=snapshot is None) != tree:
             raise ValueError("Source files changed while copying. Stop all writers and retry.")
+        _publish_folder(stage, target)
+    return {**report, "manifest_sha256": checksum}
+
+
+def _publish_folder(stage, target):
+    # Windows indexing can briefly keep a handle open on a just-verified file.
+    for delay in (0, .05, .15, .3, .5):
+        if delay:
+            time.sleep(delay)
         if os.path.lexists(target):
             raise FileExistsError("Destination already exists")
-        stage.rename(target)
-    return {**report, "manifest_sha256": checksum}
+        try:
+            stage.rename(target)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33) or delay == .5:
+                raise
 
 
 def backup(runs, dataset, destination, *, plan=False):

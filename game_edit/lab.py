@@ -481,6 +481,15 @@ class LabHandler(BaseHTTPRequestHandler):
                     return self.json({**self.server.health, "model_profile": model_profile(), "agents": agent_models(),
                                       "worker_health": worker_health.snapshot(self.server.catalog)})
             pack, catalog = self.selected_catalog()
+            if route == "/api/batches" or route.startswith("/api/batches/"):
+                if not self.local_settings_request():
+                    return self.json({"error": "工作台只接受同源本地请求。"}, 403)
+                from . import batch_jobs
+                if route == "/api/batches":
+                    return self.json({"batches": batch_jobs.list_batches(catalog)})
+                if match := re.fullmatch(r"/api/batches/([a-f0-9]{32})", route):
+                    return self.json(batch_jobs.detail(catalog, match[1]))
+                raise KeyError(route)
             if route.startswith(("/api/training/jobs", "/api/training/releases")):
                 if not self.local_settings_request():
                     return self.json({"error": "工作台只接受同源本地请求。"}, 403)
@@ -750,6 +759,7 @@ class LabHandler(BaseHTTPRequestHandler):
             target = urlsplit(self.path)
             route = target.path
             if route in ("/api/frame-annotations/policy", "/api/jobs/control",
+                         "/api/batches", "/api/batches/preview", "/api/batches/control",
                          "/api/training/jobs", "/api/training/jobs/control") and not self.local_settings_request(writing=True):
                 return self.json({"error": "工作台只接受同源本地请求。"}, 403)
             if route in SETTINGS_WRITES:
@@ -768,6 +778,8 @@ class LabHandler(BaseHTTPRequestHandler):
             limit = 68 * 1024**2 if re.fullmatch(r"/api/layouts/[0-9a-f]{32}/render", route) else MAX_REQUEST
             if route in SETTINGS_WRITES:
                 limit = MAX_SETTINGS_REQUEST
+            if route.startswith("/api/batches"):
+                limit = min(limit, 6 * 1024**2)
             if dataset_zip:
                 from . import dataset_import
                 limit = dataset_import.MAX_ARCHIVE
@@ -821,6 +833,13 @@ class LabHandler(BaseHTTPRequestHandler):
 
     def workspace_post(self, route, data):
         _, catalog = self.selected_catalog()
+        if route in ("/api/batches", "/api/batches/preview", "/api/batches/control"):
+            from . import batch_jobs
+            if route.endswith("/preview"):
+                return self.json(batch_jobs.preview(catalog, data))
+            if route.endswith("/control"):
+                return self.json(batch_jobs.control(catalog, data))
+            return self.json(batch_jobs.create(catalog, data), 202)
         if route == "/api/jobs/control":
             from . import job_center
             return self.json(job_center.control(catalog, data))

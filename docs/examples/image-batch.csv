@@ -1,0 +1,4 @@
+title,prompt,case_id,edit_1,edit_2
+山谷赛道,"一张越野竞速游戏的比赛截图。黄昏，车尾跟随视角，前方有一辆红色赛车。右下角时速显示 143 km/h，左上角圈数 2/3。",,只把时速从 143 改为 128，保留单位和圈数。,移除前方红色赛车并补全路面，保持仪表读数与镜头不变。
+音频设置,"A game audio settings screen with a selected Music row, Music ON and Voice ON. Show the two switches beside their respective labels.",,Change Music to OFF. Keep Voice ON and preserve the layout.,
+城市经营,一张俯视城市经营游戏截图，沿河的旧工业区与高架铁路交错，界面隐藏。,,,

@@ -90,8 +90,12 @@ def build():
         ], check=True, cwd=ROOT)
     app = BUILD / "release" / PRODUCT_NAME
     shutil.copyfile(ROOT / "docs/windows-workbench.md", app / "README.md")
-    for name in ("workspace-backup.zh-CN.md", "worker-health.zh-CN.md", "split-registry.zh-CN.md"):
+    for name in ("batch-production.zh-CN.md", "batch-budget.zh-CN.md", "batch-inputs.zh-CN.md",
+                 "workspace-backup.zh-CN.md", "worker-health.zh-CN.md", "split-registry.zh-CN.md"):
         shutil.copyfile(ROOT / "docs" / name, app / name)
+    (app / "examples").mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "docs/examples/image-batch.csv", app / "examples/image-batch.csv")
+    shutil.copyfile(ROOT / "scripts/try_imagelab.cmd", app / "Try-ImageLab.cmd")
     notices(app)
     output = DIST / f"{PRODUCT_NAME}-{__version__}-windows-x64.zip"
     temporary = output.with_suffix(".zip.tmp")

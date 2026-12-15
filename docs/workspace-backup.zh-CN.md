@@ -1,4 +1,4 @@
-# ImageLab 0.16.0 工作区备份与恢复
+# ImageLab 工作区备份与恢复
 
 适用于 Windows 单机工作台。可以先预估磁盘空间，在停服窗口复制工作区，核验后恢复到一个新位置。命令使用项目中的 Python 环境，在项目根目录运行。整个流程不调用模型，不启动工作台，也不修改桌面快捷方式或工作区配置。
 
@@ -16,7 +16,7 @@
 
 ## 1. 只读容量预检
 
-使用 0.16.0 Windows 便携版时，从解压目录打开 PowerShell，将下文的 `& $python -m game_edit.workspace_backup` 换成 `.\RAZERImageLab.exe workspace`。无需额外安装 Python。请用自己的绝对路径设置两个源目录。若一直使用随包示例，数据包路径是 `_internal\datasets`，请勿将整个安装目录作为源。
+使用 0.16.0 或 0.17.0 Windows 便携版时，从解压目录打开 PowerShell，将下文的 `& $python -m game_edit.workspace_backup` 换成 `.\RAZERImageLab.exe workspace`。无需额外安装 Python。请用自己的绝对路径设置两个源目录。若一直使用随包示例，数据包路径是 `_internal\datasets`，请勿将整个安装目录作为源。
 
 先核对实际路径。下例使用项目下的 runs 和 datasets，备份父目录 D:\ImageLab-Backups 需提前建好。新建的备份目录必须与源目录分开，不能放到另一个工作区或已有快照内。程序会拒绝符号链接、目录联接和特殊文件。
 

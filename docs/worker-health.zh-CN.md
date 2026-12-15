@@ -1,6 +1,6 @@
 # 后台健康检查与磁盘保护
 
-适用于 ImageLab 0.16.0 单机工作台。任务中心和 `GET /api/health` 都能读取当前工作区的 `worker_health`。HTTP 服务可以正常响应时，后台仍可能有步骤长时间没有进展。
+适用于 ImageLab 0.16.0 和 0.17.0 单机工作台。任务中心和 `GET /api/health` 都能读取当前工作区的 `worker_health`。HTTP 服务可以正常响应时，后台仍可能有步骤长时间没有进展。
 
 ## 怎么看
 

@@ -7,7 +7,7 @@ import sqlite3
 import time
 from uuid import uuid4
 
-from . import agent_settings, job_scheduler, resource_scheduler, worker_health
+from . import agent_settings, batch_meter, job_scheduler, resource_scheduler, worker_health
 from .catalog import RevisionConflict, digest, timestamp_title
 from .gemini import GeminiError
 from .job_progress import Cancelled, MissingModel, render_journal
@@ -67,7 +67,7 @@ def _binding(catalog, data):
     return hashes
 
 
-def submit(catalog, route, data):
+def submit(catalog, route, data, *, batch_step=None):
     from . import tasks
 
     if not supported(route):
@@ -96,6 +96,8 @@ def submit(catalog, route, data):
             if identity:
                 old = db.execute("SELECT * FROM renders WHERE pack=? AND request_key=?", (pack, identity)).fetchone()
                 if old:
+                    if batch_step:
+                        raise RevisionConflict("该批次步骤已入队。")
                     if old["fingerprint"] != fingerprint:
                         raise RevisionConflict("此请求编号已用于不同的任务参数。")
                     return {"job_id": "render:" + old["id"], "state": old["state"]}
@@ -111,6 +113,9 @@ def submit(catalog, route, data):
             db.execute("""INSERT INTO renders(id,pack,lane,request_key,fingerprint,task_id,source,state,stage,updated,due)
                           VALUES (?,?,?,?,?,?,?,'queued','preparing',?,?)""",
                        (ident, pack, lane, identity, fingerprint, tid, data.get("case_id"), now, now))
+            if batch_step:
+                from . import batch_jobs
+                batch_jobs.attach(db, batch_step, ident, pack, request["source"])
         inserted = True
     finally:
         if not inserted:
@@ -129,6 +134,12 @@ def _retryable(row):
         "checkpoint", "storage_unavailable", "pack_unavailable", "preflight_failed"})
 
 
+def retry_in(db, row):
+    now = time.time()
+    db.execute("""UPDATE renders SET state='queued',stage='preparing',reason=NULL,updated=?,due=?,
+                   attempts=attempts+1,cancel=0 WHERE id=?""", (now, now, row["id"]))
+
+
 def control(catalog, ident, action):
     queue = catalog.job_queue
     with queue.connect() as db:
@@ -139,9 +150,9 @@ def control(catalog, ident, action):
                        state=CASE WHEN state='queued' THEN 'cancelled' ELSE state END WHERE id=?""",
                        (time.time(), ident))
         elif row and action == "retry" and _retryable(row):
-            now = time.time()
-            db.execute("""UPDATE renders SET state='queued',stage='preparing',reason=NULL,updated=?,due=?,
-                         attempts=attempts+1,cancel=0 WHERE id=?""", (now, now, ident))
+            if db.execute("SELECT 1 FROM batch_steps WHERE render_id=?", (ident,)).fetchone():
+                raise RevisionConflict("请在批量生产中重试本步骤，以核对批次预算。")
+            retry_in(db, row)
         else:
             raise RevisionConflict("任务状态已变化或没有可安全恢复的步骤。")
     queue.events["render"].set()
@@ -156,10 +167,11 @@ def list_jobs(catalog, paused, titles):
     from datetime import UTC, datetime
 
     with catalog.job_queue.connect() as db:
-        rows = db.execute("""SELECT r.*, CASE WHEN i.checked>=r.updated AND NOT EXISTS(
+        rows = db.execute("""SELECT r.*, s.batch_id, CASE WHEN i.checked>=r.updated AND NOT EXISTS(
                           SELECT 1 FROM jobs j WHERE j.pack=r.pack AND j.cid=r.cid AND j.sha=r.sha
                           AND j.updated>i.checked) THEN i.status END AS integrity
                           FROM renders r LEFT JOIN integrity_reports i USING(pack,cid,sha)
+                          LEFT JOIN batch_steps s ON s.render_id=r.id
                           WHERE r.pack=?""", (_pack(catalog),)).fetchall()
     drafts = {}
     for row in rows:
@@ -182,7 +194,8 @@ def list_jobs(catalog, paused, titles):
         yield {**row_info, "id": "render:" + row["id"], "case_id": cid, "task_id": tid, "version": version,
                "title": title, "lane": row["lane"], "updated": row["updated"], "done": 0, "total": 0,
                "can_cancel": row_info["state"] in _ACTIVE and row["stage"] != "publishing",
-               "can_retry": _retryable(row), "integrity": row["integrity"]}
+               "can_retry": _retryable(row) and not row["batch_id"], "integrity": row["integrity"],
+               **({"batch_id": row["batch_id"]} if row["batch_id"] else {})}
 
 
 def _verified(catalog, cid, sha):
@@ -227,25 +240,34 @@ def status(catalog, ident):
     return info
 
 
+_ADMITTED = """NOT EXISTS(SELECT 1 FROM paused WHERE lane='render')
+    AND NOT EXISTS(SELECT 1 FROM batch_steps s JOIN batches b ON s.batch_id=b.id
+                   WHERE s.render_id=renders.id AND b.state!='running')"""
+
+
 def _claim(queue):
     with queue.connect() as db:
         now = time.time()
-        row = db.execute("""SELECT id FROM renders WHERE state='queued' AND due<=?
-                          AND NOT EXISTS(SELECT 1 FROM paused WHERE lane='render')
+        row = db.execute(f"""SELECT id FROM renders WHERE state='queued' AND due<=?
+                          AND {_ADMITTED}
                           ORDER BY due,rowid LIMIT 1""", (now,)).fetchone()
         if row:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("""UPDATE renders SET state='running',updated=?,token=?,reason=NULL
-                    WHERE id=? AND state='queued' AND NOT EXISTS(SELECT 1 FROM paused WHERE lane='render')""",
+            if db.execute(f"""UPDATE renders SET state='running',updated=?,token=?,reason=NULL
+                    WHERE id=? AND state='queued' AND {_ADMITTED}""",
                     (now, uuid4().hex, row[0])).rowcount:
                 return db.execute("SELECT * FROM renders WHERE id=?", row).fetchone()
+
+
+_CANCELLED = """(cancel=1 OR EXISTS (SELECT 1 FROM batch_steps s JOIN batches b
+               ON b.id=s.batch_id WHERE s.render_id=renders.id AND b.state='cancelled'))"""
 
 
 def _finish(queue, row, state, reason=None):
     now = time.time()
     with queue.connect() as db:
-        db.execute("""UPDATE renders SET
-            state=CASE WHEN cancel=1 AND ?='queued' THEN 'cancelled' ELSE ? END,
+        db.execute(f"""UPDATE renders SET
+            state=CASE WHEN ?='queued' AND {_CANCELLED} THEN 'cancelled' ELSE ? END,
             reason=?,updated=?,due=?,token=NULL WHERE id=? AND token=? AND state='running'""",
             (state, state, reason, now, now + .6, row["id"], row["token"]))
 
@@ -424,6 +446,7 @@ def _failed(journal, exc):
 
 
 def dispatch(root, row):
+    from . import batch_jobs
     queue = root.job_queue
     try:
         catalog = root.select_pack(row["pack"])
@@ -435,7 +458,10 @@ def dispatch(root, row):
         journal = Journal(catalog, row)
         try:
             journal.progress("preparing")
-            with agent_settings.runtime_snapshot():
+            batch = batch_jobs.linked(queue, render_id=row["id"])
+            with agent_settings.runtime_snapshot(), batch_meter.track(queue, row["id"] if batch else None):
+                if batch and not batch_jobs.check_dispatch(catalog, batch[0], row["id"]):
+                    return _finish(queue, row, "queued", "paused")
                 result = journal.run()
         except Cancelled:
             return _finish(queue, row, "cancelled")
@@ -494,11 +520,12 @@ def _inspect_next(root):
 
 
 def _drain(root, lane, stop):
+    from . import batch_jobs
     queue = root.job_queue
     with queue.connect() as db:
         # Held exclusively by the OS lane leader. Interrupted requests resume
         # through the journal, never by blindly submitting their payload again.
-        db.execute("""UPDATE renders SET state=CASE WHEN cancel THEN 'cancelled' ELSE 'queued' END,
+        db.execute(f"""UPDATE renders SET state=CASE WHEN {_CANCELLED} THEN 'cancelled' ELSE 'queued' END,
                     token=NULL,due=?,reason='interrupted' WHERE state='running'""", (time.time(),))
     wake = queue.events[lane]
     while not stop.is_set():
@@ -509,6 +536,11 @@ def _drain(root, lane, stop):
         if not row:
             if _inspect_next(root):
                 continue
+            try:
+                if batch_jobs.schedule(root):
+                    continue
+            except (OSError, ValueError, KeyError, RevisionConflict) as exc:
+                LOG.warning("Batch waiting for dispatch (%s)", type(exc).__name__)
             wake.wait(.75)
             continue
         try:

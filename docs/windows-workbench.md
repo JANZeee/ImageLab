@@ -1,6 +1,12 @@
-# ImageLab for Windows · 0.16.0
+# ImageLab for Windows · 0.17.0
 
 Extract the entire ZIP and launch **RAZERImageLab.exe**. The workbench opens in your default browser. Keep the terminal open during use and press Ctrl+C to stop it. The portable edition includes a Python runtime, the web interface and a small set of original image pairs.
+
+To test the new version separately, run `Try-ImageLab.cmd` from the extracted folder. This opens the bundled examples and keeps settings and work history under `%LOCALAPPDATA%\RAZERImageLab\preview-0.17`. Before opening your usual workspace, back it up with your previous build. Version 0.17 upgrades the queue database. Use the prior snapshot if you need to return to 0.16.
+
+## Batch studio
+
+Import the [sample CSV](examples/image-batch.csv) and preview three tasks with six planned draws. Preview works offline. Generating images and running model checks may use paid quota. Set a draw limit or a USD cap before confirming the plan. For details, see the [batch guide in Chinese](batch-production.zh-CN.md).
 
 ## First offline run
 

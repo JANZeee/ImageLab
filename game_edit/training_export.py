@@ -335,10 +335,12 @@ def _lineage(catalog, pair, sha, labels, assets):
     return sorted(tags)
 
 
-def _sample(catalog, pair, purpose):
+def _sample(catalog, pair, purpose, *, require_approved=False):
     cid = pair.data["id"]
     review = _review(catalog, pair)
     frame, sha, filename, size = _frame(pair, "after")
+    if require_approved and (not review or review["after_sha256"] != sha):
+        raise ValueError("此图尚未通过人工审核。")
     labels = {"case_id": cid, "image_sha256": sha, "image": filename, "image_size": size,
               "coordinate_system": "absolute_pixels_xyxy_half_open", "image_orientation": "exif_display"}
     if review:
@@ -362,7 +364,7 @@ def _sample(catalog, pair, purpose):
                     raise ValueError("本次训练用途的标签未通过逐项验收，请复核对应字段。")
     review_view = None
     if purpose == "edit_pairs":
-        extra, images = _edit(catalog, pair, frame, sha, filename, review)
+        extra, images = _edit(catalog, pair, frame, sha, filename, review, require_approved=require_approved)
         labels.update(extra)
         assets.update(images)
     elif purpose == "detection":
@@ -382,7 +384,9 @@ def _sample(catalog, pair, purpose):
 
 
 def _selection(catalog, params, exporting):
-    allowed = {"purpose", "scope", "case_ids"} | ({"preflight_id"} if exporting else set())
+    allowed = {"purpose", "scope", "case_ids", "require_approved"} | ({"preflight_id"} if exporting else set())
+    if type(params.get("require_approved", False)) is not bool:
+        raise ValueError("仅导出已审核样本选项须为布尔值。")
     if params.keys() - allowed or params.get("purpose") not in PURPOSES:
         raise ValueError("请选择有效的训练用途。")
     scope = params.get("scope", "selected")
@@ -434,7 +438,8 @@ def _evaluate(catalog, params, exporting=False, checkpoint=None):
         rows.append(row)
         try:
             pair = catalog.get(cid)
-            sample, labels, assets, review_view = _sample(catalog, pair, purpose)
+            sample, labels, assets, review_view = _sample(
+                catalog, pair, purpose, require_approved=params.get("require_approved", False))
         except DenseReviewNeeded as exc:
             row.update(reasons=[str(exc)], dense_review=exc.view)
             continue
@@ -478,6 +483,8 @@ def _evaluate(catalog, params, exporting=False, checkpoint=None):
     report = {"purpose": purpose, "pack": pack, "total": len(ids), "accepted": len(samples),
               "excluded": len(ids) - len(samples), "rows": rows, "volumes": volumes,
               "asset_bytes": total_bytes, "volume_limit": MAX_EXPORT_BYTES}
+    if params.get("require_approved"):
+        report["require_approved"] = True
     report["preflight_id"] = digest(json_bytes([SCHEMA, 1, report, samples]))
     report["registry"] = registry  # A successful replay must not change the preflight ID.
     return report, samples
@@ -503,6 +510,7 @@ def volume_manifest(report, samples, number):
     members = {r["case_id"] for r in report["rows"] if r.get("volume") == number}
     return {"schema": SCHEMA, "schema_version": 1, "purpose": report["purpose"],
             "preflight_id": report["preflight_id"], "pack": report["pack"],
+            **({"require_approved": True} if report.get("require_approved") else {}),
             "volume": number, "volume_count": len(report["volumes"]),
             "samples": [s for s in samples if s["case_id"] in members],
             "excluded": [r for r in report["rows"] if not r["eligible"]]}
@@ -514,7 +522,8 @@ def write_volume(catalog, destination, manifest, checkpoint=None):
             if checkpoint:
                 checkpoint()
             cid = expected["case_id"]
-            current, _, assets, _ = _sample(catalog, catalog.get(cid), manifest["purpose"])
+            current, _, assets, _ = _sample(catalog, catalog.get(cid), manifest["purpose"],
+                                             require_approved=manifest.get("require_approved", False))
             if any(expected[k] != v for k, v in current.items()):
                 raise RevisionConflict("预检后样本已变化，请重新预检。")
             for name, raw in assets.items():
@@ -633,6 +642,17 @@ def _read_archive(raw):
             if any(digest(v) != sample["files"][n] for n, v in files.items()):
                 raise ValueError("训练数据摘要不一致。")
             labels = json.loads(files["annotations.json"])
+            if manifest.get("require_approved"):
+                if type(labels.get("review_revision")) is not int or labels["review_revision"] < 1:
+                    raise ValueError("训练样本缺少人工审核版本。")
+                if purpose == "edit_pairs":
+                    for side in (labels["before"], labels["after"]):
+                        if (side.get("review_status") != "approved" or type(side.get("review_revision")) is not int
+                                or side["review_revision"] < 1):
+                            raise ValueError("编辑前后图均须通过人工审核。")
+                    if (not labels["before"].get("parent_case_id")
+                            or labels["after"]["review_revision"] != labels["review_revision"]):
+                        raise ValueError("编辑前后图审核记录与图像版本不一致。")
             # Old releases have no pixel tags. Check real pixels across their
             # samples too, without modifying the archived manifest.
             pixels = _pixel_tags(labels, files)
@@ -709,7 +729,7 @@ def _frame(pair, role):
     return raw, sha, role + suffix, size
 
 
-def _edit(catalog, pair, after, sha, target, review):
+def _edit(catalog, pair, after, sha, target, review, *, require_approved=False):
     data = pair.data
     if data.get("source_kind") in SINGLE_FRAME_KINDS or not str(data.get("instruction") or "").strip():
         raise ValueError("需要含输入图、编辑结果和指令的配对版本。")
@@ -723,6 +743,9 @@ def _edit(catalog, pair, after, sha, target, review):
     parent_id, parent_frame = data.get("parent_case_id"), data.get("parent_frame")
     before_labels = {"state": "unlabeled", "objects": [], "source": None}
     parent_sha = None
+    parent_review = None
+    if require_approved and not parent_id:
+        raise ValueError("编辑前图缺少可核验的父版本，无法确认人工审核。")
     if parent_id or parent_frame:
         if not parent_id or parent_frame not in {"after", "before"}:
             raise ValueError("缺少有效的父版本或输入帧。")
@@ -732,7 +755,19 @@ def _edit(catalog, pair, after, sha, target, review):
             raise ValueError("输入图引用了过期的父版本。")
         if old_sha != parent_sha and visible_image_key(BytesIO(raw)) != visible_image_key(BytesIO(before)):
             raise ValueError("存档中的输入图与指定父版本像素不一致。")
-        if parent_frame == "after" or parent.data.get("source_kind") in SINGLE_FRAME_KINDS:
+        if require_approved:
+            # Votes always cover a case's after pixels. A link to its before
+            # frame is only evidence if both frames display the same pixels.
+            parent_review = _review(catalog, parent)
+            if not parent_review:
+                raise ValueError("编辑前图尚未通过人工审核。")
+            if parent_review["after_sha256"] != parent_sha:
+                approved, approved_sha, _, _ = _frame(parent, "after")
+                if (approved_sha != parent_review["after_sha256"]
+                        or visible_image_key(BytesIO(approved)) != visible_image_key(BytesIO(before))):
+                    raise ValueError("编辑前图与父版本已审核的画面不一致。")
+            before_labels = _objects(parent, parent_review)
+        elif parent_frame == "after" or parent.data.get("source_kind") in SINGLE_FRAME_KINDS:
             before_labels = _objects(parent, _review(catalog, parent))
     elif not data.get("before") or not data.get("after"):
         raise ValueError("缺少记录在同一案例的原始配对图像。")
@@ -752,4 +787,8 @@ def _edit(catalog, pair, after, sha, target, review):
                          "parent_case_id": parent_id, "parent_frame": parent_frame, "parent_sha256": parent_sha},
               "after": {**_objects(pair, review), "image": target, "image_sha256": sha,
                         "image_size": [data["width"], data["height"]]}, "masks": mask_names}
+    if require_approved:
+        # The annotations digest pins both votes even if a re-review leaves all boxes unchanged.
+        for role, vote in (("before", parent_review), ("after", review)):
+            labels[role].update(review_revision=vote["revision"], review_status=vote["status"])
     return labels, assets

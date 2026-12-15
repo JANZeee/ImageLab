@@ -26,9 +26,13 @@ def _inspect(db, filename):
     version = db.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if filename == "work-queue.sqlite3":
-        supported, required = (1, 2, SCHEMA), {"jobs", "paused"}
+        supported, required = (1, 2, 3, SCHEMA), {"jobs", "paused"}
         if version >= 3:
             required.update(("renders", "integrity_reports"))
+        if version >= 4:
+            required.update(("batches", "batch_steps", "batch_usage"))
+            if db.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("invalid batch reference")
     elif filename == split_registry.DATABASE:
         supported, required = (split_registry.VERSION,), {"assignments", "releases"}
     else:

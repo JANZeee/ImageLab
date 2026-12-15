@@ -112,16 +112,18 @@ function trainingHistory(rows,key) {
     </div>${trainingDownloads(row.preflight_id,row.parts,key)}</article>`).join("");
 }
 
-function trainingExportModal(initialScope) {
+function trainingExportModal(initialScope, selection = null) {
   const key = packId, active = getCase(), task = getTask();
-  const records = new Map(state.cases.map(c => [c.id, c]));
-  const scopes = {case: "当前成图", task: "当前任务的全部版本", pack: "当前数据包"};
-  const sources = {case: active ? [active.id] : [], task: task?.case_ids || [], pack: [...records.keys()]};
+  const records = new Map((selection?.records || state.cases).map(c => [c.id, c]));
+  const scopes = selection ? {batch: selection.approved ? "本批已审核通过" : "本批全部成图"} :
+    {case: "当前成图", task: "当前任务的全部版本", pack: "当前数据包"};
+  const sources = selection ? {batch: [...selection.ids]} :
+    {case: active ? [active.id] : [], task: task?.case_ids || [], pack: [...records.keys()]};
   const options = Object.entries(scopes).filter(([id]) => sources[id].length)
     .map(([id, name]) => `<option value="${id}" ${id === initialScope ? "selected" : ""}>${name}</option>`).join("");
   modal("训练集导出", `<section class="training-export"><div class="training-pickers">
     <label>训练用途<select id="training-purpose">${Object.entries(trainingPurposes).map(([id,[name]]) => `<option value="${id}">${name}</option>`).join("")}</select></label>
-    <label>样本范围<select id="training-scope">${options}</select></label></div>
+    <label>样本范围<select id="training-scope" ${selection ? "disabled" : ""}>${options}</select></label></div>
     <p class="form-help" id="training-help"></p><div id="training-results"></div>
     <p id="training-status" role="status" aria-live="polite"></p>
     <div id="training-current" aria-live="polite"></div>
@@ -181,14 +183,20 @@ function trainingExportModal(initialScope) {
   }
   loadHistory();
   const current = token => serial === token && packId === key && dialog.open && panel.isConnected;
-  const request = () => scope.value === "pack" ? {purpose: purpose.value, scope: "pack"} :
-    {purpose: purpose.value, case_ids: sources[scope.value] || []};
+  const request = () => !selection && scope.value === "pack" ? {purpose: purpose.value, scope: "pack"} :
+    {purpose: purpose.value, case_ids: selection ? sources.batch : sources[scope.value] || [],
+      ...(selection?.approved ? {require_approved:true} : {})};
   function reset() {
     serial++;
     receipt = null;
     reviews.clear();
     save.disabled = true;
     help.textContent = trainingPurposes[purpose.value][1];
+    if (selection?.approved && purpose.value==="edit_pairs") {
+      const notice=document.createElement("strong");
+      notice.textContent="仅限人工审核时，编辑前后的两张图均须通过审核。";
+      help.append(" ",notice);
+    }
     status.className = "";
     status.textContent = options ? "" : "此范围内没有样本。";
     result.replaceChildren();

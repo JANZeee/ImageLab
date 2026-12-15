@@ -12,7 +12,7 @@ from uuid import uuid4
 LANES = ("annotations", "perception", "digits")
 CONTROL_LANES = (*LANES, "render")
 TERMINAL = {"ready", "partial", "failed", "needs_review", "superseded", "cancelled"}
-SCHEMA = 3
+SCHEMA = 4
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class JobQueue:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, SCHEMA):
+            if version not in (0, 1, 2, 3, SCHEMA):
                 raise RuntimeError(f"Unsupported queue schema {version}")
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                 id INTEGER PRIMARY KEY, lane TEXT NOT NULL, pack TEXT NOT NULL,
@@ -89,10 +89,26 @@ class JobQueue:
                 attempts INTEGER NOT NULL DEFAULT 0, UNIQUE(pack,request_key))""")
             db.execute("CREATE INDEX IF NOT EXISTS render_next ON renders(state,due)")
             db.execute("CREATE INDEX IF NOT EXISTS render_pack ON renders(pack,updated DESC)")
+            db.execute("CREATE INDEX IF NOT EXISTS render_pixels ON renders(pack,cid,sha)")
             db.execute("CREATE INDEX IF NOT EXISTS job_version ON jobs(pack,cid,sha,updated)")
             db.execute("""CREATE TABLE IF NOT EXISTS integrity_reports (
                 pack TEXT NOT NULL, cid TEXT NOT NULL, sha TEXT NOT NULL, checked REAL NOT NULL,
                 status TEXT NOT NULL, PRIMARY KEY(pack,cid,sha))""")
+            # A batch owns a sequence of ordinary renders. The link and the
+            # render are published in one SQLite transaction, including retries.
+            db.execute("""CREATE TABLE IF NOT EXISTS batches (
+                id TEXT PRIMARY KEY, pack TEXT NOT NULL, request_id TEXT NOT NULL,
+                fingerprint TEXT NOT NULL, plan_hash TEXT NOT NULL, name TEXT NOT NULL,
+                created REAL NOT NULL, updated REAL NOT NULL, state TEXT NOT NULL, reason TEXT,
+                max_draws INTEGER NOT NULL, budget_nano INTEGER, UNIQUE(pack,request_id))""")
+            db.execute("CREATE INDEX IF NOT EXISTS batch_pack ON batches(pack,created DESC)")
+            db.execute("CREATE INDEX IF NOT EXISTS batch_next ON batches(state,updated)")
+            db.execute("""CREATE TABLE IF NOT EXISTS batch_steps (
+                batch_id TEXT NOT NULL REFERENCES batches(id), item INTEGER NOT NULL,
+                step INTEGER NOT NULL, kind TEXT NOT NULL, estimate INTEGER, error TEXT,
+                render_id TEXT UNIQUE REFERENCES renders(id), PRIMARY KEY(batch_id,item,step))""")
+            from . import batch_meter
+            batch_meter.init(db)
             db.execute(f"PRAGMA user_version={SCHEMA}")
 
     @contextmanager
@@ -184,12 +200,15 @@ class JobQueue:
             raise ValueError("Invalid queue state")
         now = time.time()
         with self.connect() as db:
-            return bool(db.execute("""UPDATE jobs SET state=?,reason=?,updated=?,due=?,
+            changed = bool(db.execute("""UPDATE jobs SET state=?,reason=?,updated=?,due=?,
                 token=NULL,waits=waits+? WHERE id=? AND run_id=? AND
                 ((state='running' AND token=?) OR
                  (state='queued' AND cancel_requested=1 AND ?='cancelled'))""",
                 (state, reason, now, now + delay, int(state == "queued"), job.id,
                  job.run_id, job.token, state)).rowcount)
+        if changed and state != "queued":
+            self.events["render"].set()
+        return changed
 
     def pause(self, lane, value=True):
         if lane not in CONTROL_LANES:

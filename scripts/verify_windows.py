@@ -22,7 +22,8 @@ from urllib.request import Request, urlopen
 
 def verify_scene_docs(app):
     app = app.resolve()
-    for document in (app / "README.md", app / "workspace-backup.zh-CN.md",
+    for document in (app / "batch-production.zh-CN.md", app / "batch-inputs.zh-CN.md",
+                     app / "batch-budget.zh-CN.md", app / "README.md", app / "workspace-backup.zh-CN.md",
                      app / "worker-health.zh-CN.md", app / "split-registry.zh-CN.md"):
         for target in re.findall(r"\[[^\]\n]+\]\(([^)\s]+)\)", document.read_text(encoding="utf-8")):
             link = urlsplit(target)
@@ -30,6 +31,7 @@ def verify_scene_docs(app):
                 continue
             path = (document.parent / unquote(link.path)).resolve()
             assert path.is_relative_to(app) and path.is_file(), f"Broken link in {document.name}: {target}"
+    assert (app / "Try-ImageLab.cmd").is_file()
     print("PASS  desktop guide, backup, health and split registry documentation")
 
 
@@ -165,6 +167,13 @@ def verify(archive):
                 assert health["app"] == "RAZERImageLab" and health["agent_policy"] == "multi-provider-v2"
                 config = api("/api/config")
                 assert config["portable_build"] and config["screenshot_import_available"]
+                assert api("/api/batches") == {"batches": []}
+                template = (exe.parent / "examples/image-batch.csv").read_bytes()
+                preview = api("/api/batches/preview", {"source": {
+                    "filename":"image-batch.csv", "content_base64":base64.b64encode(template).decode("ascii")}})
+                assert len(preview["items"]) == 3 and preview["planned_draws"] == 6
+                assert not preview["can_start"] and api("/api/batches") == {"batches":[]}
+                print("PASS  batch CSV preview, missing-key guard and no automatic submission")
                 assert api("/api/jobs")["jobs"] == []
                 assert config["video_generation"]["annotations"] is True
                 assert config["pubg_validation_available"] == config["gemini_available"]

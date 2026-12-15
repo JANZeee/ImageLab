@@ -71,6 +71,14 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 [查看桌面工作台离线测试截图](docs/images/task-center.zh-CN.png)
 
+### 批量生产
+
+左侧打开**批量生产**。输入一段描述，选择已有图片，或导入 [CSV 示例](docs/examples/image-batch.csv)、XLSX 或 JSON。每批最多 100 项，每项可连续编辑两次。第二次编辑使用第一次的结果。
+
+先在本机预览提示词、模型和预估费用，确认后才开始。绘图次数和美元预算会限制后续步骤，进行中的请求仍可能产生费用。可以重启后继续、逐个版本复核并按训练用途导出。选择只导出审核通过的编辑对时，前后图都需要通过审核。
+
+用 0.17 打开旧工作区前请先备份。升级后的队列需要使用 0.17 或更高版本。[查看操作说明](docs/batch-production.zh-CN.md) · [离线回归](docs/smoke-batches.zh-CN.md)
+
 ### 发布训练集
 
 在**素材库 → 训练集导出**选择用途，预检可收录的样本数、分区和预计分卷数。点击**后台导出**后可以关闭弹窗，在任务中心取消或重试。**最近发布**中可以下载清单和 ZIP，每卷最多 384 MiB 原始素材。
@@ -177,6 +185,8 @@ uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 uv run --locked python scripts/smoke_image_pipeline.py --out runs/p0-http
+uv run --locked python scripts/smoke_batches.py --out build/check-batches
+uv run --script scripts/smoke_batch_ui.py --browser msedge --out build/check-batch-ui
 uv run --script scripts/smoke_training_jobs.py --browser msedge --out build/release-check
 uv run --locked python scripts/smoke_dataset_releases.py
 ```

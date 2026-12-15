@@ -58,6 +58,7 @@ const icon = (name) =>
 const h = escapeHTML;
 const routes = {
   workspace: ["工作台", "work", "图像工作台"],
+  batches: ["批量生产", "layers", "批量生产"],
   jobs: ["任务中心", "queue", "任务中心"],
   library: ["素材库", "library", "素材库"],
   experiments: ["实验记录", "flask", "实验记录"],
@@ -307,6 +308,7 @@ function render() {
   $("#page-heading").textContent = heading;
   document.title = `${named ? heading : FrameI18n.t(heading)} · RAZERImageLab`;
   const sub = {
+    batches: "",
     jobs: "",
     workspace: "",
     library: `当前数据包中有 ${state.cases.length} 个素材`,
@@ -317,8 +319,10 @@ function render() {
   const createActions = btn("打开截图", "import-screenshot", "secondary", "upload") +
     btn("生成场景", "generate-scene", "lime", "scene");
   const actions = {
+    batches: "",
     jobs: "",
-    workspace: "",
+    workspace: !taskLanding && new URLSearchParams(location.search).has("batch") ?
+      `<a class="btn secondary" data-back-to-batch href="#batches">${icon("layers")}返回批次</a>` : "",
     library: (state.config.dataset_exchange_available && /^data-[a-f0-9]{32}$/.test(packId)
       ? `<a class="btn secondary" href="${h(packUrl("/api/datasets/original.zip"))}" download>下载原始数据包</a>` : "") +
       (state.config.dataset_exchange_available ? btn("导入数据包", "import-dataset", "secondary", "upload") : "") +
@@ -328,6 +332,11 @@ function render() {
   };
   $("#page-actions").innerHTML = actions[state.route];
   const body = $("#page-body");
+  if (state.route === "batches") {
+    body.setAttribute("aria-busy", "false");
+    BatchStudio.mount(body, $("#page-actions"));
+    return;
+  }
   if (state.route === "jobs") {
     body.setAttribute("aria-busy", "false");
     mountJobCenter(body, $("#page-actions"));
@@ -514,7 +523,7 @@ function objectAnnotationPanel(c) {
       ${Array.isArray(pred.reference_boxes_xyxy) ? "绿色为当次参考框。" : "这次运行未保存参考框。"}</div>` : ""}</details>`;
 }
 const inspectorTabs = {edit: ["编辑", "edit"], labels: ["数据标注", "layers"], review: ["质量复核", "check"]};
-let activeInspectorTab = "edit";
+let activeInspectorTab = initialQuery.get("panel")==="review" ? "review" : "edit";
 
 function bindInspectorTabs() {
   const list = $("[data-inspector-tabs]");

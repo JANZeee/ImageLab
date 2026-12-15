@@ -71,6 +71,14 @@ Once processing settles, ImageLab checks each new image version locally. Click *
 
 [View the offline test in the desktop workbench](docs/images/task-center.en.png)
 
+### Batch studio
+
+Open **Batch studio** in the sidebar. Start with a brief, select existing images, or import a [CSV](docs/examples/image-batch.csv), XLSX, or JSON file. A batch holds up to 100 items. Each item can have up to two edits, each based on the previous result.
+
+Preview the prompts, model choices and estimated cost locally before you start. Set a draw limit or a USD budget to pause new steps. A running step can still incur charges. Resume after a restart, inspect each version, and export the results for a training task. For approved-only edit pairs, both images must pass review.
+
+Back up the workspace before opening it in 0.17. The upgraded queue needs 0.17 or later. [Batch guide in Chinese](docs/batch-production.zh-CN.md)
+
 ### Dataset releases
 
 Open **Asset library → Export training data**. Select a purpose and run preflight to see eligible samples, split counts and estimated volumes. **Start export** runs in the background. You can cancel or retry in **Task center**. **Recent releases** lists manifests and downloadable ZIPs. Each volume holds up to 384 MiB of source assets.
@@ -177,6 +185,8 @@ uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 uv run --locked python scripts/smoke_image_pipeline.py --out runs/p0-http
+uv run --locked python scripts/smoke_batches.py --out build/check-batches
+uv run --script scripts/smoke_batch_ui.py --browser msedge --out build/check-batch-ui
 uv run --script scripts/smoke_training_jobs.py --browser msedge --out build/release-check
 uv run --locked python scripts/smoke_dataset_releases.py
 ```
