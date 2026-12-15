@@ -8,7 +8,7 @@ English · [简体中文](README.zh-CN.md)
 
 *Vesper Ash Relay, an original synthetic scene. The Labels panel shows OCR, player boxes and estimated depth and segmentation for the edited frame.*
 
-[Quick start](#quick-start) · [Video annotations](#video-annotations) · [How the harness works](#how-the-harness-works) · [What you can export](#what-you-can-export) · [Benchmark](#benchmark)
+[Quick start](#quick-start) · [Video annotations](#video-annotations) · [How the harness works](#how-the-harness-works) · [Original games](#eight-original-game-concepts) · [What you can export](#what-you-can-export) · [Benchmark](#benchmark)
 
 ## Quick start
 
@@ -121,6 +121,16 @@ Both archives include the player review record. The uncertain second candidate k
 ![The edited scene beside its relative depth map, semantic segmentation and instance segmentation](docs/images/perception.webp)
 
 Relative depth and masks are model estimates. The package records which layers are available and which pixels are valid for training. Screens that consist entirely of menus or HUD are handled by the page policy. [Image annotation workflow (SVG)](docs/harness-data-workflow.en.svg) · [Annotation details](docs/multimodal-annotations.zh-CN.md)
+
+## Eight original game concepts
+
+Peel a shadow from a wall to make a bridge, or unpick rain from one valley and sew it into another. ImageLab generated these eight scenes with Nano Banana 3, using one prompt per scene and no reference images.
+
+[![Impossible Controls, eight original game concepts with a description of each interaction](docs/images/impossible-controls.jpg)](docs/images/impossible-controls-full.jpg)
+
+[Full-size gallery](docs/images/impossible-controls-full.jpg) · [All 14 prompts](experiments/game-coverage-20/original-studies/prompts.md) · [Results and replay instructions](experiments/game-coverage-20/original-studies/README.md)
+
+Seven of eight scenes passed visual review. Two produced empty semantic masks, so ImageLab blocked their annotation exports. A [separate test on six game scenes](docs/images/six-scenes-annotations.jpg) checked 36 numeric values at specific locations. OCR matched 33 and verified HUD labels matched 29. The racing and MOBA maps in that comparison come from diagnostic reruns.
 
 ## What you can export
 

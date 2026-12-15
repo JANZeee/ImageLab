@@ -8,7 +8,7 @@
 
 *原创合成场景 Vesper Ash Relay。右侧标注面板显示编辑版的文字、玩家框、估计深度和分割。*
 
-[快速开始](#快速开始) · [视频标注](#视频标注) · [Harness 如何运行](#harness-如何运行) · [可以导出什么](#可以导出什么) · [实验结果](#实验结果)
+[快速开始](#快速开始) · [视频标注](#视频标注) · [Harness 如何运行](#harness-如何运行) · [原创玩法](#八种原创玩法) · [可以导出什么](#可以导出什么) · [实验结果](#实验结果)
 
 ## 快速开始
 
@@ -121,6 +121,16 @@ uv run --locked python experiments/game-coverage-20/run_demo.py
 ![编辑后的原图，以及同一帧的相对深度、语义分割和实例分割](docs/images/perception.webp)
 
 深度和分割来自模型估计。清单会列出可用的图层和可用于训练的像素范围，纯菜单或 HUD 画面则按页型处理。[图像标注流程（SVG）](docs/harness-data-workflow.zh-CN.svg) · [详细标注说明](docs/multimodal-annotations.zh-CN.md)
+
+## 八种原创玩法
+
+把墙上的阴影揭下来搭桥，或把一个山谷的雨拆下来缝到另一个山谷。ImageLab 用 Nano Banana 3 为每种玩法生成一张图，每张只用一条文字提示，不使用参考图。
+
+[![Impossible Controls 英文合并图，展示八种玩法的画面和操作方式](docs/images/impossible-controls.jpg)](docs/images/impossible-controls-full.jpg)
+
+[高清合并图](docs/images/impossible-controls-full.jpg) · [14 条英文提示词](experiments/game-coverage-20/original-studies/prompts.md) · [两轮实测结果与复跑方法](experiments/game-coverage-20/original-studies/README.zh-CN.md)
+
+八张成图中七张通过画面审查。两张的语义分割只返回背景，工作台拦截了它们的标注导出。另一次[六类游戏画面对照](docs/images/six-scenes-annotations.jpg)抽查了 36 个数字及其位置，OCR 命中 33 个，已复核的 HUD 标签命中 29 个。对照图中的赛车和 MOBA 感知图来自同图复算。
 
 ## 可以导出什么
 

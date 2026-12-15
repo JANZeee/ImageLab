@@ -1,0 +1,37 @@
+game,field,expected,x,y,ocr,hud,matched_ocr,matched_hud
+01-iron-meridian,Timer,01:24,673,35,True,True,01:24,round_timer
+01-iron-meridian,Current round,6,677,60,True,True,ROUND 6 /12,current_round
+01-iron-meridian,Health,84,239,697,True,False,84,
+01-iron-meridian,Armor,65,239,721,True,True,65,armor_points
+01-iron-meridian,Bottom right primary,28,1195,693,True,True,28,ammo_clip
+01-iron-meridian,Bottom right secondary,90,1244,698,True,True,/90,ammo_reserve
+02-echoes-of-veyra,Current HP,"1,840",132,53,True,True,"1,840 /2,100",current_hp
+02-echoes-of-veyra,Max HP,"2,100",176,53,True,True,"1,840 /2,100",max_hp
+02-echoes-of-veyra,Level,24,149,90,True,True,LVL 24,level_value
+02-echoes-of-veyra,Compass distance,142,724,69,True,False,Skyreach Gate - 142m,
+02-echoes-of-veyra,Quest progress,0/1,1185,145,True,False,mechanism (0/1),
+02-echoes-of-veyra,Cooldown,4,1218,693,True,False,4s,
+03-apex-velocity,Position,4,134,55,True,True,4/16,position
+03-apex-velocity,Lap,3,134,92,True,True,3/8,lap
+03-apex-velocity,Best time,1:34.208,171,127,True,True,1:34.208,best_lap_time
+03-apex-velocity,Current time,1:36.142,171,153,True,True,1:36.142,current_lap_time
+03-apex-velocity,Lower right gear,5,1121,655,True,True,5,gear
+03-apex-velocity,Lower right speed,247,1212,649,True,False,247,
+04-riftbound-dominion,Timer,22:14,672,9,True,True,22:14,match_timer
+04-riftbound-dominion,Blue score,18,647,37,True,True,18-21,blue_team_score
+04-riftbound-dominion,Red score,21,699,37,True,True,18-21,red_team_score
+04-riftbound-dominion,Current HP,"2,140",637,725,True,True,"2,140 /2,650",health_bar
+04-riftbound-dominion,Current mana,410,641,743,True,True,410 /680,mana_bar
+04-riftbound-dominion,Gold,"2,480",1190,742,True,False,"2,480",
+05-the-last-biosphere,Health,82,204,69,True,True,82%,health_percent
+05-the-last-biosphere,Oxygen,68,204,92,True,True,68% // 01:24:12,oxygen_percent
+05-the-last-biosphere,Suit temperature,-24,134,111,False,False,,
+05-the-last-biosphere,Energy,74,204,138,True,True,] 74%,energy_percent
+05-the-last-biosphere,Quest progress,2/3,1279,106,False,True,,objective_sample_progress
+05-the-last-biosphere,Scan charge,91,1152,703,False,True,,scan_charge_percent
+06-helix-frontiers,Helix,"14,280",462,15,True,True,"HELIX: 14,280",helix_count
+06-helix-frontiers,Energy,"6,410",612,15,True,True,"CORE ENERGY: 6,410",core_energy_count
+06-helix-frontiers,Alloy,"3,950",719,15,True,True,"ALLOY: 3,950",alloy_count
+06-helix-frontiers,Population,168,810,15,True,True,POP:168 /200,population_count
+06-helix-frontiers,Timer,22:14,936,15,True,True,TIME: 22:14,game_timer
+06-helix-frontiers,Production progress,64,1320,564,True,True,64%,striker_tank_progress
