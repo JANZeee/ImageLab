@@ -146,7 +146,11 @@ class ServerReadTests(unittest.TestCase):
         with patch.object(self.catalog, "select_pack", side_effect=AssertionError("enumeration")):
             status, headers, raw = self.request("/api/health")
         self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
-        self.assertEqual(json.loads(raw), {
+        body = json.loads(raw)
+        workers = body.pop("worker_health")
+        self.assertEqual(set(workers["lanes"]), {"annotations", "render", "digits", "perception"})
+        self.assertIn("disk_reserve_mb", workers)
+        self.assertEqual(body, {
             "app": PRODUCT_NAME, "version": __version__, "status": "ok", "agent_policy": "multi-provider-v2",
             "model_profile": model_profile(), "agents": agent_models(),
             "hud_digit_audit": True,

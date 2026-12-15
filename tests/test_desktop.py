@@ -1,5 +1,7 @@
 import errno
+import json
 import os
+from argparse import Namespace
 import tempfile
 import threading
 import unittest
@@ -7,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from game_edit.catalog import Catalog
-from game_edit.desktop import DEFAULT_WORKBENCH_PORT, main, open_server, same_workbench, user_runs
+from game_edit.desktop import DEFAULT_WORKBENCH_PORT, launch_target, main, open_server, same_workbench, user_runs
 from game_edit import workspace_id
 
 
@@ -66,6 +68,26 @@ class DesktopLaunchTests(unittest.TestCase):
     def test_user_data_override(self):
         with patch.dict(os.environ, {"RAZERIMAGELAB_DATA_DIR": str(self.path)}):
             self.assertEqual(user_runs(), self.path / "runs")
+
+    def test_saved_workspace_is_shared_but_explicit_paths_and_test_runs_are_isolated(self):
+        workspace = self.path / "primary"
+        workspace.mkdir()
+        (self.path / "pairs.json").write_text("{}")
+        profile = self.path / "workbench.json"
+        profile.write_text(json.dumps({"runs_dir": str(workspace), "dataset": str(self.path)}))
+        args = Namespace(runs_dir=None, dataset=None, port=None)
+        with (patch.dict(os.environ, {"RAZERIMAGELAB_DATA_DIR": "", "RAZERIMAGELAB_SETTINGS_DIR": ""}),
+              patch("game_edit.desktop.user_runs", return_value=self.path / "runs")):
+            self.assertEqual(launch_target(args), (self.path, workspace, DEFAULT_WORKBENCH_PORT))
+            args.port = 0
+            self.assertEqual(launch_target(args)[2], 0)
+            workspace.rmdir()
+            with self.assertRaisesRegex(ValueError, "Saved workspace unavailable"):
+                launch_target(args)
+            with patch.dict(os.environ, {"RAZERIMAGELAB_SETTINGS_DIR": str(self.path / "isolated")}):
+                self.assertEqual(launch_target(args)[1], self.path / "runs")
+            args.runs_dir = self.path / "other"
+            self.assertEqual(launch_target(args)[1], args.runs_dir)
 
     def test_terminal_credential_setup_returns_without_launching_a_server(self):
         for code in (0, 1):

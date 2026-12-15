@@ -71,6 +71,12 @@ Once processing settles, ImageLab checks each new image version locally. Click *
 
 [View the offline test in the desktop workbench](docs/images/task-center.en.png)
 
+### Dataset releases
+
+Open **Asset library → Export training data**. Select a purpose and run preflight to see eligible samples, split counts and estimated volumes. **Start export** runs in the background. You can cancel or retry in **Task center**. **Recent releases** lists manifests and downloadable ZIPs. Each volume holds up to 384 MiB of source assets.
+
+The first verified release pins related samples to the same split within that pack. Earlier ZIPs are not registered automatically. Back up both the workspace and dataset before moving to another computer. The Windows build includes an offline tool. Run `.\RAZERImageLab.exe workspace --help` for the commands.
+
 ### Video annotations
 
 Choose **Generate video**, enter a prompt and optionally attach a reference. Video generation uses your Google Gemini connection and may incur charges. Once the clip is ready you can preview or download it immediately. No frame analysis starts until you select at least one layer and click **Start analysis**.
@@ -171,6 +177,8 @@ uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 uv run --locked python scripts/smoke_image_pipeline.py --out runs/p0-http
+uv run --script scripts/smoke_training_jobs.py --browser msedge --out build/release-check
+uv run --locked python scripts/smoke_dataset_releases.py
 ```
 
 Generated runs, real gameplay recordings, model weights and credentials live outside the repository. Tests that depend on optional research datasets skip when those fixtures are absent.

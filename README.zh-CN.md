@@ -71,6 +71,12 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 [查看桌面工作台离线测试截图](docs/images/task-center.zh-CN.png)
 
+### 发布训练集
+
+在**素材库 → 训练集导出**选择用途，预检可收录的样本数、分区和预计分卷数。点击**后台导出**后可以关闭弹窗，在任务中心取消或重试。**最近发布**中可以下载清单和 ZIP，每卷最多 384 MiB 原始素材。
+
+同一数据包首次发布成功后，同源样本沿用原分区。旧版 ZIP 不会自动登记。换电脑前请备份工作区和数据包。详见[分区登记](docs/split-registry.zh-CN.md)、[备份与恢复](docs/workspace-backup.zh-CN.md)和[磁盘与队列健康](docs/worker-health.zh-CN.md)。
+
 ### 视频标注
 
 选择**生成视频**，输入描述，可选上传参考图。视频生成使用 Google Gemini，可能产生 API 费用。成片后可以直接播放或下载，默认不做逐帧分析。
@@ -171,6 +177,8 @@ uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 uv run --locked python scripts/smoke_image_pipeline.py --out runs/p0-http
+uv run --script scripts/smoke_training_jobs.py --browser msedge --out build/release-check
+uv run --locked python scripts/smoke_dataset_releases.py
 ```
 
 生成记录、真实游戏录像、模型权重和凭据保存在各自原环境。缺少可选研究数据时，测试会跳过依赖该数据的用例。

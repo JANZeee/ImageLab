@@ -109,6 +109,35 @@ def _cap(key, default):
         return default
 
 
+def disk_snapshot(runs):
+    """Measure the workspace volume, including when a new workspace is not created yet."""
+    try:
+        reserve = max(1, int(os.environ.get("IMAGELAB_DISK_RESERVE_MB", "512")))
+    except ValueError:
+        reserve = 512
+    available = None
+    path = Path(runs).absolute()
+    while True:
+        try:
+            available = shutil.disk_usage(path).free // _MB
+            break
+        except FileNotFoundError:
+            if path == path.parent:
+                break
+            path = path.parent
+        except OSError:
+            break
+    return {"disk_available_mb": available, "disk_reserve_mb": reserve}
+
+
+def disk_pressure(stats):
+    if stats["disk_available_mb"] is None:
+        return "disk_unavailable"
+    if stats["disk_available_mb"] < stats["disk_reserve_mb"]:
+        return "low_disk"
+    return None
+
+
 def _mode(runs):
     try:
         policy = json.loads((runs / "resource-policy.json").read_bytes())
@@ -144,6 +173,8 @@ def _limits(runs, stats):
 
 
 def _pressure(stats, heavy):
+    if reason := disk_pressure(stats):
+        return reason
     active, running_heavy = stats["active"], stats["heavy_active"]
     if active >= stats["limit"]:
         return "capacity"
@@ -185,6 +216,7 @@ def _slots(folder, stats):
 def snapshot(runs):
     """An advisory view. Only try_reserve authorizes work."""
     stats = _sensors()
+    stats.update(disk_snapshot(runs))
     _limits(Path(runs), stats)
     _slots(Path(runs) / "worker-locks" / "resources", stats)
     stats["pressure"] = _pressure(stats, True)
@@ -213,7 +245,11 @@ def _admit(lease, runs, heavy, stats):
 @contextmanager
 def try_reserve(runs, lane):
     """Yield None on success, otherwise a machine-readable reason for deferral."""
-    stats = _sensors()
+    disk = disk_snapshot(runs)
+    if reason := disk_pressure(disk):
+        yield reason
+        return
+    stats = {**_sensors(), **disk}
     with ExitStack() as lease:
         reason = _admit(lease, Path(runs), lane in _HEAVY, stats)
         if reason:

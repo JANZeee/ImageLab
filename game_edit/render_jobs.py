@@ -7,7 +7,7 @@ import sqlite3
 import time
 from uuid import uuid4
 
-from . import agent_settings, job_scheduler, resource_scheduler
+from . import agent_settings, job_scheduler, resource_scheduler, worker_health
 from .catalog import RevisionConflict, digest, timestamp_title
 from .gemini import GeminiError
 from .job_progress import Cancelled, MissingModel, render_journal
@@ -201,6 +201,9 @@ def status(catalog, ident):
     info = _summary(row)
     if paused:
         info["reason"] = "paused"
+    elif info["state"] == "queued":
+        disk = resource_scheduler.disk_snapshot((catalog.root_catalog or catalog).runs)
+        info["reason"] = resource_scheduler.disk_pressure(disk) or info["reason"]
     folder = _folder(catalog, ident)
     if row["state"] in {"ready", "needs_review"}:
         case = _verified(catalog, row["cid"], row["sha"])
@@ -289,6 +292,7 @@ class Journal:
                 (stage, time.time(), cid, sha, self.row["id"], self.row["token"])).fetchone()
         if not current or current["cancel"]:
             raise Cancelled()
+        worker_health.beat("busy")
 
     def plan_hud(self, prepare, inputs):
         """A cancelled draw may already have paid for a HUD plan."""
@@ -499,6 +503,8 @@ def _drain(root, lane, stop):
     wake = queue.events[lane]
     while not stop.is_set():
         wake.clear()
+        if not job_scheduler.ready_to_claim(root, stop):
+            break
         row = _claim(queue)
         if not row:
             if _inspect_next(root):
@@ -506,6 +512,7 @@ def _drain(root, lane, stop):
             wake.wait(.75)
             continue
         try:
+            worker_health.beat("busy")
             dispatch(root, row)
         except sqlite3.Error:
             raise

@@ -65,6 +65,8 @@ const jobLabels = {
   paused:["队列已暂停","Queue paused"], dependency:["等待上游标注","Waiting for labels"], interrupted:["上次运行中断","Interrupted"],
   busy:["等待同一版本","Waiting for this version"], cpu_busy:["CPU 负载较高","High CPU load"], low_memory:["可用内存不足","Low available RAM"],
   low_vram:["可用显存不足","Low available VRAM"], capacity:["等待并发名额","Waiting for a slot"], heavy_capacity:["等待计算资源","Waiting for compute"],
+  low_disk:["磁盘空间不足，新任务等待中","Low disk space, new work on hold"], disk_unavailable:["无法读取可用空间","Disk space unavailable"],
+  worker_down:["有工作线程已停止","Worker offline"], worker_stalled:["有步骤长时间无进度","No recent progress"], worker_recovering:["工作线程恢复中","Worker recovering"],
   resource_busy:["等待调度","Waiting for scheduler"], hud_changed:["HUD 已变化，需重建","HUD changed, rebuild needed"],
   source_unavailable:["暂时无法读取原图","Source unavailable"], pack_unavailable:["等待数据包","Waiting for pack"],
   storage_unavailable:["存储暂不可用","Storage unavailable"], image_changed:["原图已更改","Source changed"],
@@ -303,13 +305,27 @@ async function syncFinishedImages(rows, current) {
   }
 }
 
+function jobHealthView(info) {
+  if (!info) return "";
+  const t=jobText, disk=info.disk_available_mb;
+  const laneStates={idle:["空闲","Idle"],busy:["运行中","Working"],starting:["准备中","Starting"],standby:["待命","Standby"],inactive:["未启动","Inactive"],
+    stalled:["进度超时","Stalled"],recovering:["恢复中","Recovering"],down:["离线","Offline"]};
+  const notices=(info.issues||[]).map(jobName).filter(Boolean);
+  const title=notices.join(" · ") || (info.status==="ok" ? t("队列正常","Queues healthy") : t("队列未启动","Queues inactive"));
+  return `<div class="jc-health-line" data-state="${h(info.status)}"><b>${h(title)}</b>
+    <span>${t("磁盘可用","Free disk")} ${disk==null?"—":trainingSize(disk*1048576)} · ${t("预留","Reserve")} ${trainingSize(info.disk_reserve_mb*1048576)}</span></div>
+    ${notices.length ? `<div class="jc-health-detail">${Object.entries(info.lanes||{}).map(([name,lane])=>
+      `<span>${jobName(name)} · ${t(...(laneStates[lane.state]||laneStates.inactive))}</span>`).join("")}</div>` : ""}`;
+}
+
 function mountJobCenter(body, actions) {
   const t = jobText, expanded = new Map();
   let data = null, filter="all", page=0, timer, epoch=0, pending=false, listSignature="";
   actions.innerHTML = `<div class="jc-sync" data-i18n-skip><span role="status"></span><button type="button" class="icon-btn" data-jc-refresh>${icon("reload")}</button></div>`;
   body.innerHTML = `<section class="jc" data-i18n-skip>
-    <section class="jc-resource-card"><div class="jc-resources"></div>
+    <section class="jc-resource-card"><div class="jc-resources"></div><div class="jc-health" role="status"></div>
       <details><summary><span></span>${icon("chevron")}</summary><div class="jc-lanes"></div></details></section>
+    <details class="jc-exports" hidden><summary><span></span>${icon("chevron")}</summary><div class="jc-export-list"></div></details>
     <div class="jc-tools"><div class="jc-filters"></div><label>${icon("search")}<input type="search" maxlength="128"></label></div>
     <div class="jc-error" role="alert" hidden></div><div class="jc-list"></div><div class="jc-pages"></div>
   </section>`;
@@ -335,6 +351,14 @@ function mountJobCenter(body, actions) {
     sync.textContent = !error.hidden ? t("刷新失败","Refresh failed") : pending ? t("正在更新…","Updating…") : t("自动刷新","Live");
     sync.classList.toggle("live",error.hidden);
     update(find(".jc-resources"),jobResources(data.resources));
+    update(find(".jc-health"),jobHealthView(data.worker_health));
+    const exports=data.exports||[], section=find(".jc-exports");
+    const active=exports.filter(r=>["queued","running","cancelling"].includes(r.state)).length;
+    if (section.hidden && active) section.open=true;
+    section.hidden=!exports.length;
+    find(".jc-exports summary span").textContent=t("最近训练集导出","Recent dataset exports")+" · "+exports.length+
+      (active ? "　"+active+t(" 项进行中"," active") : "");
+    update(find(".jc-export-list"),exports.map(job=>trainingJobCard(job,packId)).join(""));
     const paused=data.paused;
     find("summary span").textContent = [t("调度设置","Queue controls"),
       paused.length ? t("已暂停 ","Paused ") + paused.length : "",
@@ -359,7 +383,7 @@ function mountJobCenter(body, actions) {
     if (listSignature!==sig) {
       listSignature=sig;
       list.innerHTML=shown.length ? shown.map(g=>jobGroupView(g, expanded)).join("") :
-        `<div class="jc-empty">${icon(data.jobs.length?"search":"queue")}<strong>${data.jobs.length?t("没有匹配的任务","No matching tasks"):t("暂无后台任务","No background jobs yet")}</strong>
+        `<div class="jc-empty">${icon(data.jobs.length?"search":"queue")}<strong>${data.jobs.length?t("没有匹配的任务","No matching tasks"):t("暂无图像或视频任务","No image or video jobs yet")}</strong>
         <span>${data.jobs.length?t("可以切换筛选条件或清空搜索框。","Try another filter or clear the search field."):t("上传、生成或编辑图片后，在这里查看处理进度。","Track uploads, image generation, edits and annotations here.")}</span></div>`;
     }
     update(find(".jc-pages"),pages>1 ? `<button type="button" data-jc="prev" aria-label="${t("上一页","Previous")}" ${page?"":"disabled"}>${icon("left")}</button>
@@ -391,6 +415,17 @@ function mountJobCenter(body, actions) {
   refresh.onclick=read;
   search.oninput=()=>{page=0;paint();};
   host.onclick=async e=>{
+    const control=e.target.closest("[data-export-action]");
+    if (control && !pending && live()) {
+      pending=true;
+      ++epoch;
+      control.disabled=true;
+      try {
+        await post("/api/training/jobs/control",{id:control.dataset.exportId,action:control.dataset.exportAction});
+      } catch(err) { if (live()) toast(err.message); }
+      finally { control.disabled=false; pending=false; await read(); }
+      return;
+    }
     const button=e.target.closest("[data-jc]");
     if (!button || button.disabled || pending || !data) return;
     const {jc:action,value}=button.dataset;

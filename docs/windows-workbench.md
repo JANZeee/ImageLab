@@ -1,0 +1,32 @@
+# ImageLab for Windows · 0.16.0
+
+Extract the entire ZIP and launch **RAZERImageLab.exe**. The workbench opens in your default browser. Keep the terminal open during use and press Ctrl+C to stop it. The portable edition includes a Python runtime, the web interface and a small set of original image pairs.
+
+## First offline run
+
+1. Open **Asset library** and choose an example. Try adding a health bar, compare versions and inspect the saved object coordinates.
+2. Under **Human review**, check the labels and decide which versions to include. The original model readings remain available for review.
+3. Open **Asset library → Export training data**. Choose a purpose and run preflight. Check the eligible samples, split counts and estimated number of ZIPs. Click **Start export**.
+4. Close the dialog and open **Task center** to see progress, disk capacity and worker status. Cancel or resume the export there. After verification, download each ZIP and the manifest under **Recent releases**.
+
+Each volume holds up to 384 MiB of source assets. The first successful release pins related images to the same split within the pack. Re-run preflight after changing labels. Older ZIPs are not registered automatically.
+
+## Working with your own images
+
+Create a task and upload a PNG, JPEG or WebP screenshot. To use cloud generation, editing or review, configure a provider and compatible models in **API & model settings**. Connection checks and inference can use paid quota. The basic examples work without an API key. Optional reference collections and model weights must be supplied separately.
+
+## Existing workspaces and backups
+
+You can specify the absolute paths to your working directory and dataset with `--runs-dir` and `--dataset`. The dataset must contain `pairs.json`. Explicit paths bypass the optional saved profile at `%LOCALAPPDATA%\RAZERImageLab\workbench.json`. Keep your working files outside the application directory.
+
+Stop the workbench before taking a backup. In PowerShell, run `.\RAZERImageLab.exe workspace --help` to see the commands. Verify the backup and restore to a new folder before switching to the restored workspace.
+
+## 中文使用说明
+
+解压整个 ZIP 后，双击 **RAZERImageLab.exe**。保留终端窗口，完成工作后按 Ctrl+C 退出。随包附带基础图像对，可离线测试编辑和导出。使用云端生成、编辑或审核前，请在左下角的 API 与模型设置里配置供应商。连接测试和推理可能产生费用。
+
+在**素材库 → 训练集导出**选择用途并运行预检。确认可用样本、分区及分卷数量后，点击**后台导出**。关闭弹窗后，可以从**任务中心**查看进度、磁盘容量和工作线程状态，也可以取消或重试导出。所有分卷校验成功后，逐卷下载 ZIP，并在**最近发布**下载清单。
+
+每卷最多包含 384 MiB 原始素材。同一数据包首次成功发布后，同源图片沿用原分区。旧版 ZIP 不会自动登记。修改标签后请重新预检。
+
+要使用已有工作区，请通过 `--runs-dir` 和 `--dataset` 指定绝对路径。退出工作台后再备份，在新目录验证恢复结果。详见[离线备份与恢复](workspace-backup.zh-CN.md)、[分区登记](split-registry.zh-CN.md)和[磁盘与队列健康](worker-health.zh-CN.md)。

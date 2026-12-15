@@ -2269,6 +2269,63 @@ function trainingRow(row, record, key) {
     <a class="text-btn" href="${h(url)}" target="_blank" rel="noopener">打开对应成图 ↗</a></details>`;
 }
 
+const trainingText = (zh,en) => FrameI18n.locale === "en" ? en : zh;
+function trainingSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return "—";
+  if (n < 1024) return n + " B";
+  const unit = Math.min(3, Math.floor(Math.log(n) / Math.log(1024)));
+  return (n / 1024 ** unit).toFixed(1) + " " + ["B","KiB","MiB","GiB"][unit];
+}
+
+function trainingPurposeName(id) {
+  const names = {hud_ocr:"HUD / UI", detection:"Detection", segmentation:"Segmentation", depth:"Relative depth", edit_pairs:"Edit pairs"};
+  return Object.hasOwn(names, id) ? trainingText(trainingPurposes[id][0],names[id]) : "—";
+}
+
+function trainingCapacity(data) {
+  if (!data.registry || !data.accepted) return "";
+  const t = trainingText, {counts, frozen} = data.registry;
+  return `<div class="tr-plan" data-i18n-skip><div><b>${trainingSize(data.asset_bytes)}</b>
+    <span>${t("分卷","Volumes")} ${data.volumes.length} · ${t("每卷素材上限","Asset limit per volume")} ${trainingSize(data.volume_limit)}</span></div>
+    <div><span>${t("训练","Train")} <b>${h(counts.train)}</b>　${t("验证","Validation")} <b>${h(counts.val)}</b>　${t("测试","Test")} <b>${h(counts.test)}</b></span>
+    <span>${t("沿用原分区","Previously assigned")} ${h(frozen)}</span></div></div>`;
+}
+
+function trainingDownloads(id,parts,key) {
+  if (!parts?.length) return "";
+  return `<div class="tr-links">${parts.map(p=>`<a download class="text-btn" title="SHA-256 · ${h(p.sha256)}"
+    href="${h(packUrl("/api/training/jobs/"+id+"/"+p.number+".zip",key))}">${icon("download")}${trainingText("分卷","Part")} ${h(p.number)} · ${trainingSize(p.size)}</a>`).join("")}</div>`;
+}
+
+function trainingJobCard(job,key) {
+  const t = trainingText;
+  const messages = {pending:["排队中","Queued"], checking:["复查样本","Checking samples"], packing:["打包中","Packing"],
+    verifying:["核验分卷","Verifying"], ready:["已校验","Verified"], stale:["请重新预检","Run preflight again"],
+    failed:["导出失败","Export failed"], cancelled:["已取消","Cancelled"], cancelling:["正在取消","Cancelling"]};
+  const progress = ["queued","running"].includes(job.state);
+  const code = progress ? job.stage : job.state;
+  const msg = messages[code] ? t(...messages[code]) : jobName(code) || t("等待资源","Waiting for resources");
+  const action = progress ? "cancel" : ["failed","cancelled"].includes(job.state) ? "retry" : "";
+  const version = job.state==="ready" && job.release ? " · v"+h(job.release.revision) : "";
+  return `<article class="tr-job" data-i18n-skip data-state="${h(job.state)}">
+    <div class="tr-top"><strong>${trainingPurposeName(job.purpose)}${version}</strong>
+      <code>${h(job.id.slice(0,8))}</code><span>${msg}${job.total ? ` · ${h(job.done)}/${h(job.total)}` : ""}</span>
+      ${action ? `<button class="text-btn" type="button" data-export-id="${h(job.id)}" data-export-action="${action}">${action==="cancel" ? t("取消","Cancel") : t("重试","Retry")}</button>` : ""}</div>
+    ${progress && job.total ? `<progress max="${h(job.total)}" value="${h(job.done)}" aria-label="${msg}"></progress>` : ""}
+    ${job.error ? `<p>${h(t(job.error,job.state==="stale" ? "Samples or splits changed. Run preflight again." : "Check disk space and source files, then retry."))}</p>` : ""}
+    ${job.state==="ready" ? trainingDownloads(job.id,job.parts,key) : ""}</article>`;
+}
+
+function trainingHistory(rows,key) {
+  const t = trainingText;
+  return rows.map(row=>`<article class="tr-job" data-i18n-skip><div class="tr-top">
+    <strong>v${h(row.revision)} · ${trainingPurposeName(row.purpose)}</strong>
+    <span>${h(row.accepted)} ${t("份样本","samples")}</span>
+    <a class="text-btn" download href="${h(packUrl("/api/training/releases/"+row.revision+".json",key))}">${t("清单","Manifest")} JSON</a>
+    </div>${trainingDownloads(row.preflight_id,row.parts,key)}</article>`).join("");
+}
+
 function trainingExportModal(initialScope) {
   const key = packId, active = getCase(), task = getTask();
   const records = new Map(state.cases.map(c => [c.id, c]));
@@ -2281,8 +2338,10 @@ function trainingExportModal(initialScope) {
     <label>样本范围<select id="training-scope">${options}</select></label></div>
     <p class="form-help" id="training-help"></p><div id="training-results"></div>
     <p id="training-status" role="status" aria-live="polite"></p>
+    <div id="training-current" aria-live="polite"></div>
     <div class="dialog-foot"><button type="button" id="training-check" class="btn secondary">运行预检</button>
-    <button type="button" id="training-download" class="btn lime" disabled>${icon("download")}下载训练包</button></div></section>`);
+    <button type="button" id="training-download" class="btn lime" disabled data-i18n-skip>${icon("download")}${trainingText("后台导出","Start export")}</button></div>
+    <details class="tr-history" hidden data-i18n-skip><summary>${trainingText("最近发布","Recent releases")}</summary><div></div></details></section>`);
   const panel = $(".training-export", dialog);
   const purpose = $("#training-purpose", panel), scope = $("#training-scope", panel);
   const check = $("#training-check", panel), save = $("#training-download", panel);
@@ -2323,6 +2382,18 @@ function trainingExportModal(initialScope) {
   });
   let receipt = null, serial = 0;
   const reviews = new Map();
+  const jobView = $("#training-current",panel), history = $(".tr-history",panel);
+  let historySeq = 0;
+  async function loadHistory() {
+    const seq = ++historySeq;
+    try {
+      const data = await api("/api/training/releases", {cache:"no-store"});
+      if (seq!==historySeq || !panel.isConnected || key!==packId) return;
+      history.hidden = !data.history?.length;
+      $("div",history).innerHTML = trainingHistory(data.history||[],key);
+    } catch { /* A history lookup must not prevent a new preflight. */ }
+  }
+  loadHistory();
   const current = token => serial === token && packId === key && dialog.open && panel.isConnected;
   const request = () => scope.value === "pack" ? {purpose: purpose.value, scope: "pack"} :
     {purpose: purpose.value, case_ids: sources[scope.value] || []};
@@ -2335,12 +2406,13 @@ function trainingExportModal(initialScope) {
     status.className = "";
     status.textContent = options ? "" : "此范围内没有样本。";
     result.replaceChildren();
+    jobView.replaceChildren();
     check.disabled = !options;
   }
   function renderRows(data) {
     for (const row of data.rows) if (row.dense_review) reviews.set(row.case_id, row.dense_review);
     result.innerHTML = `<div class="training-counts"><span>可收录</span><strong>${h(data.accepted)}</strong><span>未收录</span><strong>${h(data.excluded)}</strong></div>
-      <div class="training-rows"></div><button type="button" class="text-btn training-more" hidden>显示更多样本</button>`;
+      ${trainingCapacity(data)}<div class="training-rows"></div><button type="button" class="text-btn training-more" hidden>显示更多样本</button>`;
     const rows = $(".training-rows", result), more = $(".training-more", result);
     let shown = 0;
     function next() {
@@ -2373,34 +2445,38 @@ function trainingExportModal(initialScope) {
       if (current(token)) check.disabled = false;
     }
   };
-  save.onclick = async () => {
-    if (!receipt || save.disabled) return;
-    const token = serial, snapshot = receipt;
-    save.disabled = check.disabled = purpose.disabled = scope.disabled = true;
+  async function track(start) {
+    const token = ++serial;
+    save.disabled = true;
     status.className = "";
-    status.textContent = "正在打包并读回校验…";
+    status.textContent = trainingText("关闭窗口后，可在任务中心查看导出进度。","You can close this window and follow the export in Task center.");
+    jobView.replaceChildren();
     try {
-      const response = await fetch(packUrl("/api/training/export", key), {method: "POST",
-        headers: {"Content-Type": "application/json"}, body: JSON.stringify(snapshot)});
-      if (!response.ok) {
-        if (response.status === 409 && current(token)) { receipt = null; result.replaceChildren(); }
-        const error = await response.json().catch(() => null);
-        throw new Error(error?.error || "导出失败，请重新预检。");
+      let job = await start();
+      while (current(token)) {
+        jobView.innerHTML = trainingJobCard(job,key);
+        if (!["queued","running","cancelling"].includes(job.state)) {
+          status.textContent = "";
+          if (job.state==="ready") loadHistory();
+          return;
+        }
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        if (!current(token)) return;
+        job = await api("/api/training/jobs/"+job.id,{cache:"no-store"});
       }
-      if (!(response.headers.get("Content-Type") || "").startsWith("application/zip")) throw new Error("服务返回了无效的数据，请刷新后重试。");
-      const blob = await response.blob();
-      if (!current(token)) return;
-      downloadFile({blob, filename: `training-${snapshot.purpose}-${snapshot.preflight_id.slice(0,12)}.zip`});
-      status.className = "export-success";
-      status.textContent = "读回校验通过，训练包已开始下载。";
     } catch (error) {
-      if (current(token)) { status.className = "form-error"; status.textContent = error.message; }
-    } finally {
       if (current(token)) {
-        save.disabled = !receipt;
-        check.disabled = purpose.disabled = scope.disabled = false;
+        status.className = "form-error";
+        status.textContent = error.message + " " + trainingText("请到任务中心查看最新状态。","Check the latest status in Task center.");
       }
     }
+  }
+  save.onclick = () => {
+    if (receipt && !save.disabled) return track(()=>post("/api/training/jobs",receipt));
+  };
+  jobView.onclick = event => {
+    const item = event.target.closest("[data-export-action]");
+    if (item) return track(()=>post("/api/training/jobs/control",{id:item.dataset.exportId,action:item.dataset.exportAction}));
   };
 }
 ;
@@ -6751,6 +6827,8 @@ const jobLabels = {
   paused:["队列已暂停","Queue paused"], dependency:["等待上游标注","Waiting for labels"], interrupted:["上次运行中断","Interrupted"],
   busy:["等待同一版本","Waiting for this version"], cpu_busy:["CPU 负载较高","High CPU load"], low_memory:["可用内存不足","Low available RAM"],
   low_vram:["可用显存不足","Low available VRAM"], capacity:["等待并发名额","Waiting for a slot"], heavy_capacity:["等待计算资源","Waiting for compute"],
+  low_disk:["磁盘空间不足，新任务等待中","Low disk space, new work on hold"], disk_unavailable:["无法读取可用空间","Disk space unavailable"],
+  worker_down:["有工作线程已停止","Worker offline"], worker_stalled:["有步骤长时间无进度","No recent progress"], worker_recovering:["工作线程恢复中","Worker recovering"],
   resource_busy:["等待调度","Waiting for scheduler"], hud_changed:["HUD 已变化，需重建","HUD changed, rebuild needed"],
   source_unavailable:["暂时无法读取原图","Source unavailable"], pack_unavailable:["等待数据包","Waiting for pack"],
   storage_unavailable:["存储暂不可用","Storage unavailable"], image_changed:["原图已更改","Source changed"],
@@ -6989,13 +7067,27 @@ async function syncFinishedImages(rows, current) {
   }
 }
 
+function jobHealthView(info) {
+  if (!info) return "";
+  const t=jobText, disk=info.disk_available_mb;
+  const laneStates={idle:["空闲","Idle"],busy:["运行中","Working"],starting:["准备中","Starting"],standby:["待命","Standby"],inactive:["未启动","Inactive"],
+    stalled:["进度超时","Stalled"],recovering:["恢复中","Recovering"],down:["离线","Offline"]};
+  const notices=(info.issues||[]).map(jobName).filter(Boolean);
+  const title=notices.join(" · ") || (info.status==="ok" ? t("队列正常","Queues healthy") : t("队列未启动","Queues inactive"));
+  return `<div class="jc-health-line" data-state="${h(info.status)}"><b>${h(title)}</b>
+    <span>${t("磁盘可用","Free disk")} ${disk==null?"—":trainingSize(disk*1048576)} · ${t("预留","Reserve")} ${trainingSize(info.disk_reserve_mb*1048576)}</span></div>
+    ${notices.length ? `<div class="jc-health-detail">${Object.entries(info.lanes||{}).map(([name,lane])=>
+      `<span>${jobName(name)} · ${t(...(laneStates[lane.state]||laneStates.inactive))}</span>`).join("")}</div>` : ""}`;
+}
+
 function mountJobCenter(body, actions) {
   const t = jobText, expanded = new Map();
   let data = null, filter="all", page=0, timer, epoch=0, pending=false, listSignature="";
   actions.innerHTML = `<div class="jc-sync" data-i18n-skip><span role="status"></span><button type="button" class="icon-btn" data-jc-refresh>${icon("reload")}</button></div>`;
   body.innerHTML = `<section class="jc" data-i18n-skip>
-    <section class="jc-resource-card"><div class="jc-resources"></div>
+    <section class="jc-resource-card"><div class="jc-resources"></div><div class="jc-health" role="status"></div>
       <details><summary><span></span>${icon("chevron")}</summary><div class="jc-lanes"></div></details></section>
+    <details class="jc-exports" hidden><summary><span></span>${icon("chevron")}</summary><div class="jc-export-list"></div></details>
     <div class="jc-tools"><div class="jc-filters"></div><label>${icon("search")}<input type="search" maxlength="128"></label></div>
     <div class="jc-error" role="alert" hidden></div><div class="jc-list"></div><div class="jc-pages"></div>
   </section>`;
@@ -7021,6 +7113,14 @@ function mountJobCenter(body, actions) {
     sync.textContent = !error.hidden ? t("刷新失败","Refresh failed") : pending ? t("正在更新…","Updating…") : t("自动刷新","Live");
     sync.classList.toggle("live",error.hidden);
     update(find(".jc-resources"),jobResources(data.resources));
+    update(find(".jc-health"),jobHealthView(data.worker_health));
+    const exports=data.exports||[], section=find(".jc-exports");
+    const active=exports.filter(r=>["queued","running","cancelling"].includes(r.state)).length;
+    if (section.hidden && active) section.open=true;
+    section.hidden=!exports.length;
+    find(".jc-exports summary span").textContent=t("最近训练集导出","Recent dataset exports")+" · "+exports.length+
+      (active ? "　"+active+t(" 项进行中"," active") : "");
+    update(find(".jc-export-list"),exports.map(job=>trainingJobCard(job,packId)).join(""));
     const paused=data.paused;
     find("summary span").textContent = [t("调度设置","Queue controls"),
       paused.length ? t("已暂停 ","Paused ") + paused.length : "",
@@ -7045,7 +7145,7 @@ function mountJobCenter(body, actions) {
     if (listSignature!==sig) {
       listSignature=sig;
       list.innerHTML=shown.length ? shown.map(g=>jobGroupView(g, expanded)).join("") :
-        `<div class="jc-empty">${icon(data.jobs.length?"search":"queue")}<strong>${data.jobs.length?t("没有匹配的任务","No matching tasks"):t("暂无后台任务","No background jobs yet")}</strong>
+        `<div class="jc-empty">${icon(data.jobs.length?"search":"queue")}<strong>${data.jobs.length?t("没有匹配的任务","No matching tasks"):t("暂无图像或视频任务","No image or video jobs yet")}</strong>
         <span>${data.jobs.length?t("可以切换筛选条件或清空搜索框。","Try another filter or clear the search field."):t("上传、生成或编辑图片后，在这里查看处理进度。","Track uploads, image generation, edits and annotations here.")}</span></div>`;
     }
     update(find(".jc-pages"),pages>1 ? `<button type="button" data-jc="prev" aria-label="${t("上一页","Previous")}" ${page?"":"disabled"}>${icon("left")}</button>
@@ -7077,6 +7177,17 @@ function mountJobCenter(body, actions) {
   refresh.onclick=read;
   search.oninput=()=>{page=0;paint();};
   host.onclick=async e=>{
+    const control=e.target.closest("[data-export-action]");
+    if (control && !pending && live()) {
+      pending=true;
+      ++epoch;
+      control.disabled=true;
+      try {
+        await post("/api/training/jobs/control",{id:control.dataset.exportId,action:control.dataset.exportAction});
+      } catch(err) { if (live()) toast(err.message); }
+      finally { control.disabled=false; pending=false; await read(); }
+      return;
+    }
     const button=e.target.closest("[data-jc]");
     if (!button || button.disabled || pending || !data) return;
     const {jc:action,value}=button.dataset;

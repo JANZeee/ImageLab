@@ -8,26 +8,37 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
+from . import split_registry
 from .job_queue import CONTROL_LANES, SCHEMA, JobQueue
 from .task_index import _VERSION as TASK_SCHEMA
 
 
 def _databases(root):
-    paths = [root / "work-queue.sqlite3", root / "task-index.sqlite3"]
-    paths.extend(sorted(root.glob("packs/*/task-index.sqlite3")))
+    paths = [root / "work-queue.sqlite3"]
+    for name in ("task-index.sqlite3", split_registry.DATABASE):
+        paths.append(root / name)
+        paths.extend(sorted(root.glob(f"packs/*/{name}")))
     return [p for p in paths if p.is_file() and p.resolve().is_relative_to(root)]
 
 
-def _inspect(db, queue):
+def _inspect(db, filename):
+    db.execute("BEGIN")
     version = db.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    required = {"jobs", "paused"} if queue else {"tasks", "versions", "state"}
-    if queue and version >= 3:
-        required.update(("renders", "integrity_reports"))
-    if version not in ((1, 2, SCHEMA) if queue else (TASK_SCHEMA,)) or not required <= tables:
+    if filename == "work-queue.sqlite3":
+        supported, required = (1, 2, SCHEMA), {"jobs", "paused"}
+        if version >= 3:
+            required.update(("renders", "integrity_reports"))
+    elif filename == split_registry.DATABASE:
+        supported, required = (split_registry.VERSION,), {"assignments", "releases"}
+    else:
+        supported, required = (TASK_SCHEMA,), {"tasks", "versions", "state"}
+    if version not in supported or not required <= tables:
         raise ValueError("unknown schema")
     if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
         raise ValueError("integrity check failed")
+    if filename == split_registry.DATABASE:
+        split_registry.audit(db)
     return {name: db.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0] for name in sorted(required)}
 
 
@@ -40,7 +51,6 @@ def inspect(root, destination=None):
     report = {}
     for path in databases:
         rel = path.relative_to(root)
-        queue = path.name == "work-queue.sqlite3"
         try:
             with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as src:
                 if destination:
@@ -48,9 +58,9 @@ def inspect(root, destination=None):
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with closing(sqlite3.connect(target)) as out:
                         src.backup(out)
-                        counts = _inspect(out, queue)
+                        counts = _inspect(out, path.name)
                 else:
-                    counts = _inspect(src, queue)
+                    counts = _inspect(src, path.name)
             report[rel.as_posix()] = {"status": "ok", "rows": counts}
         except (sqlite3.Error, ValueError) as exc:
             report[rel.as_posix()] = {"status": "failed", "reason": type(exc).__name__}

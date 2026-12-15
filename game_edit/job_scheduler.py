@@ -14,6 +14,7 @@ from . import (
     job_progress,
     perception,
     resource_scheduler,
+    worker_health,
 )
 from .catalog import FRAME_REQUEST, RevisionConflict, digest
 from .images import publish_bytes
@@ -203,6 +204,7 @@ def _execute(root, catalog, job, marker):
     def progress(stage, done, total):
         if not queue.progress(job, stage, done, total):
             raise job_progress.Cancelled()
+        worker_health.beat("busy")
 
     if job.cancel_requested:
         raise job_progress.Cancelled()
@@ -317,6 +319,17 @@ def dispatch(root, job):
     queue.finish(job, state, reason)
 
 
+def ready_to_claim(root, stop):
+    """Avoid claim / requeue writes on a full drive. Recheck at resource admission."""
+    while not stop.is_set():
+        reason = resource_scheduler.disk_pressure(resource_scheduler.disk_snapshot(root.runs))
+        worker_health.beat("idle", publish=not reason)
+        if not reason:
+            return not stop.is_set()
+        stop.wait(1)
+    return False
+
+
 def _drain(root, lane, stop):
     queue = root.job_queue
     queue.recover(lane)
@@ -324,6 +337,8 @@ def _drain(root, lane, stop):
     next_scan = 0
     while not stop.is_set():
         wake.clear()
+        if not ready_to_claim(root, stop):
+            break
         if time.monotonic() >= next_scan:
             reconcile(root, lane, stop)
             next_scan = time.monotonic() + RECONCILE_SECONDS
@@ -334,6 +349,7 @@ def _drain(root, lane, stop):
             wake.wait(0.75)  # Other processes cannot signal this thread's event.
             continue
         try:
+            worker_health.beat("busy")
             dispatch(root, job)
         except OSError as exc:
             LOG.warning("Job %s workspace unavailable (%s)", job.id, type(exc).__name__)
@@ -353,20 +369,25 @@ class Worker:
         self.stop = threading.Event()
         self.wake = None
         self.thread = threading.Thread(target=self.run, name="queue-" + lane, daemon=True)
+        self.pulse = worker_health.Pulse(self)
         self.thread.start()
 
     def run(self):
         # OS releases this lock on process exit, even if an inference never returned.
+        self.pulse.bind()
         lock = self.root.runs / "worker-locks" / (self.lane + ".lock")
         while not self.stop.is_set():
             try:
                 lock.parent.mkdir(parents=True, exist_ok=True)
                 with _render_lock(lock):
+                    if not ready_to_claim(self.root, self.stop):
+                        return
                     self.wake = self.root.job_queue.events[self.lane]
                     self.drain(self.root, self.lane, self.stop)
             except RevisionConflict:
-                pass  # A second workbench is already handling this lane.
+                self.pulse.record("standby")
             except (OSError, sqlite3.Error, RuntimeError, ValueError) as exc:
+                self.pulse.record("recovering")
                 LOG.warning("Recovering %s dispatcher (%s)", self.lane, type(exc).__name__)
             self.stop.wait(1)
 

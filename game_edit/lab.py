@@ -6,10 +6,12 @@ import logging
 import mimetypes
 import os
 import re
+import shutil
 import socket
 import sys
 import threading
 from functools import partial
+from contextlib import ExitStack
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -39,6 +41,7 @@ from .gemini import GeminiError, edit_image
 from .grounding import STRATEGIES
 from .images import as_png, compare_pixels, publish_bytes
 from .job_progress import Cancelled, MissingModel, render_journal
+from .workspace_lock import workspace_lock
 from .model_policy import (
     agent_models,
     image_key,
@@ -234,16 +237,23 @@ class LabServer(ThreadingHTTPServer):
         self.bench_slot = threading.Lock()
         self.smoke_slot = threading.Lock()
         self._workers = []
-        super().__init__(("127.0.0.1", port), LabHandler)
+        self._workspace_access = ExitStack()
+        try:
+            self._workspace_access.enter_context(workspace_lock((catalog.root_catalog or catalog).runs, exclusive=False))
+            super().__init__(("127.0.0.1", port), LabHandler)
+        except BaseException:
+            self._workspace_access.close()
+            raise
 
     def start_workers(self):
         """Start dispatch only after a successful bind, once per server."""
-        from . import frame_annotations, hud_digit_audit, perception, video_annotations
+        from . import frame_annotations, hud_digit_audit, perception, training_jobs, video_annotations
 
         if self._workers:
             return
         try:
-            for service in (hud_digit_audit, frame_annotations, perception, video_generation, video_annotations, render_jobs):
+            for service in (hud_digit_audit, frame_annotations, perception, video_generation,
+                            video_annotations, render_jobs, training_jobs):
                 self._workers.append(service.start_worker(self.catalog))
         except BaseException:
             self._stop_workers()
@@ -260,6 +270,7 @@ class LabServer(ThreadingHTTPServer):
             self._stop_workers()
         finally:
             super().server_close()
+            self._workspace_access.close()
 
     def server_bind(self):
         if os.name == "nt":
@@ -465,9 +476,38 @@ class LabHandler(BaseHTTPRequestHandler):
                     return self.json({"error": "请通过 JSON 请求体提交 API 设置。"}, 400)
                 return self.settings(route)
             if route == "/api/health":
+                from . import worker_health
                 with agent_settings.runtime_snapshot():
-                    return self.json({**self.server.health, "model_profile": model_profile(), "agents": agent_models()})
+                    return self.json({**self.server.health, "model_profile": model_profile(), "agents": agent_models(),
+                                      "worker_health": worker_health.snapshot(self.server.catalog)})
             pack, catalog = self.selected_catalog()
+            if route.startswith(("/api/training/jobs", "/api/training/releases")):
+                if not self.local_settings_request():
+                    return self.json({"error": "工作台只接受同源本地请求。"}, 403)
+                from . import split_registry, training_jobs
+                if route == "/api/training/releases":
+                    return self.json(training_jobs.releases(catalog))
+                if match := re.fullmatch(r"/api/training/releases/([1-9]\d{0,9})\.json", route):
+                    from .training_release import json_bytes
+                    data = split_registry.manifest(catalog, int(match[1]))
+                    return self.send_bytes(json_bytes(data), "application/json", filename=f"release-{match[1]}.json")
+                if match := re.fullmatch(r"/api/training/jobs/([a-f0-9]{64})", route):
+                    return self.json(training_jobs.status(catalog, match[1]))
+                if match := re.fullmatch(r"/api/training/jobs/([a-f0-9]{64})/([1-9]\d{0,7})\.zip", route):
+                    handle, size, name = training_jobs.download(catalog, match[1], int(match[2]))
+                    with handle:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/zip")
+                        self.send_header("Content-Length", str(size))
+                        self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                        self.send_header("Cache-Control", "no-store")
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        self.end_headers()
+                        try:
+                            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+                        except (ConnectionError, TimeoutError):
+                            self.close_connection = True
+                        return
             if match := re.fullmatch(r"/api/perception/([\w-]+)/([a-f0-9]{64})(?:/([a-z.-]+))?", route):
                 from . import perception
                 cid, sha, name = match.groups()
@@ -709,7 +749,8 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             target = urlsplit(self.path)
             route = target.path
-            if route in ("/api/frame-annotations/policy", "/api/jobs/control") and not self.local_settings_request(writing=True):
+            if route in ("/api/frame-annotations/policy", "/api/jobs/control",
+                         "/api/training/jobs", "/api/training/jobs/control") and not self.local_settings_request(writing=True):
                 return self.json({"error": "工作台只接受同源本地请求。"}, 403)
             if route in SETTINGS_WRITES:
                 if not self.local_settings_request(writing=True):
@@ -805,6 +846,11 @@ class LabHandler(BaseHTTPRequestHandler):
         if route == "/api/training/dense-review":
             from . import training_export
             return self.json(training_export.save_dense_review(catalog, data))
+        if route in ("/api/training/jobs", "/api/training/jobs/control"):
+            from . import training_jobs
+            if route.endswith("/control"):
+                return self.json(training_jobs.control(catalog, data))
+            return self.json(training_jobs.submit(catalog, data), 202)
         if route in {"/api/training/preflight", "/api/training/export"}:
             from . import training_export
             if route.endswith("/preflight"):

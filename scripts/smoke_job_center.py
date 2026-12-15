@@ -47,7 +47,7 @@ def exercise(browser, url, folder, release, calls):
     page.locator('[data-jc=mode][data-value=eco]').click()
     expect(page.locator('[data-jc=mode][data-value=eco]')).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".jc-slots small")).to_have_text("/ 1")
-    page.locator(".jc summary").click()
+    page.locator(".jc-resource-card summary").click()
     expect(page.locator('[data-jc=resume]')).to_have_count(1)
     if folder:
         page.locator("#toast.show").wait_for(state="detached")
@@ -65,7 +65,7 @@ def exercise(browser, url, folder, release, calls):
     expect(page.locator('.jc-step[data-state=cancelled]')).to_have_count(2)
     page.reload()
     expect(page.locator('[data-jc=mode][data-value=eco]')).to_have_attribute("aria-pressed", "true")
-    page.locator(".jc summary").click()
+    page.locator(".jc-resource-card summary").click()
     page.locator('[data-jc=resume]').click()
     expect(page.locator('[data-jc=pause]')).to_have_count(4)
     page.locator('[data-jc=mode][data-value=auto]').click()

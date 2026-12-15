@@ -8,17 +8,17 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 import numpy as np
 from PIL import Image, ImageOps
 
-from . import hud_annotations, human_review, perception, pixel_labels
+from . import hud_annotations, human_review, perception, pixel_labels, split_registry
 from .catalog import RevisionConflict, SINGLE_FRAME_KINDS, digest, reference_objects, visible_image_key
 from .case_review import public_reviews
 from .layout import _render_lock
-from .training_release import accepted_fields, assign_splits, json_bytes
+from .training_release import accepted_fields, json_bytes
 from .workflow import write_json
 
 
 SCHEMA = "razerimagelab.purpose-dataset"
 PURPOSES = {"detection", "hud_ocr", "depth", "segmentation", "edit_pairs"}
-MAX_EXPORT_BYTES = 384 * 1024**2  # Release memory progressively, limit the final in-memory HTTP response.
+MAX_EXPORT_BYTES = 384 * 1024**2  # Uncompressed sample bytes per volume, excluding the manifest.
 
 
 def _receipt_path(catalog, cid, sha, kind):
@@ -290,13 +290,37 @@ def _dense(catalog, pair, sha, purpose):
     return labels, assets, None if record else view
 
 
-def _lineage(pair, sha, labels):
+def _pixel_tags(labels, assets):
+    """Use the displayed pixels, including dimensions, independently of file encoding."""
+    tags = set()
+    for frame in (labels, labels.get("before")):
+        if frame:
+            (width, height), key = visible_image_key(BytesIO(assets[frame["image"]]))
+            tags.add(f"pixels:{width}x{height}:{key}")
+    return tags
+
+
+def _lineage(catalog, pair, sha, labels, assets):
     data = pair.data
-    tags = {"rgb:" + sha}
+    # Keep byte hashes for version checks and existing registry pins. A re-encoded
+    # image or an edit of the same visible source must also share its split.
+    tags = {"rgb:" + sha, *_pixel_tags(labels, assets)}
     if scene := data.get("scene_group"):
         tags.add("group:" + scene)
-    if data.get("parent_case_id"):
-        tags.add("case:" + data["parent_case_id"])
+    parent = data.get("parent_case_id")
+    seen = {data["id"]}
+    while parent:
+        if parent in seen:
+            raise ValueError("图像版本关系存在循环。")
+        seen.add(parent)
+        tags.add("case:" + parent)
+        try:
+            ancestor = catalog.get(parent).data
+        except (KeyError, FileNotFoundError):
+            break  # Imported data may reference an external source.
+        if ancestor.get("after_sha256"):
+            tags.add("rgb:" + ancestor["after_sha256"])
+        parent = ancestor.get("parent_case_id")
     tags.add("case:" + data["id"])
     origin = data.get("generation") or data.get("generation_origin") or {}
     for value in ((origin.get("reference") or {}).get("sha256"), origin.get("image_sha256"),
@@ -352,7 +376,7 @@ def _sample(catalog, pair, purpose):
         labels.update(extra)
         assets.update(images)
     assets["annotations.json"] = json_bytes(labels)
-    sample = {"case_id": cid, "image_sha256": sha, "lineage": _lineage(pair, sha, labels),
+    sample = {"case_id": cid, "image_sha256": sha, "lineage": _lineage(catalog, pair, sha, labels, assets),
               "files": {k: digest(v) for k, v in assets.items()}}
     return sample, labels, assets, review_view
 
@@ -377,12 +401,35 @@ def _member(archive, name, raw):
     archive.writestr(ZipInfo(name, (1980, 1, 1, 0, 0, 0)), raw, compress_type=ZIP_DEFLATED, compresslevel=1)
 
 
-def _evaluate(catalog, params, archive=None):
-    ids = _selection(catalog, params, archive is not None)
+def _volumes(rows, samples):
+    """Keep each family together where possible. Never split an individual sample."""
+    sizes = {r["case_id"]: r["asset_bytes"] for r in rows if r["eligible"]}
+    families = {}
+    for sample in samples:
+        families.setdefault(sample["lineage_group"], []).append(sample["case_id"])
+    plan, volumes = {}, []
+    for group in families.values():
+        family_size = sum(sizes[cid] for cid in group)
+        start_new = family_size <= MAX_EXPORT_BYTES
+        for cid in group:
+            needed = family_size if start_new else sizes[cid]
+            if not volumes or volumes[-1]["asset_bytes"] + needed > MAX_EXPORT_BYTES:
+                volumes.append({"number": len(volumes) + 1, "asset_bytes": 0, "count": 0})
+            start_new = False
+            plan[cid] = len(volumes)
+            volumes[-1]["asset_bytes"] += sizes[cid]
+            volumes[-1]["count"] += 1
+    return plan, volumes
+
+
+def _evaluate(catalog, params, exporting=False, checkpoint=None):
+    ids = _selection(catalog, params, exporting)
     purpose = params["purpose"]
     rows, samples = [], []
     total_bytes = 0
     for cid in ids:
+        if checkpoint:
+            checkpoint()
         row = {"case_id": cid, "eligible": False, "reasons": [], "field_count": 0, "object_count": 0}
         rows.append(row)
         try:
@@ -400,6 +447,11 @@ def _evaluate(catalog, params, archive=None):
         except (ValueError, OSError, BadZipFile) as exc:
             row["reasons"] = [str(exc)]
             continue
+        row["asset_bytes"] = sum(map(len, assets.values()))
+        if row["asset_bytes"] > MAX_EXPORT_BYTES:
+            row["reasons"] = ["单个样本超过每卷素材上限，请缩小此样本后重新预检。"]
+            continue
+        total_bytes += row["asset_bytes"]
         samples.append(sample)
         row.update(eligible=True, image_sha256=sample["image_sha256"], label_digest=sample["files"]["annotations.json"])
         if review_view:
@@ -415,21 +467,19 @@ def _evaluate(catalog, params, archive=None):
                        before_object_state=labels["before"]["state"], after_object_state=labels["after"]["state"],
                        object_count=len(labels["after"]["objects"]), instruction=labels["instruction"],
                        visual_status=labels["visual_status"])
-        if archive is not None:
-            total_bytes += sum(map(len, assets.values()))
-            if total_bytes > MAX_EXPORT_BYTES:
-                raise ValueError("所选训练数据超过单包大小限制，请减少本次选择的图像。")
-            for name, raw in assets.items():
-                _member(archive, f"samples/{cid}/{name}", raw)
-    assign_splits(samples)
+    registry = split_registry.plan(catalog, samples)
+    assignment, volumes = _volumes(rows, samples)
     by_id = {s["case_id"]: s for s in samples}
     for row in rows:
         if sample := by_id.get(row["case_id"]):
-            row.update(split=sample["split"], lineage_group=sample["lineage_group"])
+            row.update(split=sample["split"], lineage_group=sample["lineage_group"],
+                       volume=assignment[row["case_id"]])
     pack = catalog.dataset.name if catalog.root_catalog else "base"
     report = {"purpose": purpose, "pack": pack, "total": len(ids), "accepted": len(samples),
-              "excluded": len(ids) - len(samples), "rows": rows}
+              "excluded": len(ids) - len(samples), "rows": rows, "volumes": volumes,
+              "asset_bytes": total_bytes, "volume_limit": MAX_EXPORT_BYTES}
     report["preflight_id"] = digest(json_bytes([SCHEMA, 1, report, samples]))
+    report["registry"] = registry  # A successful replay must not change the preflight ID.
     return report, samples
 
 
@@ -437,23 +487,52 @@ def preflight(catalog, params):
     return _evaluate(catalog, params)[0]
 
 
-def build(catalog, params):
+def checked_plan(catalog, params, checkpoint=None):
     token = params.get("preflight_id")
     if not isinstance(token, str) or not re.fullmatch("[0-9a-f]{64}", token):
         raise ValueError("请先运行导出预检。")
-    out = BytesIO()
-    with ZipFile(out, "w", compression=ZIP_DEFLATED, compresslevel=1) as archive:
-        report, samples = _evaluate(catalog, params, archive)
-        if report["preflight_id"] != token:
-            raise RevisionConflict("图像、审核或标注已变化，请重新预检。")
-        if not samples:
-            raise ValueError("没有满足此用途的样本。")
-        manifest = {"schema": SCHEMA, "schema_version": 1, "purpose": params["purpose"], "preflight_id": token,
-                    "pack": report["pack"], "samples": samples, "excluded": [r for r in report["rows"] if not r["eligible"]]}
+    report, samples = _evaluate(catalog, params, exporting=True, checkpoint=checkpoint)
+    if report["preflight_id"] != token:
+        raise RevisionConflict("图像、划分、审核或标注已变化，请重新预检。")
+    if not samples:
+        raise ValueError("没有满足此用途的样本。")
+    return report, samples
+
+
+def volume_manifest(report, samples, number):
+    members = {r["case_id"] for r in report["rows"] if r.get("volume") == number}
+    return {"schema": SCHEMA, "schema_version": 1, "purpose": report["purpose"],
+            "preflight_id": report["preflight_id"], "pack": report["pack"],
+            "volume": number, "volume_count": len(report["volumes"]),
+            "samples": [s for s in samples if s["case_id"] in members],
+            "excluded": [r for r in report["rows"] if not r["eligible"]]}
+
+
+def write_volume(catalog, destination, manifest, checkpoint=None):
+    with ZipFile(destination, "w", compression=ZIP_DEFLATED, compresslevel=1) as archive:
+        for expected in manifest["samples"]:
+            if checkpoint:
+                checkpoint()
+            cid = expected["case_id"]
+            current, _, assets, _ = _sample(catalog, catalog.get(cid), manifest["purpose"])
+            if any(expected[k] != v for k, v in current.items()):
+                raise RevisionConflict("预检后样本已变化，请重新预检。")
+            for name, raw in assets.items():
+                _member(archive, f"samples/{cid}/{name}", raw)
         _member(archive, "manifest.json", json_bytes(manifest))
+
+
+def build(catalog, params):
+    """Compatibility endpoint for clients expecting a single in-memory ZIP."""
+    report, samples = checked_plan(catalog, params)
+    if len(report["volumes"]) > 1:
+        raise ValueError("所选训练数据需要分卷，请使用工作台后台导出。")
+    out = BytesIO()
+    write_volume(catalog, out, volume_manifest(report, samples, 1))
     raw = out.getvalue()
     verify_archive(raw)
-    return raw, f"training-{params['purpose']}-{token[:12]}.zip"
+    split_registry.publish(catalog, samples, report)
+    return raw, f"training-{params['purpose']}-{report['preflight_id'][:12]}.zip"
 
 
 def _read_image(raw):
@@ -522,7 +601,7 @@ def verify_archive(raw):
 
 def _read_archive(raw):
     counts = {"samples": 0, "pairs": 0, "fields": 0, "objects": 0}
-    with ZipFile(BytesIO(raw)) as archive:
+    with ZipFile(BytesIO(raw) if isinstance(raw, (bytes, bytearray, memoryview)) else raw) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         purpose = manifest["purpose"]
         if manifest["schema"] != SCHEMA or manifest["schema_version"] != 1 or purpose not in PURPOSES:
@@ -554,6 +633,15 @@ def _read_archive(raw):
             if any(digest(v) != sample["files"][n] for n, v in files.items()):
                 raise ValueError("训练数据摘要不一致。")
             labels = json.loads(files["annotations.json"])
+            # Old releases have no pixel tags. Check real pixels across their
+            # samples too, without modifying the archived manifest.
+            pixels = _pixel_tags(labels, files)
+            declared = {tag for tag in sample["lineage"] if tag.startswith("pixels:")}
+            if declared and declared != pixels:
+                raise ValueError("训练样本的显示像素与来源指纹不一致。")
+            for tag in pixels:
+                if splits.setdefault(tag, sample["split"]) != sample["split"]:
+                    raise ValueError("相同显示像素被分配到不同子集。")
             img = files[labels["image"]]
             size = list(_read_image(img).size)
             if (labels["case_id"] != cid or labels["image_sha256"] != digest(img)

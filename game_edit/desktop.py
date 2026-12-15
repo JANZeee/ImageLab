@@ -40,6 +40,25 @@ def port_number(value):
     return port
 
 
+def launch_target(args):
+    """Keep a local installation on its existing workspace, even after an upgrade."""
+    if not (args.runs_dir or args.dataset or os.getenv("RAZERIMAGELAB_DATA_DIR")
+            or os.getenv("RAZERIMAGELAB_SETTINGS_DIR")):
+        profile = user_runs().parent / "workbench.json"
+        if profile.is_file():
+            config = json.loads(profile.read_text(encoding="utf-8-sig"))
+            if not isinstance(config, dict) or not all(
+                isinstance(config.get(k), str) for k in ("runs_dir", "dataset")
+            ):
+                raise ValueError(f"Invalid workspace configuration: {profile}")
+            runs, dataset = Path(config["runs_dir"]), Path(config["dataset"])
+            if not (runs.is_absolute() and dataset.is_absolute() and runs.is_dir()
+                    and (dataset / "pairs.json").is_file()):
+                raise ValueError(f"Saved workspace unavailable. Check {profile} before opening ImageLab.")
+            return dataset, runs, DEFAULT_WORKBENCH_PORT if args.port is None else args.port
+    return args.dataset or default_dataset(), args.runs_dir or user_runs(), args.port
+
+
 def same_workbench(port, identity, dataset_id):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=0.6)
     try:
@@ -47,7 +66,7 @@ def same_workbench(port, identity, dataset_id):
         response = connection.getresponse()
         if response.status != 200:
             return False
-        body = json.loads(response.read(4097))
+        body = json.loads(response.read(16385))
         with runtime_snapshot():
             matches = isinstance(body, dict) and all(body.get(key) == value for key, value in {
                 "app": PRODUCT_NAME, "version": __version__, "status": "ok", "agent_policy": "multi-provider-v2",
@@ -121,7 +140,12 @@ def open_server(catalog, requested_port):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog=PRODUCT_NAME, description="Open the local game image workbench.")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["workspace"]:
+        from .workspace_backup import main as workspace
+        return workspace(argv[1:])
+    parser = argparse.ArgumentParser(prog=PRODUCT_NAME, description="Open the local game image workbench.",
+                                     epilog="Offline backups: use %(prog)s workspace --help.")
     parser.add_argument("--version", action="version", version=f"{PRODUCT_NAME} {__version__}")
     parser.add_argument("--port", type=port_number, help="Local port (0 for any free port).")
     parser.add_argument("--no-browser", action="store_true", help="Print the address without opening a tab.")
@@ -135,12 +159,13 @@ def main(argv=None):
 
         return configure_gemini()
     try:
-        catalog = Catalog(args.dataset or default_dataset(), args.runs_dir or user_runs())
+        dataset, runs, requested_port = launch_target(args)
+        catalog = Catalog(dataset, runs)
         catalog.entries()
         catalog.runs.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryFile(dir=catalog.runs):
             pass
-        server, port = open_server(catalog, args.port)
+        server, port = open_server(catalog, requested_port)
         url = f"http://127.0.0.1:{port}/"
         print(f"{PRODUCT_NAME} {__version__}  {url}", flush=True)
         try:

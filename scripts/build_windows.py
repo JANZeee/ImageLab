@@ -41,7 +41,10 @@ def notices(app):
     store = app / "licenses"
     store.mkdir(exist_ok=True)
     shutil.copyfile(Path(sys.base_prefix) / "LICENSE.txt", store / "Python.txt")
-    for name in ("pillow", "imageio-ffmpeg", "numpy", "onnxruntime", "protobuf", "packaging", "flatbuffers", "pyinstaller"):
+    names = ["pillow", "imageio-ffmpeg", "numpy", "onnxruntime", "protobuf", "packaging", "flatbuffers", "pyinstaller"]
+    if (app / "_internal/cv2").is_dir():
+        names.append("opencv-python-headless")
+    for name in names:
         dist = metadata.distribution(name)
         for item in dist.files or []:
             if item.name.lower().startswith(("license", "copying", "thirdpartynotice", "notice")):
@@ -86,10 +89,9 @@ def build():
             "--add-data", f"{data}:datasets", str(ROOT / "scripts/desktop_entry.py"),
         ], check=True, cwd=ROOT)
     app = BUILD / "release" / PRODUCT_NAME
-    readme = (ROOT / "docs/windows-workbench.md").read_text(encoding="utf-8")
-    (app / "README.md").write_text(readme.replace("](../datasets/", "](_internal/datasets/"), encoding="utf-8")
-    (app / "scripts").mkdir(exist_ok=True)
-    shutil.copyfile(ROOT / "scripts/generate_scene_trials.py", app / "scripts/generate_scene_trials.py")
+    shutil.copyfile(ROOT / "docs/windows-workbench.md", app / "README.md")
+    for name in ("workspace-backup.zh-CN.md", "worker-health.zh-CN.md", "split-registry.zh-CN.md"):
+        shutil.copyfile(ROOT / "docs" / name, app / name)
     notices(app)
     output = DIST / f"{PRODUCT_NAME}-{__version__}-windows-x64.zip"
     temporary = output.with_suffix(".zip.tmp")

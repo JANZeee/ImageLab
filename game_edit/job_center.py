@@ -51,7 +51,7 @@ def _step(row, paused, titles):
 
 
 def overview(catalog):
-    from . import job_history
+    from . import job_history, training_jobs, worker_health
 
     root = catalog.root_catalog or catalog
     queue = catalog.job_queue
@@ -63,7 +63,8 @@ def overview(catalog):
     entries.extend(render_jobs.list_jobs(catalog, paused, titles))
     entries.extend(video_jobs.list_jobs(catalog))
     entries.sort(key=lambda item: (item["state"] not in {"running", "cancelling", "queued"}, -item["updated"]))
-    return {"jobs": entries, "paused": paused, "resources": resource_scheduler.snapshot(root.runs)}
+    return {"jobs": entries, "paused": paused, "resources": resource_scheduler.snapshot(root.runs),
+            "worker_health": worker_health.snapshot(catalog), "exports": training_jobs.recent(catalog)}
 
 
 def _retry(catalog, run_id):
