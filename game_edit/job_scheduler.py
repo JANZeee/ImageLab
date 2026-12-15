@@ -346,7 +346,8 @@ def _drain(root, lane, stop):
 
 
 class Worker:
-    def __init__(self, root, lane):
+    def __init__(self, root, lane, drain=_drain):
+        self.drain = drain
         self.root = root
         self.lane = lane
         self.stop = threading.Event()
@@ -362,7 +363,7 @@ class Worker:
                 lock.parent.mkdir(parents=True, exist_ok=True)
                 with _render_lock(lock):
                     self.wake = self.root.job_queue.events[self.lane]
-                    _drain(self.root, self.lane, self.stop)
+                    self.drain(self.root, self.lane, self.stop)
             except RevisionConflict:
                 pass  # A second workbench is already handling this lane.
             except (OSError, sqlite3.Error, RuntimeError, ValueError) as exc:

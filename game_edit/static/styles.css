@@ -2756,6 +2756,22 @@ dialog:has(#human-review) .dialog-main { padding: 0; }
 /* Task center */
 .jc, .jc * { box-sizing:border-box; }
 .jc { font-size:.85rem; line-height:1.45; }
+.dialog-head:has(.jc-wait) { flex-wrap:wrap; }
+dialog:has(.jc-wait) [data-act=dismiss] { display:none; }
+.jc-wait { display:flex; align-items:center; justify-content:space-between; flex-basis:100%; gap:14px; font-size:.81rem; color:var(--muted); }
+.jc-transfer { display:inline-flex; align-items:center; gap:7px; font:inherit; color:var(--green-soft); border:1px solid #385738; padding:6px 10px; white-space:nowrap; border-radius:8px; background:#253626; cursor:pointer; }
+.jc-transfer:hover { border-color:var(--green); }
+.jc-integrity { font-size:.86rem; }
+.jc-integrity-summary { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:16px; }
+.jc-integrity-summary code { overflow:hidden; text-overflow:ellipsis; color:var(--muted); }
+.jc-integrity-summary strong { white-space:nowrap; }
+.jc-check { display:grid; grid-template-columns:1fr 1fr 82px; padding:11px 0; align-items:center; gap:8px; border-top:1px solid var(--line-soft); }
+.jc-check small { margin-left:8px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.jc-check span+span, .jc-check b { text-align:right; color:var(--muted); font-size:.8rem; }
+.jc-integrity p { margin:12px 0 0; color:var(--faint); font-size:.78rem; }
+.jc-integrity [data-status=passed] b, .jc-integrity strong[data-status=passed] { color:var(--green-soft); }
+.jc-integrity [data-status=review] b, .jc-integrity strong[data-status=review] { color:#f4c277; }
+.jc-integrity [data-status=failed] b, .jc-integrity strong[data-status=failed] { color:#ffac90; }
 .jc button, .jc-sync button { font:inherit; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:7px; color:var(--muted); border:1px solid transparent; background:none; padding:6px 10px; border-radius:7px; transition:color .15s, background-color .15s, border-color .15s; }
 .jc button:hover:not(:disabled), .jc-sync button:hover { color:var(--text); background:#2b302c; }
 .jc button:disabled { opacity:.48; cursor:default; }
@@ -2802,6 +2818,9 @@ dialog:has(#human-review) .dialog-main { padding: 0; }
 .jc-list { display:grid; gap:10px; }
 .jc-item { min-width:0; overflow:hidden; background:#141715; border-color:var(--line-soft); }
 .jc-item-heading, .jc .jc-disclose, .jc-open, .jc-type, .jc-status, .jc-pages { display:flex; align-items:center; gap:10px; }
+.jc button[data-check=passed] { color:var(--green-soft); }
+.jc button[data-check=review] { color:#f4c277; }
+.jc button[data-check=failed] { color:#ffac90; }
 .jc-item-heading { padding:9px 18px 9px 10px; min-height:59px; background:var(--panel); }
 .jc .jc-disclose { flex:1; justify-content:flex-start; min-width:0; color:var(--text); text-align:left; }
 .jc-disclose svg { color:var(--faint); }
@@ -2810,7 +2829,7 @@ dialog:has(#human-review) .dialog-main { padding: 0; }
 .jc-disclose strong { font-weight:610; font-size:.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .jc-version { font-size:.68rem; padding:1px 6px; border:1px solid var(--line); border-radius:5px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .jc time { margin:0 12px; font-size:.74rem; font-variant-numeric:tabular-nums; color:var(--faint); }
-.jc .jc-stop-all { font-size:.75rem; color:var(--muted); }
+.jc .jc-stop-all, .jc [data-jc=integrity] { font-size:.75rem; color:var(--muted); }
 .jc-open { font-size:.78rem; gap:6px; font-weight:550; color:var(--green-soft); text-decoration:none; padding:5px 0; }
 .jc-open:hover { color:var(--green); }
 .jc-steps { padding:0 20px 0 53px; }

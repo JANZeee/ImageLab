@@ -186,7 +186,7 @@ with _render_lock(runs / 'worker-locks' / 'annotations.lock'):
         with LabServer(0, fresh) as lab:
             lab.start_workers()
             lab.start_workers()
-            self.assertEqual(len(lab._workers), 5)
+            self.assertEqual(len(lab._workers), 6)
             leaders = [w for w in lab._workers if isinstance(w, scheduler.Worker)]
             self.wait(lambda: all(w.wake is not None for w in leaders))
             self.assertTrue(fresh.job_queue.path.is_file())

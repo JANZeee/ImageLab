@@ -548,8 +548,8 @@ def start_worker(root):
     return start(root, "perception")
 
 
-def import_frame(z, manifest, directory):
-    """Validate the dense arrays against the same RGB before publishing an imported pack."""
+def import_frame(z, manifest, directory=None):
+    """Validate dense arrays against the same RGB. Without a directory this only reads."""
     cid, sha = manifest["case_id"], manifest["after_sha256"]
     _validate_case_id(cid, set())
     w, h = manifest["width"], manifest["height"]
@@ -606,7 +606,7 @@ def import_frame(z, manifest, directory):
                     ids[name] = arr
                 else:
                     im.load()
-            if name == "rgb.png":
+            if name == "rgb.png" and directory is not None:
                 (directory / name).write_bytes(raw)
         elif name == "depth.npy":
             stream = BytesIO(raw)
@@ -647,7 +647,8 @@ def import_frame(z, manifest, directory):
         covered = ~valid
     if (labels["case_id"] != cid or labels["image_sha256"] != sha or ((hud != 0) & (hud != 255)).any()
             or (depth_values is not None and (not np.isnan(depth_values[covered]).all()
-                                              or not np.isfinite(depth_values[~covered]).all()))):
+                                              or not np.isfinite(depth_values[~covered]).all()
+                                              or not depth_values[~covered].any()))):
         raise ValueError("标签或深度有效区域与成图不符。")
     sem = ids.get("semantic.png")
     game_taxonomy = manifest.get("page_perception_revision") == PAGE_PERCEPTION_REVISION
@@ -659,7 +660,7 @@ def import_frame(z, manifest, directory):
             if (manifest.get("segmentation", {}).get("taxonomy") != "game-world-v1" or "world_scope" not in labels
                     or any(k not in names or item.get("name") != names[k] for k,item in labels["semantic_classes"].items())):
                 raise ValueError("游戏语义类别与词表或定位证据不符。")
-    if sem is not None and (sem[covered].any() or (not game_taxonomy and sem.max() > 133)
+    if sem is not None and (not sem.any() or sem[covered].any() or (not game_taxonomy and sem.max() > 133)
             or set(map(str, np.unique(sem[sem > 0]))) != set(labels["semantic_classes"])):
         raise ValueError("分割像素与类别不一致。")
     if "instances.png" in ids:

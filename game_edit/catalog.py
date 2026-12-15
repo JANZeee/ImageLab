@@ -412,21 +412,26 @@ class Catalog:
                     mask_sha256=digest(mask),
                     mask_evidence="predeclared_region",
                 )
-            # Publish the pending inspection with the frame so a server restart
-            # cannot lose the job, including intermediate model-generated versions.
+            # A render journal defers model work until the final case is selected.
+            # Legacy callers keep their crash-safe markers inside the case bundle.
+            from .job_progress import render_journal
+            journal = render_journal.get()
             marker = None
             kind = record.get("source_kind")
             # A task upload is already the selected image. Generated candidates
             # become eligible only after the workbench selects its final result.
-            if kind == "screenshot" and record.get("task_input_sha256"):
+            if journal is None and kind == "screenshot" and record.get("task_input_sha256"):
                 (bundle / FRAME_REQUEST).write_text(record["after_sha256"], encoding="ascii")
             if (kind in {"generated_scene", "model_edit"} or record.get("editor_provider") in {"gemini", "openai"}
                     or kind == "local_inpaint"):
                 record["hud_digit_audit_scheduled"] = True
-                from .hud_digit_audit import MEMORY_PENDING, PENDING, frame_memory
-                marker = MEMORY_PENDING if frame_memory(record) else PENDING
-                (bundle / marker).write_text(record["after_sha256"], encoding="ascii")
+                if journal is None:
+                    from .hud_digit_audit import MEMORY_PENDING, PENDING, frame_memory
+                    marker = MEMORY_PENDING if frame_memory(record) else PENDING
+                    (bundle / marker).write_text(record["after_sha256"], encoding="ascii")
             write_json(bundle / "case.json", record)
+            if journal is not None:
+                journal.publishing(cid, record["after_sha256"])
             publish_path(bundle, self.imports / cid)
         if marker:
             from .job_scheduler import notify

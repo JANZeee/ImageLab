@@ -9,6 +9,15 @@ class Cancelled(Exception):
     """The scheduler requested a stop before the next costly or publishing step."""
 
 
+# Only a queued image producer installs this context. Synchronous callers,
+# CLI edits and model adapters do not need to import the worker or HTTP server.
+render_journal = ContextVar("render_journal", default=None)
+
+
+class MissingModel(ValueError):
+    """Failed before creating a provider receipt or submitting a draw."""
+
+
 _observer = ContextVar("image_job_observer", default=None)
 
 

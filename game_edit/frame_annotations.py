@@ -760,6 +760,13 @@ def export(catalog, cid, sha):
         if row["category"] in people_plan.CATEGORIES:
             people_yolo.append(line)
     manifest = {k: v for k, v in result.items() if k not in {"ocr", "players", "targets","vehicles"}}
+    # Legacy people-plan receipts predate these manifest fields. Bind missing
+    # fields to the verified source, but never overwrite a conflicting identity.
+    manifest.setdefault("case_id", cid)
+    manifest.setdefault("image_sha256", sha)
+    manifest.setdefault("coordinate_system", COORDINATES)
+    if manifest["case_id"] != cid or manifest["image_sha256"] != sha:
+        raise RevisionConflict("自动标注与图像版本不一致。")
     targets = result.get("targets")
     if targets:
         manifest.update(targets="targets.json", target_yolo_available=targets["yolo_available"],
@@ -815,4 +822,7 @@ def export(catalog, cid, sha):
         if manifest["yolo_available"]:
             archive.writestr("yolo/classes.txt", "player\n")
             archive.writestr("yolo/labels/image.txt", "\n".join(yolo) + "\n" if yolo else "")
-    return out.getvalue()
+    from .dataset_integrity import verify_frame_archive
+    bundle = out.getvalue()
+    verify_frame_archive(bundle)
+    return bundle

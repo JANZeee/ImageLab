@@ -2,6 +2,7 @@
 
 import errno
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -15,20 +16,40 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from . import PRODUCT_NAME, __version__, workspace_id
-from . import agent_settings, hud_annotations, hud_reader, human_review, layout, scene_generation, tasks, video_generation
+from . import (
+    PRODUCT_NAME,
+    __version__,
+    agent_settings,
+    hud_annotations,
+    hud_reader,
+    human_review,
+    layout,
+    render_jobs,
+    scene_generation,
+    tasks,
+    video_generation,
+    workspace_id,
+)
 from .case_review import check_case, public_reviews
 from .catalog import Catalog, RevisionConflict, clean_text, digest
 from .challenge import latest_challenge, run_challenge
 from .experiment import get_experiment, list_experiments, run_experiment
-from .gemini import GeminiError, edit_image
-from .model_policy import gemini_key as api_key, image_key, provider_for
 from .gameplay_sources import supported_games
+from .gemini import GeminiError, edit_image
 from .grounding import STRATEGIES
 from .images import as_png, compare_pixels, publish_bytes
+from .job_progress import Cancelled, MissingModel, render_journal
+from .model_policy import (
+    agent_models,
+    image_key,
+    image_model,
+    model_profile,
+    provider_for,
+    vision_model,
+)
+from .model_policy import gemini_key as api_key
 from .people_annotations import annotate_people, detection_bundle, public_with_people
 from .review import review_edit
-from .model_policy import agent_models, image_model, model_profile, vision_model
 from .workflow import EditTools, RunError, run_edit
 
 STATIC = Path(__file__).with_name("static")
@@ -60,10 +81,10 @@ class EditAttemptClosed(RevisionConflict):
     """The prior attempt is no longer running and no image is available to recover."""
 
 
-def gemini_edit(catalog: Catalog, payload: dict) -> dict:
+def gemini_edit(catalog: Catalog, payload: dict, *, recover_only=False) -> dict:
     key = image_key("edit", api_key)
     if not key and "request_id" not in payload:
-        raise ValueError("请在 API 与模型设置中配置图像和视觉模型。")
+        raise MissingModel("请在 API 与模型设置中配置图像和视觉模型。")
     if payload.get("provider", "gemini") not in ("gemini", provider_for(image_model("edit"))):
         raise ValueError("请选择已配置的图像编辑服务。")
     if payload.get("review", True) is not True:
@@ -77,6 +98,8 @@ def gemini_edit(catalog: Catalog, payload: dict) -> dict:
     intent = clean_text(payload.get("instruction"), "编辑指令")
     source = catalog.edit_source(payload)
     if "request_id" not in payload:
+        if recover_only:
+            raise render_jobs.Uncertain()
         return _new_edit(catalog, source, intent, with_people, tools)
     token = payload["request_id"]
     if not isinstance(token, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", token):
@@ -104,8 +127,10 @@ def gemini_edit(catalog: Catalog, payload: dict) -> dict:
             if not (run / "edited.png").is_file():
                 raise EditAttemptClosed("上次编辑没有可恢复的成图。再次提交会发起新的模型调用。")
             return _publish_edit(catalog, source, intent, with_people, run, record["model"], record["reviewer"], cid)
+        if recover_only:
+            raise render_jobs.Uncertain()
         if not key:
-            raise ValueError("请在 API 与模型设置中配置图像和视觉模型。")
+            raise MissingModel("请在 API 与模型设置中配置图像和视觉模型。")
         record = {"input_sha256": signature, "case_id": "local-" + uuid4().hex, "run_id": uuid4().hex,
                   "model": model, "reviewer": reviewer}
         publish_bytes(json.dumps(record).encode(), path)
@@ -121,6 +146,11 @@ def _new_edit(catalog, source, intent, with_people, tools, record=None):
     try:
         run, _ = run_edit(source.pixels, source.mime, intent, tools=tools, runs_dir=catalog.runs, **options)
     except RunError as exc:
+        if record and isinstance(exc.__cause__, Cancelled):
+            # Keep the paid pixels visible on the cancelled row. A later explicit
+            # resume runs only the missing check and downstream annotation steps.
+            return _publish_edit(catalog, source, intent, False, exc.run_dir, tools.editor_name,
+                                 tools.reviewer_name, record["case_id"], "已取消后续审查。")
         if record and exc.stage == "edit" and not (exc.run_dir / "edited.png").is_file():
             reason = str(exc.__cause__) if isinstance(exc.__cause__, GeminiError) else "编辑中断，未取得可恢复的成图。"
             raise EditAttemptClosed(reason.rstrip("。 ") + "。再次提交会发起新的模型调用。") from exc
@@ -176,6 +206,8 @@ def _publish_edit(catalog, source, intent, with_people, run, model, reviewer, ca
         allow_resize=True, case_id=case_id,
     )
     if with_people:
+        if journal := render_journal.get():
+            journal.progress("checking", case)
         # A detector failure can be retried against the saved image without another paid edit.
         try:
             return annotate_people(catalog, {"case_id": case["id"], "after_sha256": case["after_sha256"]})
@@ -211,7 +243,7 @@ class LabServer(ThreadingHTTPServer):
         if self._workers:
             return
         try:
-            for service in (hud_digit_audit, frame_annotations, perception, video_generation, video_annotations):
+            for service in (hud_digit_audit, frame_annotations, perception, video_generation, video_annotations, render_jobs):
                 self._workers.append(service.start_worker(self.catalog))
         except BaseException:
             self._stop_workers()
@@ -297,27 +329,9 @@ class LabHandler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def published_frame(self, catalog, response, status=201):
-        """Queue annotations against the final image selected by a workbench write."""
-        from . import frame_annotations, job_scheduler, perception
-        case = response["case"]
-        if not (case.get("id") and case.get("after_sha256")):
-            return self.json(response, status)
-        request = job_scheduler.remember_selection(catalog, case["id"], case["after_sha256"])
-        try:
-            frame_annotations.enqueue(catalog, case["id"], case["after_sha256"])
-        except (ValueError, OSError, RuntimeError) as exc:
-            self.log_error("Automatic annotation enqueue unavailable (%s)", type(exc).__name__)
-            case["frame_annotations_error"] = "图像已保存，暂时无法开始自动标注。"
-        try:
-            response["perception"] = perception.enqueue(catalog, case["id"], case["after_sha256"])
-        except (ValueError, OSError, RuntimeError) as exc:
-            self.log_error("Automatic perception enqueue unavailable (%s)", type(exc).__name__)
-            case["perception_error"] = "图像已保存，暂时无法开始感知标注。"
-        if request and not (case.get("frame_annotations_error") or case.get("perception_error")):
-            job_scheduler.acknowledge(request)
-        return self.json(response, status)
+        return self.json(queue_frame(catalog, response), status)
 
-    def json(self, value: dict, status: int = 200):
+    def prepare_response(self, value, status):
         if (
             status < 300
             and ("case" in value or "cases" in value)
@@ -342,6 +356,10 @@ class LabHandler(BaseHTTPRequestHandler):
                     ):
                         if case.get(field):
                             case[field] += "?pack=" + pack
+        return value
+
+    def json(self, value: dict, status: int = 200):
+        self.prepare_response(value, status)
         body = json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
         self.send_bytes(body, "application/json; charset=utf-8", status)
 
@@ -430,8 +448,9 @@ class LabHandler(BaseHTTPRequestHandler):
             if route == "/api/settings/usage":
                 if not self.local_settings_request():
                     return self.json({"error": "工作台只接受同源本地请求。"}, 403)
-                from . import api_usage
                 import sqlite3
+
+                from . import api_usage
                 params = parse_qs(target.query, keep_blank_values=True)
                 if set(params) - {"period"} or len(params.get("period", [])) > 1:
                     return self.json({"error": "无效的统计周期。"}, 400)
@@ -468,6 +487,17 @@ class LabHandler(BaseHTTPRequestHandler):
                 return video_generation.stream(self, catalog, match[1], match[2])
             if route == "/api/tasks":
                 return self.json({"tasks": tasks.list_tasks(catalog)})
+            if route.startswith("/api/jobs/"):
+                if not self.local_settings_request():
+                    return self.json({"error": "工作台只接受同源本地请求。"}, 403)
+                if match := re.fullmatch(r"/api/jobs/images/([a-f0-9]{32})", route):
+                    value = render_jobs.status(catalog, match[1])
+                    if value.get("result"):
+                        self.prepare_response(value["result"], 200)
+                    return self.json(value)
+                if match := re.fullmatch(r"/api/jobs/integrity/([A-Za-z0-9_-]{1,128})", route):
+                    from . import dataset_integrity
+                    return self.json(dataset_integrity.inspect_case(catalog, match[1]))
             if route == "/api/jobs":
                 if not self.local_settings_request():
                     return self.json({"error": "工作台只接受同源本地请求。"}, 403)
@@ -722,6 +752,13 @@ class LabHandler(BaseHTTPRequestHandler):
                 return self.json({"error": "JSON 嵌套过深。"}, 400)
             if not isinstance(data, dict):
                 raise TypeError("需要 JSON 对象。")
+            if "X-ImageLab-Queue" in self.headers:
+                if not self.local_settings_request(writing=True):
+                    return self.json({"error": "工作台只接受同源本地请求。"}, 403)
+                if self.headers.get_all("X-ImageLab-Queue") != ["1"] or not render_jobs.supported(route):
+                    raise ValueError("该操作不支持排队。")
+                _, catalog = self.selected_catalog()
+                return self.json(render_jobs.submit(catalog, route, data), 202)
             if route in SETTINGS_WRITES:
                 return self.settings(route, data)
             with agent_settings.runtime_snapshot():
@@ -815,24 +852,8 @@ class LabHandler(BaseHTTPRequestHandler):
             result = hud_digit_audit.run(catalog, data["case_id"], data["after_sha256"], retry=True)
             job_scheduler.record_digit_retry(catalog, result)
             return self.json({"report": result})
-        if route == "/api/edits/hud-glyphs":
-            from . import hud_glyph_edit, hud_glyph_inspection
-            recheck = data.pop("recheck", False)
-            if type(recheck) is not bool:
-                raise ValueError("保存后复核需要布尔值。")
-            hud_glyph_inspection.validate_binding(catalog, data)
-            child = hud_glyph_edit.repair(catalog, data)
-            result = {"case": hud_annotations.read_visible(catalog, child)}
-            if recheck:
-                try:
-                    result["report"] = hud_glyph_inspection.inspect(catalog, {
-                        "case_id": child["id"], "after_sha256": child["after_sha256"],
-                        "regions": [{"id": r["id"], "bbox_xyxy": r["bbox_xyxy"], "expected_text": r["text"]}
-                                    for r in child["hud_glyph_edit"]["regions"]]})
-                except (GeminiError, ValueError, OSError, RevisionConflict) as exc:
-                    self.log_error("HUD glyph readback unavailable (%s)", type(exc).__name__)
-                    result["recheck_error"] = "修正版已保存，字符盲读未完成，可在新版本重新校对。"
-            return self.published_frame(catalog, result)
+        if render_jobs.supported(route):
+            return self.published_frame(catalog, process_image(catalog, route, data))
         if route == "/api/generations/plan-preview":
             return self.json(scene_generation.plan_preview(catalog, data))
         if route == "/api/generations/reference-preview":
@@ -912,29 +933,10 @@ class LabHandler(BaseHTTPRequestHandler):
             return self.json({"proposal": layout.propose(catalog, data)})
         if route == "/api/layouts":
             return self.json({"plan": layout.freeze(catalog, data)}, 201)
-        if match := re.fullmatch(r"/api/layouts/([0-9a-f]{32})/render", route):
-            case = layout.execute(catalog, match[1], data,
-                                  api_key=image_key("edit", api_key), model=image_model("edit"))
-            if case.get("editor_provider") in ("gemini", "openai", "compatible"):
-                case = check_case(catalog, case, "review")
-            return self.published_frame(catalog, {"case": hud_annotations.read_visible(catalog, case)})
         if route.startswith("/api/blind/"):
             from . import blind
 
             return blind.handle(self, catalog, route, data)
-        if route == "/api/edits/composite":
-            from .composite import compose_asset
-
-            return self.published_frame(catalog, {"case": hud_annotations.read_visible(catalog, compose_asset(catalog, data))})
-        if route == "/api/edits/remove":
-            from .removal import remove_object
-
-            if data.get("reuse_draw") is True or data.get("provider") == "restore_source":
-                case = remove_object(catalog, data)
-            else:
-                case = remove_object(catalog, data, api_key=image_key("removal", api_key), model=image_model("removal"))
-                case = check_case(catalog, case, "recheck")
-            return self.published_frame(catalog, {"case": hud_annotations.read_visible(catalog, case)})
         if route == "/api/edits/remove/propose":
             from .point_removal import propose
 
@@ -943,13 +945,6 @@ class LabHandler(BaseHTTPRequestHandler):
             from .composite import plan_composite
 
             return self.json({"plan": plan_composite(data)})
-        if route in {"/api/edits/intent", "/api/edits/intent/gemini"}:
-            from .intent import edit_intent
-
-            from .gemini_plan import infer_bar_plan
-            planner = infer_bar_plan if route.endswith("/gemini") else None
-            case = edit_intent(catalog, data, planner=planner)
-            return self.published_frame(catalog, {"case": hud_annotations.read_visible(catalog, case)})
         if route in {"/api/experiments", "/api/challenges"}:
             if not self.server.bench_slot.acquire(blocking=False):
                 return self.json({"error": "有实验正在进行，请稍后重试。"}, 409)
@@ -971,115 +966,199 @@ class LabHandler(BaseHTTPRequestHandler):
                 self.server.bench_slot.release()
             return self.json(result, 201)
         handlers = {
-            "/api/generations": partial(scene_generation.generate, catalog),
-            "/api/screenshots": catalog.import_screenshot,
-            "/api/pairs": catalog.import_pair,
-            "/api/edits/hud": catalog.hud_edit,
             "/api/annotations": catalog.annotate,
             "/api/annotations/hud": partial(hud_annotations.annotate, catalog),
             "/api/annotations/people": partial(annotate_people, catalog),
-            "/api/edits/gemini": partial(gemini_edit, catalog),
-
         }
         if route not in handlers:
             return self.json({"error": "找不到操作。"}, 404)
-        fidelity = None
-        validate_pubg = False
-        feedback_enabled = False
-        if route == "/api/generations":
-            feedback_enabled = data.pop("cs2_feedback", False)
-            if type(feedback_enabled) is not bool or (feedback_enabled and data.get("reference_policy") != "auto"):
-                raise ValueError("CS2 生成后反馈修复需要选用自动参考。")
-            validate_pubg = data.pop("pubg_validation", False)
-            if type(validate_pubg) is not bool:
-                raise ValueError("PUBG 专项验证开关必须为布尔值。")
-        if route == "/api/generations" and "fidelity" in data:
-            # Validate before buying the first draw. Review settings are independent
-            # of the generation receipt so a retry can use the saved original.
-            fidelity = fidelity_options(data.pop("fidelity"))
-        if route == "/api/generations":
-            data = scene_generation.reference_options(data)
-        task_id = data.get("task_id")
-        if "task_id" in data:
-            data.pop("task_id")
-            case = tasks.start(catalog, task_id, route, data, handlers[route])
-        else:
-            case = handlers[route](data)
-        if route == "/api/generations" and case["generation"]["provider"] in ("gemini", "openai", "compatible"):
-            # A receipt identifies the first draw and its first review. Model
-            # changes apply to a new request or the explicit recheck route.
-            case = public_reviews(catalog, case)
-            if not (data.get("request_id") and case.get("semantic_review")):
-                case = check_case(catalog, case, "review")
-        cs2_auto = (route == "/api/generations" and data.get("reference_policy") == "auto"
-                    and case.get("generation",{}).get("page_plan",{}).get("game") == "cs2"
-                    and case["generation"]["page_plan"].get("page_subtype"))
-        report = None
-        if cs2_auto and fidelity and fidelity.get("game") == "cs2":
-            # Interface-aware audit below uses only the matching held-out page and never spends a draw.
-            fidelity = None
-        if fidelity:
-            from . import gameplay_fidelity
-
-            try:
-                result = gameplay_fidelity.run(catalog, {"case_id": case["id"], "after_sha256": case["after_sha256"], **fidelity})
-            except (ValueError, OSError, RuntimeError) as exc:
-                # The image is already published. An interrupted audit must never
-                # send the client back through its paid generation retry path.
-                self.log_error("Post-generation gameplay review unavailable (%s)", type(exc).__name__)
-                report = {"game": fidelity["game"], "case_id": case["id"], "source_sha256": case["after_sha256"],
-                          "selected_case_id": case["id"], "status": "error",
-                          "error": "原始成图已保存。请在成图中查看校对状态，或单独运行实机校对。"}
-            else:
-                report = result["report"]
-                if result["case"]["id"] != case["id"]:
-                    case = result["case"]
-        if route in ("/api/generations", "/api/edits/gemini", "/api/edits/hud"):
-            case = hud_annotations.read_visible(catalog, case)
-        if cs2_auto:
-            from . import cs2_page_audit
-            try:
-                case["cs2_page_audit"] = cs2_page_audit.run(catalog,case["id"],case["after_sha256"])
-                if case["cs2_page_audit"]["status"]!="passed" and case.get("review_status")=="pass":
-                    case["review_status"]="needs_review"
-            except (ValueError, RuntimeError, OSError) as exc:
-                self.log_error("CS2 page audit unavailable (%s)",type(exc).__name__)
-                case["cs2_page_audit_error"]="图像已保存，可在质量复核中重试 CS2 页面校对。"
-            if feedback_enabled:
-                from . import cs2_feedback
-                if case["generation"]["page_plan"]["page_subtype"] in cs2_feedback.PAGES:
-                    try:
-                        feedback = cs2_feedback.execute(catalog, case["id"], case["after_sha256"])
-                        case = public_reviews(catalog, feedback["case"])
-                    except (ValueError, RuntimeError, OSError, FileNotFoundError) as exc:
-                        self.log_error("CS2 feedback unavailable (%s)", type(exc).__name__)
-                        case["cs2_feedback_error"] = "成图已保存，反馈修复尚未完成。请在质量复核中查看或继续。"
-        if route in ("/api/generations","/api/edits/gemini"):
-            from . import pixel_labels
-            try:
-                pixel_labels.anchored(catalog,case,read_pixels=True)
-            except (ValueError, OSError, RuntimeError) as exc:
-                self.log_error("Anchored HUD reading unavailable (%s)",type(exc).__name__)
-                case["pixel_label_status"]="pending"
+        response = {"case": handlers[route](data)}
         if route == "/api/annotations/hud":
-            return self.published_frame(catalog, {"case": case}, 200)
-        response = {"case": case}
-        if validate_pubg:
-            from . import pubg_validation
-            try:
-                response["pubg_validation_report"] = pubg_validation.run(catalog, {
-                    "case_id": case["id"], "after_sha256": case["after_sha256"]})
-            except (ValueError, OSError, RuntimeError) as exc:
-                # Generation has already committed. A failed audit can be retried on the saved frame.
-                self.log_error("PUBG validation unavailable (%s)", type(exc).__name__)
-                response["pubg_validation_error"] = "成图已保存，可从工作台单独重试 PUBG 专项验证。"
-        if report is not None:
-            response["report"] = report
-        if task_id is not None:
-            response["task"] = tasks.get(catalog, task_id)
-        if route in ("/api/generations", "/api/screenshots", "/api/pairs", "/api/edits/gemini", "/api/edits/hud"):
-            return self.published_frame(catalog, response)
+            return self.published_frame(catalog, response, 200)
         return self.json(response, 201)
+
+
+def queue_frame(catalog, response):
+    """Queue annotations against the final image selected by a workbench write."""
+    from . import frame_annotations, job_scheduler, perception
+    case = response["case"]
+    if not (case.get("id") and case.get("after_sha256")):
+        return response
+    request = job_scheduler.remember_selection(catalog, case["id"], case["after_sha256"])
+    try:
+        frame_annotations.enqueue(catalog, case["id"], case["after_sha256"])
+    except (ValueError, OSError, RuntimeError) as exc:
+        logging.getLogger(__name__).warning("Automatic annotation enqueue unavailable (%s)", type(exc).__name__)
+        case["frame_annotations_error"] = "图像已保存，暂时无法开始自动标注。"
+    try:
+        response["perception"] = perception.enqueue(catalog, case["id"], case["after_sha256"])
+    except (ValueError, OSError, RuntimeError) as exc:
+        logging.getLogger(__name__).warning("Automatic perception enqueue unavailable (%s)", type(exc).__name__)
+        case["perception_error"] = "图像已保存，暂时无法开始感知标注。"
+    if request and not (case.get("frame_annotations_error") or case.get("perception_error")):
+        job_scheduler.acknowledge(request)
+    return response
+
+
+def _direct(name, fn, *args, **kwargs):
+    return fn(*args, **kwargs)
+
+
+def process_image(catalog, route, data, step=_direct):
+    """One image path for synchronous callers and durable workbench requests."""
+    if "task_id" in data and route not in {"/api/generations", "/api/screenshots"}:
+        raise ValueError("请使用来源案例在任务内继续编辑。")
+    if route == "/api/edits/hud-glyphs":
+        from . import hud_glyph_edit, hud_glyph_inspection
+        recheck = data.pop("recheck", False)
+        if type(recheck) is not bool:
+            raise ValueError("保存后复核需要布尔值。")
+
+        def repair():
+            hud_glyph_inspection.validate_binding(catalog, data)
+            return hud_glyph_edit.repair(catalog, data)
+
+        child = step("draw", repair)
+        result = {"case": step("hud", hud_annotations.read_visible, catalog, child)}
+        if recheck:
+            try:
+                result["report"] = step("glyphs", hud_glyph_inspection.inspect, catalog, {
+                    "case_id": child["id"], "after_sha256": child["after_sha256"],
+                    "regions": [{"id": r["id"], "bbox_xyxy": r["bbox_xyxy"], "expected_text": r["text"]}
+                                for r in child["hud_glyph_edit"]["regions"]]})
+            except (GeminiError, ValueError, OSError, RevisionConflict) as exc:
+                logging.getLogger(__name__).warning("HUD glyph readback unavailable (%s)", type(exc).__name__)
+                result["recheck_error"] = "修正版已保存，字符盲读未完成，可在新版本重新校对。"
+        return result
+    if match := re.fullmatch(r"/api/layouts/([0-9a-f]{32})/render", route):
+        case = step("draw", layout.execute, catalog, match[1], data,
+                    api_key=image_key("edit", api_key), model=image_model("edit"))
+        if case.get("editor_provider") in ("gemini", "openai", "compatible"):
+            case = step("review", check_case, catalog, case, "review")
+        return {"case": step("hud", hud_annotations.read_visible, catalog, case)}
+    if route == "/api/edits/composite":
+        from .composite import compose_asset
+        case = step("draw", compose_asset, catalog, data)
+        return {"case": step("hud", hud_annotations.read_visible, catalog, case)}
+    if route == "/api/edits/remove":
+        from .removal import remove_object
+        if data.get("reuse_draw") is True or data.get("provider") == "restore_source":
+            case = step("draw", remove_object, catalog, data)
+        else:
+            case = step("draw", remove_object, catalog, data, api_key=image_key("removal", api_key),
+                        model=image_model("removal"))
+            case = step("review", check_case, catalog, case, "recheck")
+        return {"case": step("hud", hud_annotations.read_visible, catalog, case)}
+    if route in {"/api/edits/intent", "/api/edits/intent/gemini"}:
+        from .gemini_plan import infer_bar_plan
+        from .intent import edit_intent
+        planner = infer_bar_plan if route.endswith("/gemini") else None
+        case = step("draw", edit_intent, catalog, data, planner=planner)
+        return {"case": step("hud", hud_annotations.read_visible, catalog, case)}
+
+    handlers = {
+        "/api/generations": partial(scene_generation.generate, catalog),
+        "/api/screenshots": catalog.import_screenshot,
+        "/api/pairs": catalog.import_pair,
+        "/api/edits/hud": catalog.hud_edit,
+        "/api/edits/gemini": partial(gemini_edit, catalog),
+    }
+    fidelity = None
+    validate_pubg = False
+    feedback_enabled = False
+    if route == "/api/generations":
+        feedback_enabled = data.pop("cs2_feedback", False)
+        if type(feedback_enabled) is not bool or (feedback_enabled and data.get("reference_policy") != "auto"):
+            raise ValueError("CS2 生成后反馈修复需要选用自动参考。")
+        validate_pubg = data.pop("pubg_validation", False)
+        if type(validate_pubg) is not bool:
+            raise ValueError("PUBG 专项验证开关必须为布尔值。")
+    if route == "/api/generations" and "fidelity" in data:
+        # Validate before buying the first draw. Review settings are independent
+        # of the generation receipt so a retry can use the saved original.
+        fidelity = fidelity_options(data.pop("fidelity"))
+    if route == "/api/generations":
+        data = scene_generation.reference_options(data)
+    task_id = data.get("task_id")
+    if "task_id" in data:
+        data.pop("task_id")
+        case = step("draw", tasks.start, catalog, task_id, route, data, handlers[route])
+    else:
+        case = step("draw", handlers[route], data)
+    if route == "/api/generations" and case["generation"]["provider"] in ("gemini", "openai", "compatible"):
+        # A receipt identifies the first draw and its first review. Model
+        # changes apply to a new request or the explicit recheck route.
+        case = public_reviews(catalog, case)
+        if not (data.get("request_id") and case.get("semantic_review")):
+            case = step("review", check_case, catalog, case, "review")
+    if (route == "/api/edits/gemini" and case.get("review_status") == "error"
+            and (journal := render_journal.get()) and journal.row["attempts"]):
+        case = step("review", check_case, catalog, case, "recheck")
+    cs2_auto = (route == "/api/generations" and data.get("reference_policy") == "auto"
+                and case.get("generation",{}).get("page_plan",{}).get("game") == "cs2"
+                and case["generation"]["page_plan"].get("page_subtype"))
+    report = None
+    if cs2_auto and fidelity and fidelity.get("game") == "cs2":
+        # Interface-aware audit below uses only the matching held-out page and never spends a draw.
+        fidelity = None
+    if fidelity:
+        from . import gameplay_fidelity
+
+        try:
+            result = step("fidelity", gameplay_fidelity.run, catalog, {"case_id": case["id"], "after_sha256": case["after_sha256"], **fidelity})
+        except (ValueError, OSError, RuntimeError) as exc:
+            # The image is already published. An interrupted audit must never
+            # send the client back through its paid generation retry path.
+            logging.getLogger(__name__).warning("Post-generation gameplay review unavailable (%s)", type(exc).__name__)
+            report = {"game": fidelity["game"], "case_id": case["id"], "source_sha256": case["after_sha256"],
+                      "selected_case_id": case["id"], "status": "error",
+                      "error": "原始成图已保存。请在成图中查看校对状态，或单独运行实机校对。"}
+        else:
+            report = result["report"]
+            if result["case"]["id"] != case["id"]:
+                case = result["case"]
+    if route in ("/api/generations", "/api/edits/gemini", "/api/edits/hud"):
+        case = step("hud", hud_annotations.read_visible, catalog, case)
+    if cs2_auto:
+        from . import cs2_page_audit
+        try:
+            case["cs2_page_audit"] = step("page", cs2_page_audit.run, catalog,case["id"],case["after_sha256"])
+            if case["cs2_page_audit"]["status"]!="passed" and case.get("review_status")=="pass":
+                case["review_status"]="needs_review"
+        except (ValueError, RuntimeError, OSError) as exc:
+            logging.getLogger(__name__).warning("CS2 page audit unavailable (%s)",type(exc).__name__)
+            case["cs2_page_audit_error"]="图像已保存，可在质量复核中重试 CS2 页面校对。"
+        if feedback_enabled:
+            from . import cs2_feedback
+            if case["generation"]["page_plan"]["page_subtype"] in cs2_feedback.PAGES:
+                try:
+                    feedback = step("feedback", cs2_feedback.execute, catalog, case["id"], case["after_sha256"])
+                    case = public_reviews(catalog, feedback["case"])
+                except (ValueError, RuntimeError, OSError, FileNotFoundError) as exc:
+                    logging.getLogger(__name__).warning("CS2 feedback unavailable (%s)", type(exc).__name__)
+                    case["cs2_feedback_error"] = "成图已保存，反馈修复尚未完成。请在质量复核中查看或继续。"
+    if route in ("/api/generations","/api/edits/gemini"):
+        from . import pixel_labels
+        try:
+            step("anchors", pixel_labels.anchored, catalog,case,read_pixels=True)
+        except (ValueError, OSError, RuntimeError) as exc:
+            logging.getLogger(__name__).warning("Anchored HUD reading unavailable (%s)",type(exc).__name__)
+            case["pixel_label_status"]="pending"
+    response = {"case": case}
+    if validate_pubg:
+        from . import pubg_validation
+        try:
+            response["pubg_validation_report"] = step("validation", pubg_validation.run, catalog, {
+                "case_id": case["id"], "after_sha256": case["after_sha256"]})
+        except (ValueError, OSError, RuntimeError) as exc:
+            # Generation has already committed. A failed audit can be retried on the saved frame.
+            logging.getLogger(__name__).warning("PUBG validation unavailable (%s)", type(exc).__name__)
+            response["pubg_validation_error"] = "成图已保存，可从工作台单独重试 PUBG 专项验证。"
+    if report is not None:
+        response["report"] = report
+    if task_id is not None:
+        response["task"] = tasks.get(catalog, task_id)
+    return response
 
 
 def serve(port: int, catalog: Catalog):

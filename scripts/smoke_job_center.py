@@ -67,7 +67,7 @@ def exercise(browser, url, folder, release, calls):
     expect(page.locator('[data-jc=mode][data-value=eco]')).to_have_attribute("aria-pressed", "true")
     page.locator(".jc summary").click()
     page.locator('[data-jc=resume]').click()
-    expect(page.locator('[data-jc=pause]')).to_have_count(3)
+    expect(page.locator('[data-jc=pause]')).to_have_count(4)
     page.locator('[data-jc=mode][data-value=auto]').click()
     expect(page.locator('[data-jc=mode][data-value=auto]')).to_have_attribute("aria-pressed", "true")
     page.locator('.jc-item').filter(has_text="Alpine").locator(".jc-open").click()

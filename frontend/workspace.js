@@ -221,12 +221,14 @@ async function api(path, options, packScoped = true) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("服务返回了无效的数据，请刷新后重试。");
   return data;
 }
-const post = (path, payload) =>
-  api(path, {
+const post = (path, payload) => {
+  const submit = isImageJob(path) ? postImageJob : api;
+  return submit(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+};
 function toast(message) {
   const el = $("#toast");
   el.textContent = message;
@@ -1752,6 +1754,7 @@ async function submitModal(event) {
         })),
       });
     }
+    if (location.href !== origin || !dialog.open || !form.isConnected) return;
     const saved = result?.case || result;
     if (form.id === "scene-generator" && result?.report) rememberFidelity(saved, result.report, true);
     if (result?.pubg_validation_report || result?.pubg_validation_error) rememberPubgResult(saved, result);
@@ -1766,7 +1769,7 @@ async function submitModal(event) {
       state.cases = [...state.cases.filter(item => item.id !== saved.id), saved];
     }
     if (saved?.id && !state.cases.some(item => item.id === saved.id)) state.cases.push(saved);
-    if (form.id === "scene-generator" && (location.href !== origin || !dialog.open || !form.isConnected)) return;
+    if (location.href !== origin || !dialog.open || !form.isConnected) return;
     dialog.close();
     if (saved?.id) selectCase(saved.id);
     if (form.id === "annotator") {
@@ -1787,6 +1790,7 @@ async function submitModal(event) {
       toast(getTask() ? "编辑版本已保存" : "已保存新样本");
     }
   } catch (err) {
+    if (location.href !== origin || !dialog.open || !form.isConnected) return;
     formError(err.message);
     if (form.id === "intent-editor" && err.status === 409) {
       const retry = $("#recheck-intent", form);

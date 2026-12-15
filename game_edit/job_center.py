@@ -7,13 +7,14 @@ from . import (
     hud_digit_audit,
     job_scheduler,
     perception,
+    render_jobs,
     resource_scheduler,
     tasks,
     video_jobs,
 )
 from .catalog import RevisionConflict, digest
 from .images import publish_bytes
-from .job_queue import LANES, validate
+from .job_queue import CONTROL_LANES, validate
 from .layout import _render_lock
 
 _RETRY = {"failed", "partial", "cancelled"}
@@ -59,6 +60,7 @@ def overview(catalog):
               for i, cid in enumerate(task["case_ids"], 1)}
     paused = [k for k, v in queue.snapshot().items() if v["paused"]]
     entries = [_step(row, paused, titles) for row in queue.rows(_pack(catalog))]
+    entries.extend(render_jobs.list_jobs(catalog, paused, titles))
     entries.extend(video_jobs.list_jobs(catalog))
     entries.sort(key=lambda item: (item["state"] not in {"running", "cancelling", "queued"}, -item["updated"]))
     return {"jobs": entries, "paused": paused, "resources": resource_scheduler.snapshot(root.runs)}
@@ -105,12 +107,14 @@ def control(catalog, data):
     action = data.get("action")
     if action == "mode" and set(data) == {"action", "mode"} and data["mode"] in ("eco", "auto"):
         resource_scheduler.set_mode(root.runs, data["mode"])
-    elif action in ("pause", "resume") and set(data) == {"action", "lane"} and data["lane"] in LANES:
+    elif action in ("pause", "resume") and set(data) == {"action", "lane"} and data["lane"] in CONTROL_LANES:
         catalog.job_queue.pause(data["lane"], action == "pause")
     elif action in ("cancel", "retry") and set(data) == {"action", "id"} and isinstance(data["id"], str):
         ident = data["id"]
         if ident.startswith("video:"):
             video_jobs.control(catalog, ident, action)
+        elif match := re.fullmatch("render:([0-9a-f]{32})", ident):
+            render_jobs.control(catalog, match[1], action)
         elif match := re.fullmatch("image:([0-9a-f]{32})", ident):
             if action == "retry":
                 _retry(catalog, match[1])

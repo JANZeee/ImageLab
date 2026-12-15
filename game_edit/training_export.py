@@ -86,9 +86,7 @@ def _objects(pair, review):
             known = False
         origin = pair.data.get("annotation_source") or "saved_reference"
     size = pair.data["width"], pair.data["height"]
-    for row in rows:
-        human_review._check_object(row, *size)
-    human_review._check_owners(rows)
+    _check_boxes(rows, size)
     return {"state": ("labeled" if rows else "confirmed_empty") if known else "unlabeled",
             "source": origin if known else None, "objects": rows if known else []}
 
@@ -192,6 +190,11 @@ def _dense_context(catalog, pair, purpose):
     signature = digest(json_bytes(manifest))
     path = _receipt_path(catalog, cid, sha, f"human-{kind}-{signature}")
     saved = json.loads(path.read_bytes()) if path.is_file() else {}
+    if saved and (saved.get("case_id") != cid or saved.get("purpose") != purpose
+                  or saved.get("image_sha256") != sha or saved.get("manifest_sha256") != signature
+                  or saved.get("preview_sha256") != manifest["files"].get(kind + "-preview.png")
+                  or type(saved.get("approved")) is not bool or saved.get("source") != "human_visual_review"):
+        raise ValueError("感知复核记录与当前图像版本不一致。")
     revision = saved.get("revision", 0)
     token = digest(json_bytes([cid, sha, purpose, signature, revision]))
     view = {"purpose": purpose, "image_sha256": sha, "token": token, "approved": saved.get("approved"),
@@ -250,6 +253,10 @@ def _dense(catalog, pair, sha, purpose):
     with ZipFile(BytesIO(bundle)) as z:
         if json.loads(z.read("manifest.json")) != manifest:
             raise RevisionConflict("打包期间感知数据发生变化。")
+        if (len(z.namelist()) != len(set(z.namelist()))
+                or manifest["files"].get("rgb.png", sha) != sha
+                or ("rgb.png" in manifest["files"] and digest(z.read("rgb.png")) != sha)):
+            raise ValueError("感知包 RGB 摘要不匹配或存在重复文件。")
         if manifest["modalities"][kind]["status"] != "available" or filename not in manifest["files"]:
             raise ValueError("该模态缺少可用的训练数据。")
         if record and (record.get("image_sha256"), record.get("hud_sha256"), record.get("perception_zip_sha256")) != (
@@ -273,6 +280,8 @@ def _dense(catalog, pair, sha, purpose):
                 raise ValueError("感知数据摘要不一致。")
             assets[name] = raw
         details = json.loads(assets.pop("labels.json"))
+        if details.get("case_id", cid) != cid or details.get("image_sha256", sha) != sha:
+            raise ValueError("感知标签引用了其他版本的成图。")
     labels = {"kind": kind, "model": manifest["models"].get(purpose), "review": check,
               "metadata": manifest["depth" if purpose == "depth" else "segmentation"]}
     if kind == "semantic":
@@ -385,6 +394,9 @@ def _evaluate(catalog, params, archive=None):
         except KeyError:
             row["reasons"] = ["案例、父版本或所需标注附件缺失。"]
             continue
+        except (AttributeError, TypeError, IndexError, EOFError, OverflowError):
+            row["reasons"] = ["该版本的标注或附件格式无效。"]
+            continue
         except (ValueError, OSError, BadZipFile) as exc:
             row["reasons"] = [str(exc)]
             continue
@@ -454,9 +466,28 @@ def _verify_objects(record, size):
     objects, state = record["objects"], record["state"]
     if state not in {"labeled", "confirmed_empty", "unlabeled"} or (state == "labeled") != bool(objects):
         raise ValueError("对象标注状态与对象列表不一致。")
+    _check_boxes(objects, size)
+
+
+def _check_boxes(objects, size):
     for obj in objects:
         human_review._check_object(obj, *size)
+    if (len({row["id"] for row in objects}) != len(objects)
+            or len({(row["category"], tuple(row["bbox_xyxy"])) for row in objects}) != len(objects)):
+        raise ValueError("对象 ID 或同类别边界框重复。")
     human_review._check_owners(objects)
+
+
+def _depth_array(raw, shape):
+    # Validate the header before allocating any memory based on the declared dimensions.
+    stream = BytesIO(raw)
+    if np.lib.format.read_magic(stream) != (1, 0):
+        raise ValueError("深度数组版本无效。")
+    declared, fortran, dtype = np.lib.format.read_array_header_1_0(stream)
+    if (declared != shape or fortran or dtype != np.dtype("<f4")
+            or len(raw) - stream.tell() != shape[0] * shape[1] * 4):
+        raise ValueError("深度数组与 RGB 尺寸或类型不符。")
+    return np.frombuffer(raw, dtype=dtype, offset=stream.tell()).reshape(shape)
 
 
 def _verify_dense(purpose, labels, files, shape):
@@ -465,25 +496,48 @@ def _verify_dense(purpose, labels, files, shape):
         raise ValueError("有效场景掩膜的尺寸或像素值无效。")
     world = valid > 0
     if purpose == "depth":
-        values = np.load(BytesIO(files["depth.npy"]), allow_pickle=False)
-        if (labels["metadata"].get("unit") != "relative" or values.shape != shape or values.dtype != np.float32
-                or not np.isfinite(values[world]).all() or not np.isnan(values[~world]).all()):
+        values = _depth_array(files["depth.npy"], shape)
+        visible = values[world]
+        if (labels["metadata"].get("unit") != "relative" or not visible.any()
+                or not np.isfinite(visible).all() or not np.isnan(values[~world]).all()):
             raise ValueError("相对深度数据无效。")
+        return visible
     else:
         sem = np.asarray(_read_image(files["semantic.png"]))
         if (sem.shape != shape or sem.dtype != np.uint16 or not sem[world].any() or sem[~world].any()
-                or set(int(v) for v in np.unique(sem) if v) != set(map(int, labels["semantic_classes"]))):
+                or set(str(v) for v in np.unique(sem) if v) != set(labels["semantic_classes"])
+                or any(not isinstance(c.get("name"), str) or not c["name"].strip()
+                       for c in labels["semantic_classes"].values())):
             raise ValueError("语义分割像素与类别表不一致。")
+        return sem
 
 
 def verify_archive(raw):
     """Read the exported pixel data and labels for every sample exactly as a consumer would."""
+    try:
+        return _read_archive(raw)
+    except (AttributeError, BadZipFile, KeyError, TypeError, IndexError, EOFError, OSError, OverflowError) as exc:
+        raise ValueError("训练包内容不完整或格式无效。") from exc
+
+
+def _read_archive(raw):
     counts = {"samples": 0, "pairs": 0, "fields": 0, "objects": 0}
     with ZipFile(BytesIO(raw)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         purpose = manifest["purpose"]
         if manifest["schema"] != SCHEMA or manifest["schema_version"] != 1 or purpose not in PURPOSES:
             raise ValueError("训练包格式无效。")
+        expected = {"manifest.json"}
+        for item in manifest["samples"]:
+            cid = item["case_id"]
+            if (not re.fullmatch(r"[\w-]{1,128}", cid, re.ASCII)
+                    or any(not re.fullmatch(r"[\w-]+[.](?:json|png|jpg|webp|npy)", n, re.ASCII)
+                           for n in item["files"])):
+                raise ValueError("训练包文件名无效。")
+            expected.update(f"samples/{cid}/{name}" for name in item["files"])
+        if (not manifest["samples"] or set(archive.namelist()) != expected or len(archive.namelist()) != len(expected)
+                or sum(i.file_size for i in archive.infolist() if i.filename != "manifest.json") > MAX_EXPORT_BYTES):
+            raise ValueError("训练包包含重复、缺失、超限或未登记的文件。")
         by_case = {s["case_id"]: s for s in manifest["samples"]}
         if purpose == "edit_pairs":
             counts.update(before_objects=0, after_objects=0)
@@ -503,6 +557,8 @@ def verify_archive(raw):
             img = files[labels["image"]]
             size = list(_read_image(img).size)
             if (labels["case_id"] != cid or labels["image_sha256"] != digest(img)
+                    or labels["coordinate_system"] != "absolute_pixels_xyxy_half_open"
+                    or labels["image_orientation"] != "exif_display"
                     or sample["image_sha256"] != digest(img) or labels["image_size"] != size):
                 raise ValueError("训练标签未绑定到当前成图。")
             if purpose == "edit_pairs":
@@ -532,11 +588,14 @@ def verify_archive(raw):
                     raise ValueError("检测样本尚未核对。")
                 counts["objects"] += len(labels["objects"])
             elif purpose == "hud_ocr":
-                if not labels["fields"]:
-                    raise ValueError("HUD 样本缺少字段。")
+                if (not labels["fields"]
+                        or len({tuple(f["bbox_xyxy"]) for f in labels["fields"]}) != len(labels["fields"])):
+                    raise ValueError("HUD 样本缺少字段或多个文本字段共用同一个框。")
                 for f in labels["fields"]:
                     human_review._check_hud(f, size)
-                    if not _box_ok(f.get("bbox_xyxy"), size) or not f["control"] or not f["verification"]:
+                    if (not _box_ok(f.get("bbox_xyxy"), size) or not f["control"] or not f["verification"]
+                            or f["status"] != "observed" or f["evidence_type"] != "text" or not f["raw_text"]
+                            or f.get("binding_status") in {"rejected", "needs_review"}):
                         raise ValueError("HUD 读数缺少定位或归属依据。")
                 counts["fields"] += len(labels["fields"])
             else:
@@ -555,6 +614,8 @@ def _frame(pair, role):
         size = list(im.size)
         if im.getexif().get(274, 1) in (5, 6, 7, 8):
             size.reverse()
+        # Header-only reads miss truncated pixels and can otherwise invalidate a whole batch at download.
+        im.load()
     if not suffix or (role == "after" and size != [pair.data["width"], pair.data["height"]]):
         raise ValueError("当前图像的格式或显示尺寸不一致。")
     return raw, sha, role + suffix, size
@@ -579,6 +640,8 @@ def _edit(catalog, pair, after, sha, target, review):
             raise ValueError("缺少有效的父版本或输入帧。")
         parent = catalog.get(parent_id)
         raw, parent_sha, _, _ = _frame(parent, parent_frame)
+        if data.get("parent_image_sha256", parent_sha) != parent_sha:
+            raise ValueError("输入图引用了过期的父版本。")
         if old_sha != parent_sha and visible_image_key(BytesIO(raw)) != visible_image_key(BytesIO(before)):
             raise ValueError("存档中的输入图与指定父版本像素不一致。")
         if parent_frame == "after" or parent.data.get("source_kind") in SINGLE_FRAME_KINDS:

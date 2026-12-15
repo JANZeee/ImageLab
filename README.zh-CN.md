@@ -63,7 +63,11 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 在左侧打开**任务中心**，按图片版本或视频查看后台处理进度、排队原因和已处理帧数。可取消单个步骤或本版本的全部待办。运行中的推理会在检查点停止。重试只处理所选步骤，并复用同一输入下仍有效的结果。图片重试可能产生模型费用。已提交的视频生成只支持恢复查询，不会再次下单。
 
-**自动**模式根据本机负载安排并发，**低占用**模式一次只运行一个分析任务。展开**调度设置**可以分别暂停和恢复图片处理队列，设置对当前工作区的全部数据包生效。[后台任务与数据库维护](docs/backend-operations.zh-CN.md)
+上传、生成或编辑图片后，可以点**转到任务中心**，让工作台在后台继续处理。成图保存后审查中断，可以从该图继续。绘图结果未知时，请先核对服务商记录，再决定是否重新提交。
+
+各步骤结束后，系统会自动检查新版本。点**检查数据**或检查结论，查看原图、目标框、OCR、HUD、深度、分割和前后图配对。完整性通过仍需核实标签准确性。训练导出会按用途预检，打包后再读回校验。
+
+**自动**模式根据本机负载安排并发，**低占用**模式一次只接纳一个受调度的处理步骤。展开**调度设置**可以分别暂停和恢复图片处理队列，设置对当前工作区的全部数据包生效。[后台任务与数据库维护](docs/backend-operations.zh-CN.md)
 
 [查看桌面工作台离线测试截图](docs/images/task-center.zh-CN.png)
 
@@ -156,6 +160,7 @@ uv run --locked python experiments/game-coverage-20/run_demo.py
 uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
+uv run --locked python scripts/smoke_image_pipeline.py --out runs/p0-http
 ```
 
 生成记录、真实游戏录像、模型权重和凭据保存在各自原环境。缺少可选研究数据时，测试会跳过依赖该数据的用例。

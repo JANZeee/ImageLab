@@ -10,8 +10,9 @@ from pathlib import Path
 from uuid import uuid4
 
 LANES = ("annotations", "perception", "digits")
+CONTROL_LANES = (*LANES, "render")
 TERMINAL = {"ready", "partial", "failed", "needs_review", "superseded", "cancelled"}
-SCHEMA = 2
+SCHEMA = 3
 
 
 @dataclass(frozen=True)
@@ -54,12 +55,12 @@ class JobQueue:
     def __init__(self, runs):
         self.path = Path(runs) / "work-queue.sqlite3"
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.events = {lane: threading.Event() for lane in LANES}
+        self.events = {lane: threading.Event() for lane in CONTROL_LANES}
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, SCHEMA):
+            if version not in (0, 1, 2, SCHEMA):
                 raise RuntimeError(f"Unsupported queue schema {version}")
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                 id INTEGER PRIMARY KEY, lane TEXT NOT NULL, pack TEXT NOT NULL,
@@ -78,6 +79,20 @@ class JobQueue:
             db.execute("CREATE INDEX IF NOT EXISTS job_pack ON jobs(pack,updated DESC)")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS job_run ON jobs(run_id)")
             db.execute("CREATE TABLE IF NOT EXISTS paused(lane TEXT PRIMARY KEY)")
+            # Requests may not have an image or a case ID yet. Keep their private
+            # inputs and large receipts outside the dispatch index.
+            db.execute("""CREATE TABLE IF NOT EXISTS renders (
+                id TEXT PRIMARY KEY, pack TEXT NOT NULL, lane TEXT NOT NULL, request_key TEXT,
+                fingerprint TEXT NOT NULL, task_id TEXT, source TEXT, cid TEXT, sha TEXT,
+                state TEXT NOT NULL, stage TEXT NOT NULL, reason TEXT, updated REAL NOT NULL,
+                due REAL NOT NULL, token TEXT, cancel INTEGER NOT NULL DEFAULT 0,
+                attempts INTEGER NOT NULL DEFAULT 0, UNIQUE(pack,request_key))""")
+            db.execute("CREATE INDEX IF NOT EXISTS render_next ON renders(state,due)")
+            db.execute("CREATE INDEX IF NOT EXISTS render_pack ON renders(pack,updated DESC)")
+            db.execute("CREATE INDEX IF NOT EXISTS job_version ON jobs(pack,cid,sha,updated)")
+            db.execute("""CREATE TABLE IF NOT EXISTS integrity_reports (
+                pack TEXT NOT NULL, cid TEXT NOT NULL, sha TEXT NOT NULL, checked REAL NOT NULL,
+                status TEXT NOT NULL, PRIMARY KEY(pack,cid,sha))""")
             db.execute(f"PRAGMA user_version={SCHEMA}")
 
     @contextmanager
@@ -177,7 +192,7 @@ class JobQueue:
                  job.run_id, job.token, state)).rowcount)
 
     def pause(self, lane, value=True):
-        if lane not in LANES:
+        if lane not in CONTROL_LANES:
             raise ValueError("Unknown lane")
         with self.connect() as db:
             db.execute("INSERT OR IGNORE INTO paused VALUES (?)" if value
@@ -188,7 +203,9 @@ class JobQueue:
         with self.connect() as db:
             db.execute("BEGIN")
             paused = {r[0] for r in db.execute("SELECT lane FROM paused")}
-            lanes = {name: {"paused": name in paused, "counts": {}} for name in LANES}
+            lanes = {name: {"paused": name in paused, "counts": {}} for name in CONTROL_LANES}
             for row in db.execute("SELECT lane,state,count(*) AS n FROM jobs GROUP BY lane,state"):
                 lanes[row["lane"]]["counts"][row["state"]] = row["n"]
+            for state, count in db.execute("SELECT state,count(*) FROM renders GROUP BY state"):
+                lanes["render"]["counts"][state] = count
             return lanes

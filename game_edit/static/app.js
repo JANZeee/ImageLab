@@ -6688,6 +6688,16 @@ function bindTaskComposer() {
 
 FrameI18n.add({
   "任务中心":"Task center", "正在取消":"Cancelling", "任务已取消。":"Task cancelled.",
+  "转到任务中心":"View in task center", "数据完整性":"Data integrity",
+  "任务结果暂时无法确认。请先到任务中心核对，避免重复提交。":"Check the task center before submitting again. The result could not be confirmed.",
+  "任务已取消，可在任务中心继续。":"Task cancelled. Resume it from the task center.",
+  "未能确认模型调用结果。请先核对服务商记录，避免重复计费。":"The model response is unknown. Check provider records before resubmitting to avoid duplicate charges.",
+  "未能完成此步骤，请在任务中心查看。":"Step incomplete. Check the task center.",
+  "成图已保存。可在任务中心继续后续步骤，无需重新绘图。":"Image saved. Resume the remaining steps in the task center.",
+  "图像处理未完成，请在任务中心查看。":"Image processing incomplete. Check the task center.",
+  "此任务正在创建首张图像，请在任务中心查看。":"The first image is already in progress. Check the task center.",
+  "此请求编号已用于不同的任务参数。":"These options differ from the original request. Check the task center first.",
+  "来源图像已变化，请刷新后重试。":"The source image has changed. Refresh and try again.",
   "标注已取消":"Annotations cancelled", "已取消分析，原视频和已完成的帧已保留。":"Analysis cancelled. The clip and completed frames are saved.",
 });
 
@@ -6696,21 +6706,24 @@ FrameI18n.add({
 const jobGroups = (rows, search = "") => {
   const groups = new Map();
   for (const row of rows) {
-    const key = row.case_id || row.task_id;
+    // Several edits can run from the same task before their output IDs exist.
+    const key = row.case_id || (row.lane.startsWith("video_") && row.task_id) || row.id;
     if (!groups.has(key)) groups.set(key, {key, rows:[], updated:row.updated});
     const group = groups.get(key);
     group.rows.push(row);
     group.updated = Math.max(group.updated, row.updated);
   }
   const ranking = ["running", "cancelling", "queued", "failed", "partial", "needs_review", "superseded", "cancelled", "ready"];
-  const order = ["annotations", "perception", "digits", "video_generation", "video_analysis"];
+  const order = ["image_import","image_generation","image_edit","annotations","perception","digits","video_generation","video_analysis"];
   const items = [];
   for (const group of groups.values()) {
     const {rows} = group;
     const query = search.trim().toLowerCase();
     if (query && ![group.key, rows[0].title, rows[0].task_id].some(v=>v?.toLowerCase().includes(query))) continue;
     rows.sort((a,b)=>order.indexOf(a.lane)-order.indexOf(b.lane));
-    const rank = Math.min(...rows.map(row=>ranking.indexOf(row.state)));
+    group.integrity = rows.find(row=>row.integrity)?.integrity;
+    const dataState = {review:"needs_review",failed:"failed"}[group.integrity] || "ready";
+    const rank = Math.min(ranking.indexOf(dataState), ...rows.map(row=>ranking.indexOf(row.state)));
     group.state = ranking[rank];
     group.filter = rank <= 2 ? "active" : rank <= 6 ? "attention" : rank === 7 ? "cancelled" : "done";
     items.push(group);
@@ -6719,6 +6732,13 @@ const jobGroups = (rows, search = "") => {
 };
 
 const jobLabels = {
+  render:["图像导入、生成与编辑","image import, generation & editing"],
+  image_generation:["图像生成","Image generation"], image_edit:["图像编辑","Image edit"], image_import:["图像导入","Image import"],
+  preparing:["准备输入","Preparing input"], drawing:["处理画面","Rendering"], checking:["校验成图","Checking image"],
+  saving:["保存图像","Saving image"], publishing:["启动标注","Starting annotations"],
+  uncertain_result:["结果未知，先核对服务商记录，避免重复计费","Result unknown. Check provider records before resubmitting."],
+  checkpoint:["从已保存的结果继续","Resume from saved output"],
+  preflight_failed:["输入或配置检查失败","Check input and settings"],
   annotations:["图像标注","Image labels"], perception:["深度与分割","Depth & masks"], digits:["数字复核","Digit review"],
   video_analysis:["视频分析","Video analysis"], video_generation:["视频生成","Video generation"],
   ready:["已完成","Completed"], running:["运行中","Running"], queued:["排队中","Queued"], cancelling:["正在取消","Cancelling"],
@@ -6740,8 +6760,99 @@ const jobLabels = {
 };
 
 const jobText = (zh,en) => FrameI18n.locale === "en" ? en : zh;
-const jobName = key => jobLabels[key] ? jobText(...jobLabels[key]) : "";
+const jobName = key => Object.hasOwn(jobLabels,key) ? jobText(...jobLabels[key]) : "";
 const jobFilters = {all:["全部","All"], active:["进行中","Active"], attention:["需处理","Attention"], done:["已完成","Completed"], cancelled:["已取消","Cancelled"]};
+
+// Only final image writes are submitted to the durable queue. Layout planning,
+// mask previews and review reads keep their original request semantics.
+function isImageJob(path) {
+  return /^\/api\/(?:generations|screenshots|pairs|edits\/(?:gemini|remove|hud|hud-glyphs|composite|intent(?:\/gemini)?)|layouts\/[0-9a-f]{32}\/render)$/.test(path);
+}
+
+const unconfirmedImage = "任务结果暂时无法确认。请先到任务中心核对，避免重复提交。";
+async function pollImageJob(id, progress, signal) {
+  let failures = 0;
+  while (!signal.aborted) {
+    let row;
+    try {
+      row = await api("/api/jobs/images/" + id, {cache:"no-store", signal});
+      failures = 0;
+    } catch (error) {
+      if (signal.aborted) break;
+      if ((error.status && error.status < 500) || ++failures > 3) throw new Error(unconfirmedImage);
+    }
+    if (signal.aborted) break;
+    if (row) {
+      if (["ready","needs_review"].includes(row.state) && row.result?.case?.id) return row.result;
+      if (row.state === "cancelled") throw new Error("任务已取消，可在任务中心继续。");
+      if (row.reason === "uncertain_result") {
+        throw new Error("未能确认模型调用结果。请先核对服务商记录，避免重复计费。");
+      }
+      if (["failed","needs_review"].includes(row.state)) {
+        const error = new Error(row.error || "未能完成此步骤，请在任务中心查看。");
+        error.status = row.status;
+        error.code = row.code;
+        throw error;
+      }
+      if (!["queued","running","cancelling"].includes(row.state)) throw new Error(unconfirmedImage);
+      progress(row);
+    }
+    // Only retry status reads. A failed POST or an unknown provider result must
+    // never cause a second draw from this page.
+    await new Promise(done => {
+      const finish = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort",finish);
+        done();
+      };
+      const timer = setTimeout(finish, failures ? 1000 * failures : 850);
+      signal.addEventListener("abort",finish,{once:true});
+    });
+  }
+  throw new Error(unconfirmedImage);
+}
+
+async function postImageJob(path, options) {
+  const header = dialog.open && busy && $(".dialog-head", dialog);
+  const composer = !header && path === "/api/edits/gemini" && $("#task-composer .model-progress");
+  options.headers["X-ImageLab-Queue"] = "1";
+  let receipt;
+  try {
+    receipt = await api(path, options);
+  } catch (error) {
+    if (!error.status) throw new Error(unconfirmedImage);
+    throw error;
+  }
+  if (receipt.case?.id) return receipt; // Older synchronous workbench.
+  const token = /^render:([0-9a-f]{32})$/.exec(receipt.job_id)?.[1];
+  if (!token) throw new Error(unconfirmedImage);
+  const controller = new AbortController();
+  let strip;
+  if (header?.isConnected && dialog.open) {
+    strip = document.createElement("div");
+    strip.className = "jc-wait";
+    strip.innerHTML = `<span role="status"></span><button class="jc-transfer" type="button">${icon("queue")}转到任务中心</button>`;
+    header.append(strip);
+    $("button", strip).onclick = () => {
+      // Close only this submission and stop waiting. The server owns the task.
+      controller.abort();
+      draftChanged = false;
+      dialog.close();
+      navigate("jobs");
+    };
+  }
+  const status = strip ? $("span",strip) : composer && $('[role="status"]',composer);
+  const progress = row => {
+    if (status) status.textContent = jobName(row.reason) ||
+      (row.state==="running" && jobName(row.stage)) || jobName(row.state);
+  };
+  progress(receipt);
+  try {
+    return await pollImageJob(token, progress, controller.signal);
+  } finally {
+    strip?.remove();
+  }
+}
 
 function jobResources(stats) {
   const t = jobText;
@@ -6781,7 +6892,8 @@ function jobStep(row) {
   const label = action === "cancel" ? t("取消","Cancel") : lane==="video_generation" ? t("恢复查询","Resume poll") :
     state==="cancelled" ? t("继续","Resume") : t("重试","Retry");
   return `<div class="jc-step" data-state="${h(state)}">
-    <div class="jc-type">${icon(({annotations:"box",perception:"layers",digits:"search",video_analysis:"frame",video_generation:"video"})[lane])}
+    <div class="jc-type">${icon(({image_generation:"scene",image_edit:"edit",image_import:"upload",
+      annotations:"box",perception:"layers",digits:"search",video_analysis:"frame",video_generation:"video"})[lane])}
       <span>${jobName(lane)}</span></div>
     <div class="jc-stage">${note ? `<span title="${h(note)}">${h(note)}</span>` : ""}
       ${live ? `<progress aria-label="${jobName(lane)}" ${total>0 ? `max="${total}" value="${done}"`:""}></progress>` : ""}
@@ -6794,12 +6906,14 @@ function jobStep(row) {
 
 function jobGroupView(group, expanded) {
   const t = jobText, row = group.rows[0];
+  const video = row.lane.startsWith("video_");
   const params = new URLSearchParams();
   if (row.task_id) params.set("task",row.task_id);
   if (row.case_id) params.set("case",row.case_id);
   const link = packUrl("/?"+params+"#workspace");
-  const title = row.title === row.case_id ? t("图像 ","Image ") + group.key.slice(-8) : row.title;
+  const title = !row.title || row.title === row.case_id ? t("图像 ","Image ") + group.key.slice(-8) : row.title;
   const version = row.version ? `<span class="jc-version">V${String(row.version).padStart(2,"0")}</span>` : "";
+  const checkText = {passed:t("数据通过","Data passed"),review:t("数据待复核","Review data"),failed:t("数据异常","Data issue")}[group.integrity] || t("检查数据","Check data");
   const cancellable = group.rows.filter(r=>r.can_cancel).length;
   const open = expanded.get(group.key) ?? ["active","attention"].includes(group.filter);
   const date = new Date(group.updated * 1000);
@@ -6807,16 +6921,72 @@ function jobGroupView(group, expanded) {
   return `<article class="jc-item" data-key="${h(group.key)}">
     <div class="jc-item-heading">
       <button class="jc-disclose" type="button" data-jc="expand" data-value="${h(group.key)}" aria-expanded="${open}">
-        ${icon("chevron")}${icon(row.case_id ? "image" : "video")}
+        ${icon("chevron")}${icon(video ? "video" : "image")}
         <strong title="${h(title)}">${h(title)}</strong>${version}
       </button>
       ${open ? "" : `<span class="jc-status" data-state="${h(group.state)}">${jobName(group.state)}</span>`}
       ${cancellable > 1 ? `<button type="button" class="jc-stop-all" data-jc="stop-group" data-value="${h(group.key)}">${t("取消本版本","Cancel version")}</button>` : ""}
       <time datetime="${date.toISOString()}">${h(when)}</time>
-      <a href="${h(link)}" class="jc-open" title="${t("打开任务","Open task")}">${t("打开","Open")}${icon("arrow")}</a>
+      ${row.case_id ? `<button type="button" data-jc="integrity" data-value="${h(row.case_id)}" data-check="${h(group.integrity || "")}" title="${t("重新检查此版本的数据","Check saved data again")}">${icon("check")}${checkText}</button>` : ""}
+      ${row.case_id || (video && row.task_id) ? `<a href="${h(link)}" class="jc-open" title="${t("打开任务","Open task")}">${t("打开","Open")}${icon("arrow")}</a>` : ""}
     </div>
     ${open ? `<div class="jc-steps">${group.rows.map(jobStep).join("")}</div>`:""}
   </article>`;
+}
+
+function integrityReport(report) {
+  const t = jobText;
+  const names = {
+    rgb:["原图","RGB"], objects:["目标框","Object boxes"], ocr:["OCR 文字","OCR text"], hud:["HUD 字段","HUD fields"],
+    depth:["相对深度","Relative depth"], segmentation:["语义分割","Semantic masks"],
+    instances:["实例分割","Instance masks"], edit_pairs:["前后图配对","Edit pairs"],
+    passed:["通过","Passed"], review:["待复核","Review"], failed:["未通过","Failed"], skipped:["跳过","Skipped"],
+    not_applicable:["不适用","Not applicable"], disabled:["未启用","Disabled"], pending:["等待处理","Pending"],
+    missing:["缺少结果","Missing output"], incomplete:["结果不完整","Incomplete"], stale:["版本不匹配","Outdated"],
+    invalid:["数据无效","Invalid data"], duplicate:["存在重复","Duplicates"], uncertain:["结果存疑","Uncertain"],
+    empty:["内容为空","Empty"], flat:["像素值无变化","Constant values"], unverified:["未验证","Unverified"],
+  };
+  const label = key => Object.hasOwn(names,key) ? t(...names[key]) : h(key);
+  return `<div class="jc-integrity-summary"><code title="${h(report.image_sha256)}">${h(report.case_id)}</code>
+    <strong data-status="${h(report.status)}">${label(report.status)}</strong></div>
+    ${report.checks.map(check=>`<div class="jc-check" data-status="${h(check.status)}">
+      <span>${label(check.kind)}${Number.isInteger(check.count) ? `<small>${check.count}</small>` : ""}</span>
+      <span>${check.code && check.code!=="ok" ? label(check.code) : ""}</span><b>${label(check.status)}</b>
+    </div>`).join("")}
+    <p>${t("本次仅检查已保存的数据。训练用途和识别准确性仍需单独核对。","Only saved data was checked. Verify label accuracy and training eligibility separately.")}</p>`;
+}
+
+async function inspectJobData(cid) {
+  modal("数据完整性",`<section class="jc-integrity" role="status" data-i18n-skip></section>`);
+  const panel = $(".jc-integrity",dialog);
+  panel.textContent = jobText("正在检查…","Checking saved data…");
+  try {
+    const report = await api("/api/jobs/integrity/"+encodeURIComponent(cid),{cache:"no-store"});
+    if (report.case_id!==cid || !Array.isArray(report.checks)) throw new Error();
+    panel._paint = () => { panel.innerHTML = integrityReport(report); };
+    panel._paint();
+  } catch {
+    panel.textContent = jobText("无法检查此版本，请稍后重试。","Could not check this version. Try again later.");
+  }
+}
+
+// An image can finish while the originating dialog is closed. Update the
+// sidebar without disturbing search, filters, scroll position or open checks.
+async function syncFinishedImages(rows, current) {
+  const renders = rows.filter(r=>r.lane.startsWith("image_") && r.case_id);
+  if (!renders.length) return;
+  const known = new Set(state.tasks.flatMap(task=>task.case_ids));
+  if (renders.some(r=>r.task_id && !known.has(r.case_id))) {
+    const {tasks} = await api("/api/tasks",{cache:"no-store"});
+    if (!current()) return;
+    state.tasks = tasks;
+    $("#task-list").innerHTML = taskSidebarView(tasks,null);
+    watchVideoTasks();
+  }
+  if (state.catalogReady) {
+    const images = new Set(state.cases.map(c=>c.id));
+    if (renders.some(r=>!images.has(r.case_id))) state.catalogReady = false;
+  }
 }
 
 function mountJobCenter(body, actions) {
@@ -6856,7 +7026,7 @@ function mountJobCenter(body, actions) {
       paused.length ? t("已暂停 ","Paused ") + paused.length : "",
       data.jobs.some(r=>r.reason===data.resources.pressure && r.state==="queued") && jobName(data.resources.pressure)].filter(Boolean).join(" · ");
     update(find(".jc-lanes"),`<p>${t("设置对本机工作区的所有数据包生效。暂停仅阻止领取新任务，已运行的步骤会继续完成。","Applies to every pack in this workspace. Pausing keeps running steps active.")}</p>
-      <div>${["annotations","perception","digits"].map(lane=>{
+      <div>${["render","annotations","perception","digits"].map(lane=>{
         const p=paused.includes(lane);
         return `<button type="button" data-jc="${p?"resume":"pause"}" data-value="${lane}" class="btn secondary">
           ${icon(p?"play":"pause")}${p?t("恢复","Resume "):t("暂停","Pause ")}${jobName(lane)}</button>`;
@@ -6876,7 +7046,7 @@ function mountJobCenter(body, actions) {
       listSignature=sig;
       list.innerHTML=shown.length ? shown.map(g=>jobGroupView(g, expanded)).join("") :
         `<div class="jc-empty">${icon(data.jobs.length?"search":"queue")}<strong>${data.jobs.length?t("没有匹配的任务","No matching tasks"):t("暂无后台任务","No background jobs yet")}</strong>
-        <span>${data.jobs.length?t("可以切换筛选条件或清空搜索框。","Try another filter or clear the search field."):t("上传、生成或编辑图片后，在这里查看标注进度。","Upload, generate or edit an image to track its annotations here.")}</span></div>`;
+        <span>${data.jobs.length?t("可以切换筛选条件或清空搜索框。","Try another filter or clear the search field."):t("上传、生成或编辑图片后，在这里查看处理进度。","Track uploads, image generation, edits and annotations here.")}</span></div>`;
     }
     update(find(".jc-pages"),pages>1 ? `<button type="button" data-jc="prev" aria-label="${t("上一页","Previous")}" ${page?"":"disabled"}>${icon("left")}</button>
       <span>${page+1} / ${pages}</span><button type="button" data-jc="next" aria-label="${t("下一页","Next")}" ${page+1<pages?"":"disabled"}>${icon("right")}</button>` : "");
@@ -6894,6 +7064,7 @@ function mountJobCenter(body, actions) {
       data=latest;
       error.hidden=true;
       paint();
+      syncFinishedImages(data.jobs,()=>seq===epoch && live()).catch(()=>{ /* Retried on the next status refresh. */ });
     } catch {
       if (seq!==epoch || !live()) return;
       error.hidden=false;
@@ -6909,6 +7080,7 @@ function mountJobCenter(body, actions) {
     const button=e.target.closest("[data-jc]");
     if (!button || button.disabled || pending || !data) return;
     const {jc:action,value}=button.dataset;
+    if(action==="integrity") return inspectJobData(value);
     if(action==="filter") {filter=value;page=0;paint();return;}
     if(action==="expand") {expanded.set(value,button.getAttribute("aria-expanded")!=="true");paint();return;}
     if(action==="next" || action==="prev") {page+=action==="next"?1:-1;paint();find(".jc-tools").scrollIntoView({block:"nearest"});return;}
@@ -6917,8 +7089,8 @@ function mountJobCenter(body, actions) {
     if ((group || action==="cancel") && !window.confirm(group
         ? t("取消此版本的所有待处理步骤？已保存的结果会保留。","Cancel all pending steps on this version? Saved results will be kept.")
         : t("取消此步骤？已开始的推理可能需要先完成，已保存的结果会保留。","Cancel this step? In-flight inference may finish first. Saved results will be kept."))) return;
-    if (action==="retry" && targets.some(r=>["annotations","digits","perception"].includes(r.lane))
-        && !window.confirm(t("仅重试此步骤，可能产生模型调用费用。继续吗？","Retry this step only? Model calls may incur charges."))) return;
+    if (action==="retry" && targets.some(r=>!r.lane.startsWith("video_"))
+        && !window.confirm(t("将从可恢复的位置继续，可能产生模型调用费用。继续吗？","Resume from the last available checkpoint? Model calls may incur charges."))) return;
     const requests = group ? targets.map(r=>({action:"cancel",id:r.id})) :
       [action==="mode" ? {action,mode:value} : ["pause","resume"].includes(action)?{action,lane:value}:{action,id:value}];
     pending=true; epoch++; clearTimeout(timer);
@@ -6947,7 +7119,10 @@ function mountJobCenter(body, actions) {
   read();
 }
 
-document.addEventListener("framelab:language",()=>document.querySelector(".jc")?._paint?.());
+document.addEventListener("framelab:language",()=>{
+  document.querySelector(".jc")?._paint?.();
+  document.querySelector(".jc-integrity")?._paint?.();
+});
 ;
 "use strict";
 
@@ -7638,12 +7813,14 @@ async function api(path, options, packScoped = true) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("服务返回了无效的数据，请刷新后重试。");
   return data;
 }
-const post = (path, payload) =>
-  api(path, {
+const post = (path, payload) => {
+  const submit = isImageJob(path) ? postImageJob : api;
+  return submit(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+};
 function toast(message) {
   const el = $("#toast");
   el.textContent = message;
@@ -9169,6 +9346,7 @@ async function submitModal(event) {
         })),
       });
     }
+    if (location.href !== origin || !dialog.open || !form.isConnected) return;
     const saved = result?.case || result;
     if (form.id === "scene-generator" && result?.report) rememberFidelity(saved, result.report, true);
     if (result?.pubg_validation_report || result?.pubg_validation_error) rememberPubgResult(saved, result);
@@ -9183,7 +9361,7 @@ async function submitModal(event) {
       state.cases = [...state.cases.filter(item => item.id !== saved.id), saved];
     }
     if (saved?.id && !state.cases.some(item => item.id === saved.id)) state.cases.push(saved);
-    if (form.id === "scene-generator" && (location.href !== origin || !dialog.open || !form.isConnected)) return;
+    if (location.href !== origin || !dialog.open || !form.isConnected) return;
     dialog.close();
     if (saved?.id) selectCase(saved.id);
     if (form.id === "annotator") {
@@ -9204,6 +9382,7 @@ async function submitModal(event) {
       toast(getTask() ? "编辑版本已保存" : "已保存新样本");
     }
   } catch (err) {
+    if (location.href !== origin || !dialog.open || !form.isConnected) return;
     formError(err.message);
     if (form.id === "intent-editor" && err.status === 409) {
       const retry = $("#recheck-intent", form);

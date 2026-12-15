@@ -63,7 +63,11 @@ Open **API & Model Settings → API Usage and Price** to see recorded model call
 
 Open **Task center** in the sidebar to track background work by image version or video. Expand a row to inspect completed steps, waiting reasons and frame counts. **Cancel** stops a queued step immediately or lets in-flight inference reach a checkpoint. **Retry** reuses valid results for the same input. Image processing can incur model charges. For a submitted video request, **Resume poll** checks an existing operation without submitting a new order.
 
-**Auto** adjusts admission based on local capacity. **Eco** admits one analysis at a time. **Queue controls** pauses or resumes individual image queues across packs. [Operations and recovery guide (Chinese)](docs/backend-operations.zh-CN.md)
+Submit an upload, generation or edit and select **View in task center** to leave the dialog. If a check stops after the image is saved, resume from that image. If the provider's response is unknown, check its records before submitting another request.
+
+Once processing settles, ImageLab checks each new image version locally. Click **Check data** or the result to inspect RGB, boxes, OCR, HUD, depth, masks and edit pairs. An integrity pass does not certify label accuracy. Training exports apply checks for the selected use, then read the ZIP back before download.
+
+**Auto** adjusts admission based on local capacity. **Eco** admits one scheduled step at a time. **Queue controls** pauses or resumes individual image queues across packs. [Operations and recovery guide (Chinese)](docs/backend-operations.zh-CN.md)
 
 [View the offline test in the desktop workbench](docs/images/task-center.en.png)
 
@@ -156,6 +160,7 @@ Scene and label quality vary across inputs. These results measure archive consis
 uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
+uv run --locked python scripts/smoke_image_pipeline.py --out runs/p0-http
 ```
 
 Generated runs, real gameplay recordings, model weights and credentials live outside the repository. Tests that depend on optional research datasets skip when those fixtures are absent.

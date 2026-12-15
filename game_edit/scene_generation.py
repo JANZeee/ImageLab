@@ -10,10 +10,27 @@ from uuid import uuid4
 
 from PIL import Image
 
-from . import acceptance, gemini, harness_policy, hud_plan, page_plan, people_plan, scene_quality
-from .catalog import Catalog, MAX_PIXELS, RevisionConflict, clean_text, digest, optional_title, upload_png
+from . import (
+    acceptance,
+    gemini,
+    harness_policy,
+    hud_plan,
+    page_plan,
+    people_plan,
+    scene_quality,
+)
+from .catalog import (
+    MAX_PIXELS,
+    Catalog,
+    RevisionConflict,
+    clean_text,
+    digest,
+    optional_title,
+    upload_png,
+)
 from .images import as_png, publish_bytes
-from .model_policy import gemini_key, image_model, image_key, provider_for
+from .job_progress import Cancelled, MissingModel, render_journal
+from .model_policy import gemini_key, image_key, image_model, provider_for, vision_model
 from .workflow import write_json
 
 PRESETS = Path(__file__).with_name("static") / "scene-presets.json"
@@ -329,7 +346,7 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
                                     **({"game": plan["game"]} if override and "game" in override else {}))
     key = image_key("generation", gemini_key)
     if not key:
-        raise ValueError("请在工作台左下角的 API 设置中配置图像生成服务。")
+        raise MissingModel("请在工作台左下角的 API 设置中配置图像生成服务。")
     model = image_model("generation")
     if receipt_path is not None:
         # Claim before the model call. A disconnected/restarted client can recover a
@@ -404,10 +421,20 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
     if profile:
         generation.update(quality_profile=profile, quality_version=scene_quality.VERSION)
     attachments = {"reference.png": reference_png} if reference else {}
+    journal = render_journal.get()
     try:
         if plan_hud:
+            if journal:
+                journal.progress("preparing")
             hud_reference = None if selection and selection.get("style_only") else reference_png
-            requested = hud_plan.prepare(effective_brief, key, reference=hud_reference, memory=memory, ratio=ratio, page=plan)
+            def prepare():
+                return hud_plan.prepare(effective_brief, key, reference=hud_reference, memory=memory, ratio=ratio, page=plan)
+
+            if journal:
+                requested = journal.plan_hud(prepare, [effective_brief, digest(hud_reference or b""), memory,
+                                                       ratio, plan, vision_model("planner")])
+            else:
+                requested = prepare()
             expectations = {"mode": requested["mode"], "model": requested["model"], "fields": [
                 {k: f[k] for k in ("key", "text", "region")} for f in requested["fields"]]}
             if expectations["fields"]:
@@ -420,6 +447,8 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         if placement and not paired_generation:
             model_prompt += people_plan.guidance(placement)
             generation["model_prompt"] = model_prompt
+        if journal:
+            journal.progress("drawing")
         if guide_enabled:
             guide = people_plan.silhouette_guide(placement, ratio)
             attachments["people-guide.png"] = guide
@@ -451,6 +480,13 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
             image = gemini.generate_image(model_prompt, api_key=key, model=model)
         else:
             image = gemini.generate_image(model_prompt, api_key=key, model=model, aspect_ratio=ratio)
+    except Cancelled:
+        # Both cancellation points precede the paid image call. Release only
+        # our own unconsumed receipt, so a later explicit resume can draw once.
+        if receipt_path is not None and journal:
+            receipt_path.unlink(missing_ok=True)
+            journal.start_file.unlink(missing_ok=True)
+        raise
     except (gemini.GeminiError, ValueError, OSError) as exc:
         if receipt_path is not None:
             write_json(receipt_path, {**receipt, "error": str(exc)})

@@ -101,6 +101,9 @@ def run_edit(source: bytes, mime: str, intent: str, *, tools: EditTools,
         manifest.update(stage="review", output="edited.png", output_sha256=digest, pixel_checks=pixels)
         write_json(manifest_path, manifest)
         if tools.review:
+            from .job_progress import render_journal
+            if journal := render_journal.get():
+                journal.progress("checking")
             report = tools.review(source, mime, candidate, intent)
             if report["status"] not in {"pass", "fail", "needs_review"}:
                 raise ValueError("审查工具返回了未知状态。")

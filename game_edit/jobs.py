@@ -8,7 +8,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-from .job_queue import LANES, SCHEMA, JobQueue
+from .job_queue import CONTROL_LANES, SCHEMA, JobQueue
 from .task_index import _VERSION as TASK_SCHEMA
 
 
@@ -22,7 +22,9 @@ def _inspect(db, queue):
     version = db.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     required = {"jobs", "paused"} if queue else {"tasks", "versions", "state"}
-    if version not in ((1, SCHEMA) if queue else (TASK_SCHEMA,)) or not required <= tables:
+    if queue and version >= 3:
+        required.update(("renders", "integrity_reports"))
+    if version not in ((1, 2, SCHEMA) if queue else (TASK_SCHEMA,)) or not required <= tables:
         raise ValueError("unknown schema")
     if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
         raise ValueError("integrity check failed")
@@ -63,7 +65,7 @@ def main(args=None):
     commands.add_parser("check")
     commands.add_parser("backup").add_argument("destination", type=Path, help="New directory for database copies")
     for name in ("pause", "resume"):
-        commands.add_parser(name).add_argument("lane", choices=LANES)
+        commands.add_parser(name).add_argument("lane", choices=CONTROL_LANES)
     options = parser.parse_args(args)
     root = options.runs.resolve()
     try:
