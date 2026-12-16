@@ -164,11 +164,13 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     ${state.config.gameplay_fidelity_available ? `<label class="check-option"><input type="checkbox" name="fidelity_enabled">联网对照实机截图</label>
       <fieldset class="scene-fidelity-options" hidden disabled><div class="scene-template-row">${fidelityOptions()}</div>
       <p class="form-help">对照玩家实机截图。允许修正时，可执行一次局部修改或整图重绘。</p></fieldset>` : ""}</fieldset>` : ""}
+    ${state.config.frame_annotations_available ? annotationRequestFields() : ""}
     <div class="scene-model"><span id="scene-provider-status" role="status"></span>
       <button type="button" id="scene-recheck" class="text-btn" hidden>重新检查配置</button></div>
     <p class="form-help">${state.config.hud_reader_revision ? "保留游戏原生 HUD，读数和坐标单独保存。" : "Gemini 生成横向图像后，将自动核对场景描述与成图。"}</p>
     ${modelProgress("正在等待模型生成场景…")}${formEnd("生成场景")}</form>`);
   const form = $("#scene-generator");
+  if (form.elements.annotation_mode) bindAnnotationRequest(form);
   if (config.hud_planning && config.native_hud) form.dataset.hudPlanning = "1";
   const {prompt, preset_id: picker, prompt_version: version} = form.elements;
   const pubg = form.elements.pubg_validation;
@@ -450,6 +452,7 @@ async function submitSceneGeneration(form) {
   const title = form.elements.title.value.trim();
   const preset = form.elements.preset_id.value;
   const payload = {prompt, provider: "gemini", aspect_ratio: form.elements.aspect_ratio.value, ...scenePlanOverride(form)};
+  if (form.elements.annotation_mode) payload.annotation_request = readAnnotationRequest(form);
   const layout = form.personLayout?.();
   if (layout !== undefined) payload.people_layout = layout;
   if (form.personLayout && form.elements.people_guide?.checked) payload.people_guide = true;

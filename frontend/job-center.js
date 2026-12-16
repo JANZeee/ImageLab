@@ -59,6 +59,7 @@ const jobLabels = {
   failed:["失败","Failed"], cancelled:["已取消","Cancelled"], partial:["部分完成","Partial"], superseded:["版本失效","Outdated"],
   needs_review:["待复核","Review needed"], starting:["正在准备","Preparing"], generation:["等待生成结果","Waiting for result"],
   hud:["HUD 字段","HUD fields"], ocr:["OCR 文字","OCR text"], people:["人物检测","People"], vehicles:["车辆检测","Vehicles"],
+  discovery:["发现可标注内容","Discovering labels"],
   labels:["保存标签","Saving labels"], layout:["分析布局","Reading layout"], depth:["深度估计","Depth"], segmentation:["分割","Segmentation"],
   review:["复核实例","Reviewing instances"], bundle:["打包","Packaging"], locate:["定位数字","Locating digits"], verify:["验证读数","Checking values"],
   analyzing:["逐帧分析","Analyzing frames"], exporting:["合成与导出","Rendering export"],

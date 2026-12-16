@@ -610,6 +610,7 @@ class LabHandler(BaseHTTPRequestHandler):
                             "training_export_available": True,
                             "frame_annotations_available": True,
                             "target_policy_available": True,
+                            "annotation_discovery_available": True,
                             "edit_frame_annotations_available": True,
                             "word_box_verification_available": True,
                             "cs2_page_audit_available": True,
@@ -1071,6 +1072,13 @@ def _direct(name, fn, *args, **kwargs):
 
 def process_image(catalog, route, data, step=_direct):
     """One image path for synchronous callers and durable workbench requests."""
+    from .annotation_policy import source_request
+
+    request = source_request(route, data)
+    if request is not None:
+        # Keep detection instructions out of the image prompt and all generation planning.
+        data = {key: value for key, value in data.items() if key != "annotation_request"}
+    options = {"annotation_request": request} if request and request["mode"] != "preset" else {}
     if "task_id" in data and route not in {"/api/generations", "/api/screenshots"}:
         raise ValueError("请使用来源案例在任务内继续编辑。")
     if route == "/api/edits/hud-glyphs":
@@ -1147,9 +1155,9 @@ def process_image(catalog, route, data, step=_direct):
     task_id = data.get("task_id")
     if "task_id" in data:
         data.pop("task_id")
-        case = step("draw", tasks.start, catalog, task_id, route, data, handlers[route])
+        case = step("draw", tasks.start, catalog, task_id, route, data, handlers[route], **options)
     else:
-        case = step("draw", handlers[route], data)
+        case = step("draw", handlers[route], data, **options)
     if route == "/api/generations" and case["generation"]["provider"] in ("gemini", "openai", "compatible"):
         # A receipt identifies the first draw and its first review. Model
         # changes apply to a new request or the explicit recheck route.

@@ -19,6 +19,28 @@ function setup(extra = {}) {
 
 const first = {targets:"people", ocr_engine:"ppocr", available_ocr:["ppocr","vlm"], revision:"one"};
 
+test("new tasks default to auto and a switched-off custom prompt never leaks to other modes", () => {
+  const mode = {value:"custom"}, prompt = {value:"  Signs and cars  "}, targetLabel = {};
+  const area = {"[name=annotation_mode]":mode, "[name=annotation_prompt]":prompt, "[data-prompt-field]":{},
+                "[data-targets]":{closest:()=>targetLabel}, "[data-preset-note]":{}, "[data-discovery-note]":{}};
+  const ui = setup({$: (key, root)=>root[key], FrameI18n:{add(){},t:s=>s}});
+  assert.match(ui.annotationRequestFields(), /value="auto" selected/);
+  assert.doesNotMatch(ui.annotationRequestFields({mode:"custom",prompt:"</textarea><img>"}), /<img>/);
+  ui.bindAnnotationRequest(area);
+  assert.ok(targetLabel.hidden && !prompt.disabled);
+  assert.equal(ui.readAnnotationRequest(area).prompt, "Signs and cars");
+  mode.value = "preset";
+  mode.onchange();
+  assert.ok(!targetLabel.hidden && prompt.disabled);
+  assert.equal(ui.readAnnotationRequest(area).prompt, "");
+  mode.value = "auto";
+  mode.onchange();
+  assert.equal(ui.readAnnotationRequest(area).prompt, "");
+  assert.ok(targetLabel.hidden && prompt.disabled);
+  mode.value = "custom";
+  for (prompt.value of ["   ", "x".repeat(2001)]) assert.throws(()=>ui.readAnnotationRequest(area), /2000/);
+});
+
 test("options expose all six task scopes and only the enabled OCR engines", () => {
   const html = setup().annotationOptions(first);
   assert.equal((html.match(/<select/g)||[]).length, 2);

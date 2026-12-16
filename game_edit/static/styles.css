@@ -2755,6 +2755,26 @@ dialog:has(#human-review) .dialog-main { padding: 0; }
 .task-label-options .fine { margin:9px 0; }
 .task-label-options [role="alert"] { color:#ffad93; }
 .task-label-options .btn { width:100%; }
+.annotation-request { display:grid; gap:8px; margin:0 0 14px; }
+.dialog-main .annotation-request { padding:12px 14px; background:#151915; border:1px solid var(--line); border-radius:10px; }
+.annotation-request label { display:grid; min-width:0; gap:6px; margin:0; color:var(--muted); font-size:.8rem; }
+.dialog-main .annotation-request label:first-child { grid-template-columns:auto minmax(0,1fr); align-items:center; gap:14px; }
+.annotation-request select { width:100%; min-width:0; min-height:34px; }
+.annotation-request textarea, #scene-generator .annotation-request textarea { width:100%; min-height:5em; line-height:1.5; resize:vertical; }
+.annotation-request .fine { margin:0; line-height:1.55; }
+.discovery-panel { margin:0 0 12px; overflow-wrap:anywhere; }
+.discovery-panel .fine { margin:6px 0; }
+.discovery-panel summary { cursor:pointer; }
+.discovery-panel p { margin:6px 0; }
+.discovery-classes { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.discovery-classes span { border-radius:6px; padding:4px 7px; background:#252e25; font-size:.8rem; }
+.discovery-classes span::before { content:""; display:inline-block; width:7px; height:7px; border-radius:2px; margin-right:6px; background:var(--class-color); }
+.discovery-classes b { color:var(--class-color); margin-left:4px; }
+.discovery-text-head, .discovery-text-list li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; font-size:.82rem; }
+.discovery-text-list { margin:0; padding:0; max-height:210px; overflow-y:auto; }
+.discovery-text-list li { padding-block:6px; border-bottom:1px solid var(--line); }
+.discovery-text-list .text-btn { padding:0; text-align:left; white-space:normal; }
+.discovery-text-list code { margin-left:auto; color:var(--muted); font-size:.75rem; }
 .target-stats { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; font-size:.85rem; }
 .target-stats > span { white-space:nowrap; }
 .target-warning { display:inline-block; margin:6px 6px 0 0; color:#ffbd72; font-size:.8rem; }

@@ -5017,11 +5017,13 @@ function sceneGenerationModal(current = getCase(), taskId = null, useCurrentRefe
     ${state.config.gameplay_fidelity_available ? `<label class="check-option"><input type="checkbox" name="fidelity_enabled">联网对照实机截图</label>
       <fieldset class="scene-fidelity-options" hidden disabled><div class="scene-template-row">${fidelityOptions()}</div>
       <p class="form-help">对照玩家实机截图。允许修正时，可执行一次局部修改或整图重绘。</p></fieldset>` : ""}</fieldset>` : ""}
+    ${state.config.frame_annotations_available ? annotationRequestFields() : ""}
     <div class="scene-model"><span id="scene-provider-status" role="status"></span>
       <button type="button" id="scene-recheck" class="text-btn" hidden>重新检查配置</button></div>
     <p class="form-help">${state.config.hud_reader_revision ? "保留游戏原生 HUD，读数和坐标单独保存。" : "Gemini 生成横向图像后，将自动核对场景描述与成图。"}</p>
     ${modelProgress("正在等待模型生成场景…")}${formEnd("生成场景")}</form>`);
   const form = $("#scene-generator");
+  if (form.elements.annotation_mode) bindAnnotationRequest(form);
   if (config.hud_planning && config.native_hud) form.dataset.hudPlanning = "1";
   const {prompt, preset_id: picker, prompt_version: version} = form.elements;
   const pubg = form.elements.pubg_validation;
@@ -5303,6 +5305,7 @@ async function submitSceneGeneration(form) {
   const title = form.elements.title.value.trim();
   const preset = form.elements.preset_id.value;
   const payload = {prompt, provider: "gemini", aspect_ratio: form.elements.aspect_ratio.value, ...scenePlanOverride(form)};
+  if (form.elements.annotation_mode) payload.annotation_request = readAnnotationRequest(form);
   const layout = form.personLayout?.();
   if (layout !== undefined) payload.people_layout = layout;
   if (form.personLayout && form.elements.people_guide?.checked) payload.people_guide = true;
@@ -5419,8 +5422,20 @@ async function bindPerception(c) {
 "use strict";
 
 FrameI18n.add({
+  "标注方式": "Annotation mode",
+  "自动发现": "Auto-discover",
+  "自定义标注": "Custom prompt",
+  "沿用预设": "Use preset",
+  "标注提示词": "Annotation Prompt",
+  "例如，标注行人、车辆、自动售货机，并读取招牌文字。": "For example, mark pedestrians, vehicles and vending machines, and read shop signs.",
+  "请填写 1–2000 个字符的标注提示词。": "Enter an annotation prompt of 1–2000 characters.",
+  "用视觉模型发现目标和场景文字，可能产生 API 费用。普通 OCR 设置保持不变。":
+    "A vision model finds objects and scene text. API charges may apply. Regular OCR settings stay unchanged.",
+  "后续编辑沿用此规则。": "Edits inherit these rules.",
+  "使用设置中的目标类别和 OCR 引擎。": "Use the target classes and OCR engine from Settings.",
   "新任务的默认标注": "Defaults for new tasks",
-  "现有任务保留自己的设置。": "Existing tasks keep their settings.",
+  "自动发现和自定义标注单独确定目标类别。普通 OCR 使用下方引擎，现有任务保留原设置。":
+    "Auto-discovery and custom prompts choose their own target classes. Regular OCR uses the engine below. Existing tasks keep their settings.",
   "目标类别": "Target classes",
   "所有人物（含 NPC）": "All people, including NPCs",
   "仅行人": "Pedestrians only",
@@ -5460,6 +5475,49 @@ const annotationTargets = {
 const annotationEngines = {
   ppocr:"本地 PP-OCR（英文）", windows:"本地 Windows OCR", vlm:"云端视觉模型（VLM）",
 };
+
+const annotationModes = {auto:"自动发现", custom:"自定义标注", preset:"沿用预设"};
+
+function annotationRequestFields(request = {mode:"auto"}) {
+  const custom = request.mode === "custom";
+  return `<div class="annotation-request">
+    <label><span>标注方式</span><select name="annotation_mode">
+      ${Object.entries(annotationModes).map(([key,name]) =>
+        `<option value="${key}"${request.mode === key ? " selected" : ""}>${name}</option>`).join("")}
+    </select></label>
+    <label data-prompt-field${custom ? "" : " hidden"}><span>标注提示词</span>
+      <textarea name="annotation_prompt" class="input" rows="3" maxlength="2000" required${custom ? "" : " disabled"}
+        placeholder="例如，标注行人、车辆、自动售货机，并读取招牌文字。">${h(request.prompt || "")}</textarea></label>
+    <p class="fine"><span data-discovery-note${request.mode === "preset" ? " hidden" : ""}>用视觉模型发现目标和场景文字，可能产生 API 费用。普通 OCR 设置保持不变。</span>
+      <span data-preset-note${request.mode === "preset" ? "" : " hidden"}>使用设置中的目标类别和 OCR 引擎。</span>
+      <span>后续编辑沿用此规则。</span></p>
+  </div>`;
+}
+
+function bindAnnotationRequest(area) {
+  const mode = $("[name=annotation_mode]", area);
+  if (!mode) return;
+  const prompt = $("[name=annotation_prompt]", area);
+  const targets = $("[data-targets]", area);
+  mode.onchange = () => {
+    const preset = mode.value === "preset";
+    $("[data-prompt-field]", area).hidden = prompt.disabled = mode.value !== "custom";
+    $("[data-discovery-note]", area).hidden = preset;
+    $("[data-preset-note]", area).hidden = !preset || !!targets;
+    if (targets) targets.closest("label").hidden = !preset;
+  };
+  mode.onchange();
+}
+
+function readAnnotationRequest(area) {
+  const mode = $("[name=annotation_mode]", area)?.value;
+  if (!mode) return undefined;
+  const prompt = mode === "custom" ? $("[name=annotation_prompt]", area).value.trim() : "";
+  if (mode === "custom" && (!prompt || [...prompt].length > 2000)) {
+    throw new Error(FrameI18n.t("请填写 1–2000 个字符的标注提示词。"));
+  }
+  return {mode, prompt};
+}
 
 function annotationOptions(config) {
   const available = config.available_ocr || [];
@@ -5503,7 +5561,7 @@ function bindAnnotationSettings(panel, setDirty) {
   function renderOptions(next) {
     snapshot = next;
     stale = false;
-    panel.innerHTML = `<h3>新任务的默认标注</h3><p class="api-help">现有任务保留自己的设置。</p>
+    panel.innerHTML = `<h3>新任务的默认标注</h3><p class="api-help">自动发现和自定义标注单独确定目标类别。普通 OCR 使用下方引擎，现有任务保留原设置。</p>
       ${annotationOptions(next)}
       <p class="api-role-note" data-engine-missing hidden>请改选可用的 OCR 引擎。</p>
       <p class="api-help">本地 OCR 仅负责读取文字和定位文字框。HUD 字段归属与目标复核仍可能调用云端模型。</p>
@@ -5566,6 +5624,15 @@ function bindAnnotationSettings(panel, setDirty) {
 "use strict";
 
 FrameI18n.add({
+  "目标类别与场景文字":"Objects and scene text",
+  "场景文字框":"Scene text boxes", "场景文字":"Scene text",
+  "未能读取":"Unreadable",
+  "目标覆盖待核对":"Check object coverage", "发现结果待复核":"Check discovery results",
+  "未发现匹配项":"No matches found", "自动发现未完成":"Discovery failed",
+  "自动发现未完成，请重试标注。":"Discovery failed. Retry annotations.",
+  "识别范围与复核记录":"Scope and review notes",
+  "文字范围":"Text scope", "复核记录":"Review notes",
+  "应用后会重标全部版本，可能产生 API 费用。":"Applying these rules relabels all versions and may incur API charges.",
   "验收清单":"Acceptance checklist","逐项通过":"Checks passed","画面需修复":"Image needs repair",
   "标签需复核":"Check annotations","证据不足":"Review needed","多视图支持":"Confirmed across views",
   "文字冲突":"Text conflicts","目标未确认":"Unconfirmed targets","标签框已收紧":"Boxes refined",
@@ -5580,7 +5647,6 @@ FrameI18n.add({
   "任务标注规则":"Task labels", "重标本任务全部版本":"Relabel all versions",
   "已关联":"Linked", "身份待确认":"Uncertain links", "上版未匹配":"Previous only",
   "本版目标":"Targets", "旧版标注，尚未应用任务规则。":"Legacy labels. Task rules have not been applied.",
-  "调整类别只改变目标标注。应用后会处理此任务的全部图片，缺少的模型结果可能产生 API 费用。":"The target selection controls object labels. Applying processes all images in this task. Missing model results can incur API charges.",
   "仅文字识别和文字框在本机运行。HUD 语义和目标复核仍可能调用云端。":"Text and box extraction run locally. HUD semantics and object review can still use cloud models.",
   "本地 OCR 未完成，未转用云端。请检查本地模型或切换引擎。":"Local OCR failed. No cloud fallback was used. Check the local model or change engines.",
   "处理任务标注中…":"Applying task labels…", "目标待复核，暂缓导出目标 YOLO。":"Target coverage needs review. Target YOLO export is on hold.",
@@ -5631,14 +5697,18 @@ function frameLayoutPanel(players, supported) {
   </details>`;
 }
 
+function inFrame(box, width, height) {
+  if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isInteger)) return false;
+  const [x,y,r,b] = box;
+  return x >= 0 && y >= 0 && r <= width && b <= height && x < r && y < b;
+}
+
 function visibleTextBoxes(words, width, height) {
   const result = [];
   const seen = new Set();
   for (const row of words) {
     const box = row.bbox_xyxy;
-    if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isInteger)) continue;
-    const [x,y,r,b] = box;
-    if (x < 0 || y < 0 || r > width || b > height || x >= r || y >= b) continue;
+    if (!inFrame(box, width, height)) continue;
     const text = row.text;
     if (!text || seen.has(box.join(","))) continue;
     seen.add(box.join(","));
@@ -5649,10 +5719,11 @@ function visibleTextBoxes(words, width, height) {
 
 function targetSummary(targets) {
   if (!targets) return "";
-  if (!targets.classes?.length) return '<p class="fine">当前任务未启用目标检测</p>';
+  if (!targets.classes?.length && targets.scope !== "discovery") return '<p class="fine">当前任务未启用目标检测</p>';
   const reasons = {people_coverage:"可能漏标人物", vehicle_coverage:"可能漏标车辆", unconfirmed_layout:"预设人物未确认",
     person_review:"人物候选待核对", vehicle_review:"车辆候选待核对", role_unknown:"角色归属不明",
-    track_uncertain:"身份待确认", role_conflict:"同一位置角色变化", duplicate_box:"重复目标框"};
+    track_uncertain:"身份待确认", role_conflict:"同一位置角色变化", duplicate_box:"重复目标框",
+    discovery_coverage:"目标覆盖待核对", discovery_review:"发现结果待复核", discovery_empty:"未发现匹配项", discovery_failed:"自动发现未完成"};
   const count = status => targets.objects.filter(row=>row.track_status===status).length;
   return `<div class="target-stats"><span><span>本版目标</span> <b>${targets.objects.length}</b></span>
     <span><span>已关联</span> ${count("matched")}</span><span><span>新目标</span> ${count("new")}</span>
@@ -5660,6 +5731,40 @@ function targetSummary(targets) {
     ${targets.not_seen?.length ? `<span><span>上版未匹配</span> ${targets.not_seen.length}</span>` : ""}</div>
     ${(targets.review_reasons || []).map(reason=>`<span class="target-warning">${h(reasons[reason] || reason)}</span>`).join(" ")}
     ${!targets.yolo_available ? '<p class="fine">目标待复核，暂缓导出目标 YOLO。</p>' : ""}`;
+}
+
+function discoveryColour(category) {
+  if (["person","pedestrian","player"].includes(category)) return "#94fe80";
+  if (category === "vehicle") return "#6aeaff";
+  const palette = ["#72b8ff","#ffb0d9","#ffb761","#bba1ff","#8af0c0","#e1e69e","#fca989"];
+  let hash = 0;
+  for (const char of category || "") hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return palette[hash % palette.length];
+}
+
+function discoveryPanel(discovery, targets, texts, visible) {
+  if (!discovery) return "";
+  const classes = discovery.classes || [];
+  const objects = targets?.objects || [];
+  const count = texts.filter(row => row.status === "supported").length;
+  return `<section class="discovery-panel">
+    <strong>目标类别与场景文字</strong>
+    ${discovery.error ? `<p class="target-warning" role="status">${h(discovery.error)}</p>` : ""}
+    ${discovery.summary || discovery.text_scope || discovery.coverage_note ? `<details class="fine"><summary>识别范围与复核记录</summary>
+      ${discovery.summary ? `<p data-i18n-skip>${h(discovery.summary)}</p>` : ""}
+      ${discovery.text_scope ? `<p><b>文字范围</b> · <span data-i18n-skip>${h(discovery.text_scope)}</span></p>` : ""}
+      ${discovery.coverage_note ? `<p><b>复核记录</b> · <span data-i18n-skip>${h(discovery.coverage_note)}</span></p>` : ""}
+    </details>` : ""}
+    <div class="discovery-classes">${classes.map(row => `<span data-i18n-skip style="--class-color:${discoveryColour(row.id)}" title="${h(row.id)}">${h((row.label || row.id).replaceAll("_"," "))}
+      <b>${objects.filter(o => o.category === row.id).length}</b></span>`).join("")}</div>
+    <div class="discovery-text-head"><span><span>场景文字</span> ${count}/${texts.length}</span>
+      ${texts.length ? `<button type="button" class="chip-control" data-scene-text aria-pressed="${visible}">${icon("box")}场景文字框</button>` : ""}</div>
+    ${texts.length ? `<ul class="discovery-text-list">${texts.map((row,i) => `<li>
+      <button type="button" class="text-btn" data-scene-row="${i}">${row.text ?
+        `<span data-i18n-skip>${h(row.text)}</span>` : "<span>未能读取</span>"}</button>
+      ${row.status === "supported" ? "" : '<span class="target-warning">待复核</span>'}
+      <code>${h(row.bbox_xyxy.join(", "))}</code></li>`).join("")}</ul>` : ""}
+  </section>`;
 }
 
 function acceptancePanel(a) {
@@ -5698,15 +5803,27 @@ async function bindFrameAnnotations(c) {
   const setStatus = text => { if (badge) badge.textContent = text ? FrameI18n.t(text) : ""; };
   const retryButton = '<button type="button" class="text-btn" data-frame-retry>重试自动标注</button>';
 
+  function clearBoxes() {
+    c.reviewedTargets = [];
+    c.textBoxes = [];
+    c.sceneTexts = [];
+    c.showSceneText = false;
+    frameLabelFocus = null;
+  }
+
   let policy;
   function options(report) {
     if (!policy) return "";
+    const request = policy.annotation_request || report.annotation_policy?.annotation_request ||
+      report.discovery || {mode:"preset"};
+    const label = request.mode === "preset" ? annotationTargets[policy.targets] : annotationModes[request.mode];
     return `<details class="task-label-options">
-      <summary><span>任务标注规则</span> · <span>${h(annotationTargets[policy.targets])}</span></summary>
+      <summary><span>任务标注规则</span> · <span>${h(label)}</span></summary>
       ${report.annotation_policy ? "" : '<p class="fine">旧版标注，尚未应用任务规则。</p>'}
+      ${annotationRequestFields(request)}
       ${annotationOptions(policy)}
       <p class="fine" data-local-note>仅文字识别和文字框在本机运行。HUD 语义和目标复核仍可能调用云端。</p>
-      <p class="fine">调整类别只改变目标标注。应用后会处理此任务的全部图片，缺少的模型结果可能产生 API 费用。</p>
+      <p class="fine">应用后会重标全部版本，可能产生 API 费用。</p>
       <button type="button" data-apply-label-policy class="btn secondary">重标本任务全部版本</button>
       <p role="alert" class="fine" hidden></p>
     </details>`;
@@ -5715,6 +5832,8 @@ async function bindFrameAnnotations(c) {
   function bindOptions() {
     const area = $(".task-label-options", output);
     if (!area) return;
+    bindAnnotationRequest(area);
+    const mode = $("[name=annotation_mode]",area), prompt = $("[name=annotation_prompt]",area);
     const engine = $("[data-ocr-engine]",area), targets = $("[data-targets]",area);
     const button = $("[data-apply-label-policy]",area), error = $("[role=alert]",area);
     const sync = () => {
@@ -5724,21 +5843,20 @@ async function bindFrameAnnotations(c) {
     engine.onchange = sync;
     sync();
     button.onclick = async () => {
-      button.disabled = targets.disabled = engine.disabled = true;
+      button.disabled = targets.disabled = engine.disabled = mode.disabled = prompt.disabled = true;
       error.hidden = true;
       try {
         await post(route+"/policy", {case_id:c.id, after_sha256:c.after_sha256, revision:policy.revision,
-          targets:targets.value,ocr_engine:engine.value});
+          targets:targets.value,ocr_engine:engine.value, annotation_request:readAnnotationRequest(area)});
         if (!panel.isConnected) return;
-        c.reviewedTargets = [];
-        c.textBoxes = [];
-        frameLabelFocus = null;
+        clearBoxes();
         renderOverlay();
         await read();
       } catch (err) {
         error.textContent = err.message;
         error.hidden = false;
-        targets.disabled = engine.disabled = false;
+        targets.disabled = engine.disabled = mode.disabled = false;
+        mode.onchange();
         sync();
       }
     };
@@ -5788,12 +5906,16 @@ async function bindFrameAnnotations(c) {
     const upgradePlayers = report.player_stability_upgrade_available;
     c.textBoxes = visibleTextBoxes(hasGeometry ? words : [], c.width, c.height);
     const targets = report.targets;
+    const discovery = report.discovery;
+    c.sceneTexts = (discovery?.texts || []).filter(row => inFrame(row.bbox_xyxy,c.width,c.height));
+    c.discovered = targets?.scope === "discovery";
     c.reviewedTargets = targets?.objects;
-    const sourceRows = targets ? targets.objects : players;
+    const sourceRows = targets ? [...targets.objects,
+      ...(discovery?.objects || []).filter(row => row.status === "needs_review" && inFrame(row.bbox_xyxy,c.width,c.height))] : players;
     const rows = [
       ...numeric.map(row => ({label:row.claim[4] || row.claim[0], value:row.claim[2], owner:row.visible_owner || row.claim[1],
                              box:report.ocr?.geometry_updates?.find(g=>String(g.before)===String(row.claim[3]))?.after || row.claim[3], supported:row.status === "supported", evidence:row.evidence})),
-      ...sourceRows.map(row => ({label:row.track_id || row.id, value:row.category, box:row.bbox_xyxy,
+      ...sourceRows.map(row => ({label:row.track_id || row.id, value:row.category || row.label, box:row.bbox_xyxy,
                              track:row.track_status, role:row.observed_role, view:row.cross_view?.status,
                              supported:row.status === "supported", evidence:row.evidence})),
     ];
@@ -5806,10 +5928,12 @@ async function bindFrameAnnotations(c) {
     if (report.players && !report.players.error) {
       c.reviewedPlayers = supported;
     }
-    setStatus(report.status === "ready" && !targets?.review_reasons?.length ? "标注已完成" : "部分标注待复核");
+    const review = discovery?.error || c.sceneTexts.some(row=>row.status!=="supported") || targets?.review_reasons?.length;
+    setStatus(report.status === "ready" && !review ? "标注已完成" : "部分标注待复核");
     const oldOcr = report.ocr?.word_source === "windows_ocr";
     const ocrModel = oldOcr ? "Windows OCR" : report.ocr?.word_model;
-    output.innerHTML = `${acceptancePanel(report.acceptance)}${options(report)}${targetSummary(targets)}
+    output.innerHTML = `${acceptancePanel(report.acceptance)}${options(report)}
+      ${discoveryPanel(discovery, targets, c.sceneTexts, !!c.showSceneText)}${targetSummary(targets)}
       ${targets && c.source_kind==="model_edit" && c.objects?.length && !c.has_object_reference
          ? '<label class="proposal-toggle"><input type="checkbox" data-show-proposals><span>显示编辑候选框</span></label>' : ""}
       <p class="fine"><span>OCR 词框</span> ${c.textBoxes.length}${ocrModel ? ` (<span data-i18n-skip>${h(ocrModel)}</span>)` : ""} · <span>HUD 数字</span> ${verified.length}/${numeric.length}${targets ? "" : ` · <span>${layout ? "人物框" : "Player 框"}</span> ${supported.length}/${players.length}`}</p>
@@ -5819,11 +5943,30 @@ async function bindFrameAnnotations(c) {
       ${!targets && !layout && report.players?.coverage && (report.players.coverage !== "supported" ||
         players.some(row => row.status !== "supported" && row.category !== "non_player"))
         ? '<p class="fine">人物覆盖待复核，暂缓 YOLO 导出。</p>' : ""}
-      ${Object.values(report.errors || {}).map(error => `<p role="status" class="fine">${h(error)}</p>`).join("")}
+      ${Object.values(report.errors || {}).filter(error=>error!==discovery?.error).map(error => `<p role="status" class="fine">${h(error)}</p>`).join("")}
       ${report.status === "partial" ? retryButton : upgradePlayers ? '<button type="button" class="text-btn" data-frame-retry>更新人物框</button>' : !hasGeometry ? '<button type="button" class="text-btn" data-frame-retry>复核文字框位置</button>' : ""}
       <ul class="pubg-evidence">${list(true)}</ul>
       ${rows.some(row => !row.supported) ? `<details><summary>待复核的候选框</summary><ul class="pubg-evidence">${list(false)}</ul></details>` : ""}`;
     bindOptions();
+    const scene = $("[data-scene-text]",output);
+    if (scene) scene.onclick = () => {
+      c.showSceneText = !c.showSceneText;
+      scene.setAttribute("aria-pressed", String(c.showSceneText));
+      if (frameLabelFocus?.layer === "scene") frameLabelFocus = null;
+      if (c.showSceneText && state.mode !== "after") {
+        state.mode = "after";
+        bindViewer();
+      } else renderOverlay();
+    };
+    for (const button of output.querySelectorAll("[data-scene-row]")) {
+      button.onclick = () => {
+        const row = c.sceneTexts[Number(button.dataset.sceneRow)];
+        frameLabelFocus = {id:c.id, sha:c.after_sha256, bbox_xyxy:row.bbox_xyxy,
+          label:row.text || FrameI18n.t("未能读取"), layer:"scene"};
+        state.mode = "after";
+        bindViewer();
+      };
+    }
     const proposals = $("[data-show-proposals]",output);
     if (proposals) {
       proposals.checked = Boolean(c.showEditProposals);
@@ -5863,11 +6006,7 @@ async function bindFrameAnnotations(c) {
       if (!panel.isConnected || report.case_id !== c.id || report.image_sha256 !== c.after_sha256) return;
       policy = currentPolicy;
       if (report.status === "processing") {
-        if (policy) {
-          c.reviewedTargets = [];
-          c.textBoxes = [];
-          frameLabelFocus = null;
-        }
+        if (policy) clearBoxes();
         panel.hidden = false;
         output.textContent = FrameI18n.t("正在自动标注…");
         renderOverlay();
@@ -5882,9 +6021,7 @@ async function bindFrameAnnotations(c) {
       } else if (report.status === "failed" || report.status === "cancelled") {
         panel.hidden = false;
         if (policy) {
-          c.reviewedTargets = [];
-          c.textBoxes = [];
-          frameLabelFocus = null;
+          clearBoxes();
           renderOverlay();
         }
         setStatus(report.status === "cancelled" ? "标注已取消" : "自动标注未完成");
@@ -7331,6 +7468,7 @@ const jobLabels = {
   failed:["失败","Failed"], cancelled:["已取消","Cancelled"], partial:["部分完成","Partial"], superseded:["版本失效","Outdated"],
   needs_review:["待复核","Review needed"], starting:["正在准备","Preparing"], generation:["等待生成结果","Waiting for result"],
   hud:["HUD 字段","HUD fields"], ocr:["OCR 文字","OCR text"], people:["人物检测","People"], vehicles:["车辆检测","Vehicles"],
+  discovery:["发现可标注内容","Discovering labels"],
   labels:["保存标签","Saving labels"], layout:["分析布局","Reading layout"], depth:["深度估计","Depth"], segmentation:["分割","Segmentation"],
   review:["复核实例","Reviewing instances"], bundle:["打包","Packaging"], locate:["定位数字","Locating digits"], verify:["验证读数","Checking values"],
   analyzing:["逐帧分析","Analyzing frames"], exporting:["合成与导出","Rendering export"],
@@ -8980,15 +9118,23 @@ function renderOverlay() {
   const peopleRects = people.map(o => {
     const n = checks?.findIndex(row=>row.observed_id === o.id) ?? -1;
     const name = {player:"Player",pedestrian:"Pedestrian",person:"Person",vehicle:"Vehicle"}[o.category] || o.id;
-    const label = o.track_id ? name[0]+" "+o.track_id.slice(-5) : name;
-    const colour = o.track_status==="uncertain" ? "#ff8383" : o.category==="vehicle" ? "#71e4de" : "#ffbd72";
+    const label = c.discovered && !checks ? (o.label || o.category || o.id).replaceAll("_"," ")
+      : o.track_id ? name[0]+" "+o.track_id.slice(-5) : name;
+    const colour = o.track_status==="uncertain" ? "#ff8383" : c.discovered && !checks
+      ? discoveryColour(o.category) : o.category==="vehicle" ? "#71e4de" : "#ffbd72";
     return box(o,colour,n < 0 ? label : `#${n+1} ${label}`,true, n >= 0);
   }).join("");
   const ocrRects = state.ocr && !state.predRun ? (c.textBoxes || []).map(row => {
     const [x,y,r,b] = row.bbox_xyxy;
     return `<rect data-ocr-box x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="none" stroke="#71dbff" stroke-width="1" vector-effect="non-scaling-stroke"><title>${h(row.text)}</title></rect>`;
   }).join("") : "";
-  svg.innerHTML = ocrRects + (state.boxes
+  const sceneRects = c.showSceneText && !state.predRun ? (c.sceneTexts || []).map(row => {
+    const [x,y,r,b] = row.bbox_xyxy;
+    const style = row.status === "supported" ? 'stroke="#c8ff65"' : 'stroke="#ffbd72" stroke-dasharray="4 3"';
+    return `<rect data-scene-box x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="none" ${style} stroke-width="2"
+      vector-effect="non-scaling-stroke"><title>${h(row.text || FrameI18n.t("未能读取"))}</title></rect>`;
+  }).join("") : "";
+  svg.innerHTML = ocrRects + sceneRects + (state.boxes
     ? [
         ...(getPrediction(c)
           ? (getPrediction(c).reference_boxes_xyxy || []).map((bbox_xyxy) => ({
@@ -9441,8 +9587,10 @@ function screenshotModal(taskId) {
       <small class="source-drop-info">PNG、JPEG 或 WebP，最大 8 MiB</small>
     </label>
     <label>项目名称（可选）<input type="text" name="title" class="input" maxlength="160" placeholder="留空使用创建时间"></label>
+    ${state.config.frame_annotations_available ? annotationRequestFields() : ""}
     ${formEnd("打开图像")}</form>`);
   const form = $("#screenshot-importer");
+  bindAnnotationRequest(form);
   if (taskId) form.dataset.taskId = taskId;
   const input = form.elements.source_image;
   const zone = $(".source-drop", form);
@@ -9911,6 +10059,7 @@ async function submitModal(event) {
       result = await post("/api/screenshots", {
         task_id: form.dataset.taskId,
         title: form.elements.title.value.trim(),
+        annotation_request: readAnnotationRequest(form),
         source_image: await asDataURL(validateUpload(form.elements.source_image.files[0])),
       });
     } else if (form.id === "importer") {

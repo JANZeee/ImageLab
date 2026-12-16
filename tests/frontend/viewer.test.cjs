@@ -57,6 +57,27 @@ function edit(id) {
     before_url: "/before.png", after_url: "/after.png", objects: [{id: "player", bbox_xyxy: [10, 20, 40, 60]}]};
 }
 
+test("discovered objects, scene text and normal OCR are independent display layers", () => {
+  const c = {...edit("sign"), objects:[], discovered:true,
+    reviewedTargets:[{category:"vending_machine",track_id:"track-5",bbox_xyxy:[5,6,60,80]}],
+    textBoxes:[{text:"25",bbox_xyxy:[15,16,31,30]}],
+    sceneTexts:[{text:"SHOP",status:"supported",bbox_xyxy:[4,134,55,155]},
+                {text:"",status:"needs_review",bbox_xyxy:[10,22,56,36]}]};
+  const {context,overlay,state} = viewer([c], "http://localhost/?case=sign&boxes=1#workspace");
+  assert.match(overlay.innerHTML,/vending machine/);
+  assert.doesNotMatch(overlay.innerHTML,/data-scene-box|data-ocr-box/);
+  c.showSceneText = true;
+  state.boxes = false;
+  context.renderOverlay();
+  assert.match(overlay.innerHTML,/data-scene-box/);
+  assert.match(overlay.innerHTML,/stroke-dasharray/);
+  assert.doesNotMatch(overlay.innerHTML,/data-ocr-box|vending machine/);
+  state.ocr = true;
+  context.renderOverlay();
+  assert.match(overlay.innerHTML,/data-ocr-box/);
+  assert.match(overlay.innerHTML,/SHOP/);
+});
+
 test("the comparison button toggles both ways, preserves labels and remembers the divider per edit", async () => {
   const {context, viewport, overlay, controls, range, cutStyle, location, click} =
     viewer([edit("first"), edit("second")], "http://localhost/?case=first&boxes=1#workspace");

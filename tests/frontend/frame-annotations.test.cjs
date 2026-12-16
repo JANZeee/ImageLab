@@ -85,3 +85,28 @@ test("selected targets replace unfiltered observations and explain the export ga
   assert.match(output.innerHTML,/可能漏标车辆/);
   assert.match(output.innerHTML,/暂缓导出目标 YOLO/);
 });
+
+test("discovery preserves ordinary OCR, rejects out-of-frame text and keeps uncertain labels distinct", async () => {
+  const objects = [{id:"m",category:"vending_machine",track_id:"t-001",status:"supported",bbox_xyxy:[1,2,10,18]}];
+  const report = {case_id:frame.id,image_sha256:frame.after_sha256,status:"ready",
+    ocr:{word_geometry:"verified",words:[{text:"23",bbox_xyxy:[6,2,17,12]}]},
+    discovery:{mode:"custom",classes:[{id:"vending_machine",label:"Vending machine"}],
+      objects:[...objects,{id:"uncertain",label:"vehicle",status:"needs_review",bbox_xyxy:[11,2,48,30]}],
+      texts:[{text:"SHOP",status:"supported",bbox_xyxy:[1,1,22,15]},
+             {text:"",status:"needs_review",bbox_xyxy:[41,3,56,12]},
+             {text:"not-visible",status:"supported",bbox_xyxy:[-3,10,80,50]}]},
+    targets:{scope:"discovery",objects,classes:["vending_machine"],review_reasons:["discovery_review"],yolo_available:false}};
+  const {ui,output} = workbench(report);
+  const selected = {...frame};
+  await ui.bindFrameAnnotations(selected);
+  assert.equal(selected.reviewedTargets,objects);
+  assert.equal(selected.textBoxes.length,1);
+  assert.equal(selected.textBoxes[0].text,"23");
+  assert.equal(selected.sceneTexts.length,2);
+  assert.match(output.innerHTML,/Vending machine/);
+  assert.match(output.innerHTML,/SHOP/);
+  assert.match(output.innerHTML,/未能读取/);
+  assert.match(output.innerHTML,/uncertain/);
+  assert.match(output.innerHTML,/发现结果待复核/);
+  assert.doesNotMatch(output.innerHTML,/not-visible/);
+});

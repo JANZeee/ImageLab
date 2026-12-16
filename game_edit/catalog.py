@@ -366,6 +366,7 @@ class Catalog:
         allow_resize: bool = False,
         attachments: dict[str, bytes] | None = None,
         case_id: str | None = None,
+        annotation_request: dict | None = None,
     ) -> dict:
         with Image.open(BytesIO(before)) as left, Image.open(BytesIO(after)) as right:
             width, height = right.size
@@ -418,6 +419,11 @@ class Catalog:
             journal = render_journal.get()
             marker = None
             kind = record.get("source_kind")
+            if annotation_request is not None:
+                from .annotation_policy import stage_initial_policy
+                if not single_frame:
+                    raise ValueError("编辑会继承来源图的标注规则。")
+                stage_initial_policy(bundle, record, annotation_request)
             # A task upload is already the selected image. Generated candidates
             # become eligible only after the workbench selects its final result.
             if journal is None and kind == "screenshot" and record.get("task_input_sha256"):
@@ -474,7 +480,7 @@ class Catalog:
                 origin[field] = values.pop()
         return origin
 
-    def import_screenshot(self, payload: dict, *, case_id=None, task_input_sha256=None) -> dict:
+    def import_screenshot(self, payload: dict, *, case_id=None, task_input_sha256=None, annotation_request=None) -> dict:
         title = optional_title(payload.get("title"))
         image = upload_png(payload.get("source_image"))
         metadata = {
@@ -493,7 +499,7 @@ class Catalog:
         }
         if task_input_sha256:
             metadata["task_input_sha256"] = task_input_sha256
-        return self.save(image, image, metadata, case_id=case_id)
+        return self.save(image, image, metadata, case_id=case_id, annotation_request=annotation_request)
 
     def import_pair(self, payload: dict) -> dict:
         title = clean_text(payload.get("title"), "标题", 160)

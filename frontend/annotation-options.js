@@ -1,8 +1,20 @@
 "use strict";
 
 FrameI18n.add({
+  "标注方式": "Annotation mode",
+  "自动发现": "Auto-discover",
+  "自定义标注": "Custom prompt",
+  "沿用预设": "Use preset",
+  "标注提示词": "Annotation Prompt",
+  "例如，标注行人、车辆、自动售货机，并读取招牌文字。": "For example, mark pedestrians, vehicles and vending machines, and read shop signs.",
+  "请填写 1–2000 个字符的标注提示词。": "Enter an annotation prompt of 1–2000 characters.",
+  "用视觉模型发现目标和场景文字，可能产生 API 费用。普通 OCR 设置保持不变。":
+    "A vision model finds objects and scene text. API charges may apply. Regular OCR settings stay unchanged.",
+  "后续编辑沿用此规则。": "Edits inherit these rules.",
+  "使用设置中的目标类别和 OCR 引擎。": "Use the target classes and OCR engine from Settings.",
   "新任务的默认标注": "Defaults for new tasks",
-  "现有任务保留自己的设置。": "Existing tasks keep their settings.",
+  "自动发现和自定义标注单独确定目标类别。普通 OCR 使用下方引擎，现有任务保留原设置。":
+    "Auto-discovery and custom prompts choose their own target classes. Regular OCR uses the engine below. Existing tasks keep their settings.",
   "目标类别": "Target classes",
   "所有人物（含 NPC）": "All people, including NPCs",
   "仅行人": "Pedestrians only",
@@ -42,6 +54,49 @@ const annotationTargets = {
 const annotationEngines = {
   ppocr:"本地 PP-OCR（英文）", windows:"本地 Windows OCR", vlm:"云端视觉模型（VLM）",
 };
+
+const annotationModes = {auto:"自动发现", custom:"自定义标注", preset:"沿用预设"};
+
+function annotationRequestFields(request = {mode:"auto"}) {
+  const custom = request.mode === "custom";
+  return `<div class="annotation-request">
+    <label><span>标注方式</span><select name="annotation_mode">
+      ${Object.entries(annotationModes).map(([key,name]) =>
+        `<option value="${key}"${request.mode === key ? " selected" : ""}>${name}</option>`).join("")}
+    </select></label>
+    <label data-prompt-field${custom ? "" : " hidden"}><span>标注提示词</span>
+      <textarea name="annotation_prompt" class="input" rows="3" maxlength="2000" required${custom ? "" : " disabled"}
+        placeholder="例如，标注行人、车辆、自动售货机，并读取招牌文字。">${h(request.prompt || "")}</textarea></label>
+    <p class="fine"><span data-discovery-note${request.mode === "preset" ? " hidden" : ""}>用视觉模型发现目标和场景文字，可能产生 API 费用。普通 OCR 设置保持不变。</span>
+      <span data-preset-note${request.mode === "preset" ? "" : " hidden"}>使用设置中的目标类别和 OCR 引擎。</span>
+      <span>后续编辑沿用此规则。</span></p>
+  </div>`;
+}
+
+function bindAnnotationRequest(area) {
+  const mode = $("[name=annotation_mode]", area);
+  if (!mode) return;
+  const prompt = $("[name=annotation_prompt]", area);
+  const targets = $("[data-targets]", area);
+  mode.onchange = () => {
+    const preset = mode.value === "preset";
+    $("[data-prompt-field]", area).hidden = prompt.disabled = mode.value !== "custom";
+    $("[data-discovery-note]", area).hidden = preset;
+    $("[data-preset-note]", area).hidden = !preset || !!targets;
+    if (targets) targets.closest("label").hidden = !preset;
+  };
+  mode.onchange();
+}
+
+function readAnnotationRequest(area) {
+  const mode = $("[name=annotation_mode]", area)?.value;
+  if (!mode) return undefined;
+  const prompt = mode === "custom" ? $("[name=annotation_prompt]", area).value.trim() : "";
+  if (mode === "custom" && (!prompt || [...prompt].length > 2000)) {
+    throw new Error(FrameI18n.t("请填写 1–2000 个字符的标注提示词。"));
+  }
+  return {mode, prompt};
+}
 
 function annotationOptions(config) {
   const available = config.available_ocr || [];
@@ -85,7 +140,7 @@ function bindAnnotationSettings(panel, setDirty) {
   function renderOptions(next) {
     snapshot = next;
     stale = false;
-    panel.innerHTML = `<h3>新任务的默认标注</h3><p class="api-help">现有任务保留自己的设置。</p>
+    panel.innerHTML = `<h3>新任务的默认标注</h3><p class="api-help">自动发现和自定义标注单独确定目标类别。普通 OCR 使用下方引擎，现有任务保留原设置。</p>
       ${annotationOptions(next)}
       <p class="api-role-note" data-engine-missing hidden>请改选可用的 OCR 引擎。</p>
       <p class="api-help">本地 OCR 仅负责读取文字和定位文字框。HUD 字段归属与目标复核仍可能调用云端模型。</p>

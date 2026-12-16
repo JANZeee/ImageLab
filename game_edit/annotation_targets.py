@@ -1,12 +1,13 @@
-"""Project verified observations onto a fixed training vocabulary. Never use edit proposals as detections."""
+"""Project verified observations onto the task vocabulary. Never use edit proposals as detections."""
 import json
 import logging
+import re
 
 from PIL import ImageDraw
 
 from . import cs2_page_audit as audit, harness_policy, hud_reader, people_detector, target_tracking
-from .annotation_policy import CLASSES
-from .catalog import RevisionConflict
+from .annotation_policy import CLASSES, validate_annotation_request
+from .catalog import RevisionConflict, digest
 from .experiment import _iou
 from .gemini_people import _pixel_box
 from .model_policy import gemini_key, vision_model
@@ -91,7 +92,7 @@ def assemble(scope, players, cars, image_size, cid, sha, previous=None, *, image
                 observed.append(v)
             elif v.get("status") not in ("duplicate","non_vehicle"):
                 issues.append("vehicle_review")
-    if previous and previous.get("classes") != classes:
+    if previous and (previous.get("scope") == "discovery" or previous.get("classes") != classes):
         previous = None
     unique = {}
     for row in observed:
@@ -101,17 +102,7 @@ def assemble(scope, players, cars, image_size, cid, sha, previous=None, *, image
         else:
             unique[key] = row
     result = target_tracking.link(list(unique.values()), image_size, cid, previous=previous)
-    if harness_policy.enabled() and image is not None and result["objects"]:
-        # The model's semantic role and track ID remain authoritative. Lack of
-        # local corroboration alone cannot delete a distant or stylized person.
-        try:
-            evidence = people_detector.target_evidence(image, result["objects"])
-        except Exception as exc:
-            # Optional local model. Never turn a failed model run into negatives.
-            LOG.info("Local cross-view scoring unavailable (%s)", type(exc).__name__)
-            evidence = [{"status":"unavailable", "views":0, "score":None} for _ in result["objects"]]
-        for obj, item in zip(result["objects"], evidence, strict=True):
-            obj["cross_view"] = item
+    _local_scores(image, result["objects"])
     # A role flip in the same place is not evidence of a true negative.
     for missing in result["not_seen"]:
         w, h = previous["image_size"]
@@ -126,11 +117,124 @@ def assemble(scope, players, cars, image_size, cid, sha, previous=None, *, image
             "review_reasons": sorted(set(issues)), "yolo_available": bool(classes) and not issues}
 
 
-def validate_export(targets, config, cid, sha, size):
-    scope = config["targets"]
-    classes = CLASSES[scope]
+def _local_scores(image, objects):
+    # The optional local detector understands people and vehicles only.
+    known = [o for o in objects if o["category"] in ("player", "person", "pedestrian", "vehicle")]
+    if image is not None and known and harness_policy.enabled():
+        # The model's semantic role and track ID remain authoritative. Lack of
+        # local corroboration alone cannot delete a distant or stylized person.
+        try:
+            evidence = people_detector.target_evidence(image, known)
+        except Exception as exc:
+            # Optional local model. Never turn a failed model run into negatives.
+            LOG.info("Local cross-view scoring unavailable (%s)", type(exc).__name__)
+            evidence = [{"status":"unavailable", "views":0, "score":None} for _ in known]
+        for obj, item in zip(known, evidence, strict=True):
+            obj["cross_view"] = item
+
+
+def _fingerprint(data):
+    return digest(json.dumps(data, sort_keys=True, ensure_ascii=False, allow_nan=False).encode())
+
+
+def _discovered(config, discovery, size, cid, sha):
+    """Derive the exportable subset from the original per-frame observations."""
+    request = validate_annotation_request(config.get("annotation_request"))
+    if (not isinstance(discovery, dict) or request.get("mode") not in ("auto", "custom")
+            or discovery.get("mode") != request["mode"] or discovery.get("prompt") != request.get("prompt", "")
+            or discovery.get("case_id") != cid or discovery.get("after_sha256") != sha
+            or discovery.get("image_size", list(size)) != list(size)):
+        raise RevisionConflict("自动发现记录与图片版本或标注指令不一致。")
+    if (discovery.get("coverage") not in ("supported", "uncertain")
+            or not all(isinstance(discovery.get(k), list) and all(isinstance(r, dict) for r in discovery[k])
+                       for k in ("classes", "objects", "texts"))):
+        raise ValueError("自动发现记录不完整。")
+    classes = []
+    for item in discovery["classes"]:
+        key = item.get("id")
+        if (not isinstance(key, str) or not re.fullmatch("[a-z][a-z0-9_]{0,63}", key)
+                or key in classes or item.get("label") != key):
+            raise ValueError("自动发现类别表无效。")
+        classes.append(key)
+    seen = set()
+    observations = discovery["objects"] + discovery["texts"]
+    for row in observations:
+        key, box = row.get("id"), row.get("bbox_xyxy")
+        if (not isinstance(key, str) or not key.strip() or key in seen
+                or row.get("status") not in ("supported", "needs_review")
+                or not isinstance(box, list) or len(box) != 4 or not all(type(v) is int for v in box)):
+            raise ValueError("自动发现标注编号、状态或坐标无效。")
+        seen.add(key)
+    target_tracking._boxes(observations, size)
+    for text in discovery["texts"]:
+        if not isinstance(text.get("text"), str) or (text["status"] == "supported" and not text["text"].strip()):
+            raise ValueError("已确认的文字标注缺少文字。")
+
+    issues, unique = set(), {}
+    if discovery.get("error"):
+        issues.add("discovery_failed")
+    if discovery["coverage"] != "supported" or discovery.get("truncated") or discovery.get("invalid_candidates"):
+        issues.add("discovery_coverage")
+    if any(c["status"] == "unconfirmed" for c in discovery.get("layout_check", {}).get("checks", [])):
+        issues.add("unconfirmed_layout")
+    for row in discovery["objects"]:
+        if row.get("label") not in classes:
+            raise ValueError("自动发现的对象与类别表不一致。")
+        if row["status"] != "supported":
+            issues.add("discovery_review")
+            continue
+        # The same region cannot be both an instance and its own subtype.
+        key = tuple(row["bbox_xyxy"])
+        if key in unique:
+            issues.add("duplicate_box")
+            continue
+        unique[key] = {**row, "category": row["label"], "bbox_xyxy": list(key)}
+    if classes and not unique:
+        issues.add("discovery_empty")
+    return classes, list(unique.values()), issues
+
+
+def _discovery_state(discovery, rows, issues):
+    """Only complete, unambiguous object results are eligible for training."""
+    if any(o["track_status"] == "uncertain" for o in rows):
+        issues.add("track_uncertain")
+    # A missing open-vocabulary detection is not a verified negative image.
+    return {"discovery_sha256": _fingerprint(discovery), "review_reasons": sorted(issues),
+            "yolo_available": bool(rows) and not issues}
+
+
+def assemble_discovery(config, discovery, size, cid, sha, previous=None, *, image=None):
+    classes, rows, issues = _discovered(config, discovery, size, cid, sha)
+    request_sha = _fingerprint(config["annotation_request"])
+    if previous and (previous.get("scope") != "discovery" or previous.get("request_sha256") != request_sha):
+        previous = None
+    tracked = target_tracking.link(rows, size, cid, previous=previous)
+    _local_scores(image, tracked["objects"])
+    return {**tracked, "scope": "discovery", "classes": classes, "image_sha256": sha,
+            "parent_image_sha256": previous["image_sha256"] if previous else None,
+            "request_sha256": request_sha, **_discovery_state(discovery, tracked["objects"], issues)}
+
+
+def validate_export(targets, config, cid, sha, size, *, discovery=None):
+    scope = (targets or {}).get("scope")
+    if scope == "discovery":
+        classes, rows, issues = _discovered(config, discovery, size, cid, sha)
+        actual = targets["objects"]
+        expected = _discovery_state(discovery, actual, issues)
+        if (targets.get("request_sha256") != _fingerprint(config["annotation_request"])
+                or any(targets.get(k) != v for k, v in expected.items())
+                or type(targets.get("yolo_available")) is not bool
+                or len(actual) != len(rows)
+                or any(any(o.get(k) != row[k] for k in ("id", "category", "label", "bbox_xyxy", "status"))
+                       for o, row in zip(actual, rows))):
+            raise RevisionConflict("目标标注与自动发现的记录不一致。")
+    else:
+        if discovery is not None or (config.get("annotation_request") or {}).get("mode") in ("auto", "custom"):
+            raise RevisionConflict("缺少与标注指令匹配的自动发现结果。")
+        scope = config["targets"]
+        classes = CLASSES[scope]
     if (not targets or targets.get("case_id") != cid or targets.get("image_sha256") != sha
-            or targets.get("image_size") != size or targets.get("classes") != classes
+            or targets.get("image_size") != list(size) or targets.get("classes") != classes
             or targets.get("scope") != scope):
         raise RevisionConflict("目标标注与当前图像或规则不一致。")
     rows = targets["objects"]

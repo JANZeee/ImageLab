@@ -1,8 +1,16 @@
-# ImageLab for Windows · 0.17.0
+# ImageLab for Windows · 0.18.0
 
 Extract the entire ZIP and launch **RAZERImageLab.exe**. The workbench opens in your default browser. Keep the terminal open during use and press Ctrl+C to stop it. The portable edition includes a Python runtime, the web interface and a small set of original image pairs.
 
-To test the new version separately, run `Try-ImageLab.cmd` from the extracted folder. This opens the bundled examples and keeps settings and work history under `%LOCALAPPDATA%\RAZERImageLab\preview-0.17`. Before opening your usual workspace, back it up with your previous build. Version 0.17 upgrades the queue database. Use the prior snapshot if you need to return to 0.16.
+To test the new version separately, run `Try-ImageLab.cmd` from the extracted folder. This opens the bundled examples and keeps settings and work history under `%LOCALAPPDATA%\RAZERImageLab\preview-0.18`. Before opening your usual workspace, back it up with your previous build. Version 0.17 upgrades the queue database. Use the prior snapshot if you need to return to 0.16.
+
+## Choose what to annotate
+
+When you upload or generate an image, **Auto-discover** finds objects and text in the scene. Choose **Custom prompt** to narrow the scope. For example, write “Label pedestrians, road vehicles and vending machines. Transcribe legible storefront signs. Exclude trains and HUD text.” The annotation prompt never goes to the drawing model. Both modes use a vision model and an independent review request, which may incur API charges.
+
+Each edit inherits the rules and measures the new image again. To change the rules for every version, open **Data labels → Automatic annotations → Task labels**. **Use preset** keeps the fixed categories from **API & Model Settings**. Regular OCR and HUD readings stay separate from the requested scene text.
+
+The image and annotations ZIP stores the prompt, text and review results in `discovery.json` for discovery tasks. `targets.json` contains measured boxes and cross-version IDs. Check each task’s class list before combining datasets. `targets_yolo/` is included only when coverage and links pass review.
 
 ## Batch studio
 

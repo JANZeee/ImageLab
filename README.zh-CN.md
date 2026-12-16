@@ -43,7 +43,11 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 ### 在多次编辑中使用同一套标签
 
-在**API 与模型设置 → 自动标注**选择新任务的默认类别和 OCR 引擎。旧任务可在**数据标注 → 自动标注 → 任务标注规则**重标全部版本。**下载图片和标注**中的 `targets.json` 保存实测框和跨版本编号。覆盖与关联通过检查后才提供 `targets_yolo/`。
+单张图片上传和生成默认使用**自动发现**，根据画面选择目标和文字。选**自定义标注**可填写独立的标注提示词，例如“标注行人、道路车辆和自动售货机，转录清晰的店铺招牌。排除轨道列车和 HUD 文字。”这条指令只用于标注，不传给绘图模型。两种模式都会调用视觉模型进行提议和独立复核，可能产生 API 费用。
+
+后续编辑自动沿用规则，在新图上重新定位。进入**数据标注 → 自动标注 → 任务标注规则**，可以修改范围并重标全部版本。选**沿用预设**可使用 **API 与模型设置**中的固定类别。场景文字框可独立开关，普通 OCR 和 HUD 读数单独保留。
+
+选**下载图片和标注**，在 `discovery.json` 中查看发现模式下的指令、场景文字和复核记录，在 `targets.json` 中查看实测框和跨版本编号。覆盖和关联通过检查后才提供 `targets_yolo/`。不同任务的类别序号可能不同，合并训练集前请核对各自的类别表。
 
 使用英文 PP-OCR 时，设置 `RAZERIMAGELAB_OCR_MODELS` 指向外部模型目录，在上方两条 uv 命令中都加上 `--extra ocr`。普通文字识别失败不会自动转用云端。HUD 字段含义和目标复核仍可能使用云端模型。[配置、适用范围和评测](docs/annotation-policy.zh-CN.md)
 
@@ -77,7 +81,7 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 先在本机预览提示词、模型和预估费用，确认后才开始。绘图次数和美元预算会限制后续步骤，进行中的请求仍可能产生费用。可以重启后继续、逐个版本复核并按训练用途导出。选择只导出审核通过的编辑对时，前后图都需要通过审核。
 
-用 0.17 打开旧工作区前请先备份。升级后的队列需要使用 0.17 或更高版本。[查看操作说明](docs/batch-production.zh-CN.md) · [离线回归](docs/smoke-batches.zh-CN.md)
+升级前请先备份工作区。升级后的队列需要使用 0.17 或更高版本。[查看操作说明](docs/batch-production.zh-CN.md) · [离线回归](docs/smoke-batches.zh-CN.md)
 
 ### 发布训练集
 
@@ -185,6 +189,7 @@ uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 uv run --locked python scripts/smoke_image_pipeline.py --out runs/p0-http
+uv run --script scripts/smoke_discovery_ui.py --browser msedge
 uv run --locked python scripts/smoke_batches.py --out build/check-batches
 uv run --script scripts/smoke_batch_ui.py --browser msedge --out build/check-batch-ui
 uv run --script scripts/smoke_training_jobs.py --browser msedge --out build/release-check

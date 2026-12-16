@@ -68,6 +68,10 @@ def _labels(kind, report, cid, sha, size):
     errors = report.get("errors", {})
     if kind == "objects":
         targets = report.get("targets")
+        discovery = report.get("discovery")
+        discovered = (targets or {}).get("scope") == "discovery"
+        if (discovery is not None or discovered) and not report.get("annotation_policy"):
+            raise RevisionConflict("自动发现记录缺少标注规则。")
         players = report.get("players", {})
         _identity(players, cid, sha, size)
         checked = [o for o in players.get("objects", []) if o.get("status") == "supported"]
@@ -75,15 +79,20 @@ def _labels(kind, report, cid, sha, size):
         if result["status"] == "failed":
             return result
         if report.get("annotation_policy"):
-            annotation_targets.validate_export(targets, report["annotation_policy"], cid, sha, size)
-            if targets["scope"] == "none":
+            annotation_targets.validate_export(targets, report["annotation_policy"], cid, sha, size,
+                                               discovery=discovery)
+            if discovered and discovery.get("coordinate_system", frame_annotations.COORDINATES) != frame_annotations.COORDINATES:
+                raise ValueError("自动发现坐标系与图像不一致。")
+            if discovered and (discovery.get("error") or "discovery" in errors):
+                return _row(kind, "failed", "incomplete", len(targets["objects"]))
+            if targets["scope"] == "none" or (discovered and not targets["classes"] and not targets["review_reasons"]):
                 return _row(kind, "skipped", "disabled")
             result = _boxes(kind, targets["objects"], size)
             uncertain = not targets["yolo_available"]
         else:
             uncertain = players.get("coverage") != "supported"
         if result["status"] != "failed":
-            if errors.keys() & {"players", "vehicles"}:
+            if not discovered and errors.keys() & {"players", "vehicles"}:
                 return _row(kind, "failed", "incomplete", result["count"])
             if uncertain:
                 return _row(kind, "review", "uncertain", result["count"])
@@ -342,7 +351,12 @@ def verify_frame_archive(raw):
             if (digest(rgb) != sha or list(training._read_image(rgb).size) != size
                     or record["coordinate_system"] != frame_annotations.COORDINATES):
                 raise RevisionConflict("自动标注与成图不匹配。")
-            for key in ("ocr", "players", "targets", "vehicles"):
+            if "discovery" in record or "discovery.json" in z.namelist():
+                if (record.get("discovery") != "discovery.json" or "discovery.json" not in z.namelist()
+                        or record.get("targets") != "targets.json" or "targets.json" not in z.namelist()
+                        or record.get("yolo_available") or record.get("people_yolo_available")):
+                    raise ValueError("自动发现附件或导出范围与清单不一致。")
+            for key in ("ocr", "players", "targets", "vehicles", "discovery"):
                 name = key + ".json"
                 if key in ("ocr", "players") or name in z.namelist():
                     record[key] = json.loads(z.read(name))
@@ -370,7 +384,11 @@ def verify_frame_archive(raw):
                             or len(nested.namelist()) != len(set(nested.namelist()))):
                         raise RevisionConflict("感知包与标注图像不匹配。")
                     perception.import_frame(nested, manifest)
-            return {"case_id": cid, "image_sha256": sha, "words": len(record["ocr"].get("words", [])),
-                    "players": len(players), "perception": "perception" in record}
+            result = {"case_id": cid, "image_sha256": sha, "words": len(record["ocr"].get("words", [])),
+                      "players": len(players), "perception": "perception" in record}
+            if "discovery" in record:
+                result.update(discovered_objects=len(targets["objects"]),
+                              discovered_texts=sum(t["status"] == "supported" for t in record["discovery"]["texts"]))
+            return result
     except (AttributeError, BadZipFile, EOFError, IndexError, KeyError, OSError, OverflowError, TypeError) as exc:
         raise ValueError("自动标注包缺少附件或数据格式无效。") from exc

@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image, ImageChops, ImageDraw
 
-from . import acceptance, annotation_policy, annotation_targets
+from . import acceptance, annotation_discovery, annotation_policy, annotation_targets
 from . import agent_settings, cs2_page_audit as audit, hud_annotations, hud_reader, settings_store, people_plan
 from .catalog import RevisionConflict, digest, visible_image_key
 from .gemini_people import _pixel_box, displayed_frame
@@ -96,7 +96,7 @@ def workspace_report(catalog,cid,sha):
 
 
 def apply_policy(catalog, data):
-    if set(data) != {"case_id","after_sha256","targets","ocr_engine","revision"}:
+    if set(data) - {"annotation_request"} != {"case_id","after_sha256","targets","ocr_engine","revision"}:
         raise ValueError("请提供目标类别、OCR 引擎与版本信息。")
     pair, _, _ = _source(catalog,data["case_id"],data["after_sha256"])
     root = annotation_policy.root_case(catalog,pair).data["id"]
@@ -121,7 +121,8 @@ def apply_policy(catalog, data):
         if sha:
             _source(catalog,version,sha)
             ready.append((version,sha))
-    config = annotation_policy.save_task(catalog,pair,{k:data[k] for k in ("targets","ocr_engine","revision")})
+    config = annotation_policy.save_task(catalog,pair,{k:data[k] for k in
+        ("targets","ocr_engine","revision","annotation_request") if k in data})
     for version,sha in ready:
         enqueue(catalog,version,sha,retry=True)
     return {"policy":config, "queued":len(ready)}
@@ -146,7 +147,7 @@ def status(catalog, cid, sha, *, published=False):
         if "annotation_policy" in result and result["annotation_policy"] != annotation_policy.policy(catalog, pair):
             return {"status":"cancelled" if cancelled else "failed", "case_id":cid, "image_sha256":sha,
                     "errors":{"policy":"标注规则已变更，请重新标注。", **errors}}
-        if _hud_edit_parent(pair.data) and result.get("players", {}).get("recipe") != HUD_PLAYER_RECIPE:
+        if not result.get("discovery") and _hud_edit_parent(pair.data) and result.get("players", {}).get("recipe") != HUD_PLAYER_RECIPE:
             result["player_stability_upgrade_available"] = True
         if cancelled:
             if published:
@@ -653,6 +654,17 @@ def process(catalog, cid, sha):
                 return  # The same worker can continue with the upstream frame.
         image = displayed_frame(raw)
         settings = settings_store.read()
+        request = config.get("annotation_request") or {}
+        discover = request.get("mode") in ("auto", "custom")
+        previous = previous_discovery = None
+        if parent:
+            prior = status(catalog,*parent)
+            if prior.get("previous_status", prior.get("status")) in ("ready","partial"):
+                previous = prior.get("targets")
+                if previous and (previous.get("case_id"),previous.get("image_sha256")) != parent:
+                    previous = None
+                if previous and previous.get("scope") == "discovery":
+                    previous_discovery = prior.get("discovery")
 
         def branch(name, recipe, compute):
             with agent_settings.runtime_snapshot(settings):
@@ -683,12 +695,22 @@ def process(catalog, cid, sha):
                 recipe = "road-vehicle-1/"+vision_model("review")+"/"+vision_model("recheck")
                 return _read_branch(folder, "vehicles", recipe, lambda: annotation_targets.vehicles(image, recipe))
 
-        people_enabled = scope not in ("vehicles", "none")
-        cars_enabled = "vehicle" in annotation_policy.CLASSES[scope]
-        progress = Branches(3 + int(people_enabled) + int(cars_enabled))
+        def find_labels():
+            with agent_settings.runtime_snapshot(settings):
+                recipe = annotation_discovery.recipe(request, previous_discovery)
+                result = _read_branch(folder, "discovery", recipe, lambda: annotation_discovery.run(
+                    image, request, cid=cid, sha=sha, previous=previous_discovery))
+                if result.get("error"):
+                    return annotation_discovery.unavailable(image, request, cid, sha, previous_discovery)
+                return result
+
+        people_enabled = not discover and scope not in ("vehicles", "none")
+        cars_enabled = not discover and "vehicle" in annotation_policy.CLASSES[scope]
+        progress = Branches(3 + int(people_enabled) + int(cars_enabled) + int(discover))
         with ThreadPoolExecutor(max_workers=3) as pool:
             text = progress.submit(pool, "hud", branch, "ocr", OCR_RECIPE, _ocr)
             transcript = progress.submit(pool, "ocr", transcribe)
+            discovery = progress.run("discovery", find_labels) if discover else None
             players = (progress.run("people", branch, "players", _player_recipe(pair.data), _players)
                        if people_enabled else {"objects":[],"coverage":"disabled"})
             cars = progress.run("vehicles", vehicles) if cars_enabled else {}
@@ -704,19 +726,29 @@ def process(catalog, cid, sha):
             errors["words"] = word_result["error"]
         if cars.get("error"):
             errors["vehicles"] = cars["error"]
-        previous = None
-        if parent:
-            prior = status(catalog,*parent)
-            if prior.get("previous_status", prior.get("status")) in ("ready","partial"):
-                previous = prior.get("targets")
-                if previous and (previous.get("case_id"),previous.get("image_sha256")) != parent:
-                    previous = None
+        if discovery and discovery.get("error"):
+            errors["discovery"] = discovery["error"]
         ocr = acceptance.align_numbers(ocr, image.size)
-        targets = annotation_targets.assemble(scope,players,cars,image.size,cid,sha,previous,image=image)
+        if discover:
+            # Compare only measured bodies. The detector never sees expected boxes.
+            plan = _initial_plan(pair.data)
+            if plan and (request["mode"] == "auto" or any(
+                    c["id"] in people_plan.CATEGORIES for c in discovery["classes"])):
+                bodies = [{**o, "category": o["label"]} for o in discovery["objects"]
+                          if o["status"] == "supported" and o["label"] in people_plan.CATEGORIES]
+                layout = people_plan.compare(plan, image.size, bodies)
+                discovery = {**discovery, "layout_check": layout}
+                players = {"objects": bodies, "coverage": discovery["coverage"], "layout_check": layout,
+                           "source": "discovery"}
+            targets = annotation_targets.assemble_discovery(config,discovery,image.size,cid,sha,previous,image=image)
+        else:
+            targets = annotation_targets.assemble(scope,players,cars,image.size,cid,sha,previous,image=image)
         manifest = {"case_id": cid, "image_sha256": sha, "image_size": list(image.size),
                     "annotation_policy":config,"targets":targets,"vehicles":cars,
                     "coordinate_system": COORDINATES, "schema_version": 1,
                     "status": "partial" if errors else "ready", "errors": errors, "ocr": ocr, "players": players}
+        if discover:
+            manifest["discovery"] = discovery
         _source(catalog, cid, sha)
         if annotation_policy.policy(catalog,pair) != config:
             return  # A new selection arrived mid-run. Keep pending and reuse completed branches.
@@ -747,7 +779,8 @@ def export(catalog, cid, sha):
     if result.get("annotation_policy"):
         if displayed_frame(raw).size != (w, h):
             raise RevisionConflict("目标框与当前图片不匹配。")
-        annotation_targets.validate_export(result.get("targets"), result["annotation_policy"], cid, sha, [w, h])
+        annotation_targets.validate_export(result.get("targets"), result["annotation_policy"], cid, sha, [w, h],
+                                           discovery=result.get("discovery"))
     players = result["players"]
     supported = [o for o in players.get("objects", []) if o.get("status") == "supported"]
     layout = players.get("layout_check")
@@ -759,7 +792,7 @@ def export(catalog, cid, sha):
             yolo.append(line)
         if row["category"] in people_plan.CATEGORIES:
             people_yolo.append(line)
-    manifest = {k: v for k, v in result.items() if k not in {"ocr", "players", "targets","vehicles"}}
+    manifest = {k: v for k, v in result.items() if k not in {"ocr", "players", "targets", "vehicles", "discovery"}}
     # Legacy people-plan receipts predate these manifest fields. Bind missing
     # fields to the verified source, but never overwrite a conflicting identity.
     manifest.setdefault("case_id", cid)
@@ -803,6 +836,9 @@ def export(catalog, cid, sha):
     out = BytesIO()
     with ZipFile(out, "w", compression=ZIP_DEFLATED, compresslevel=1) as archive:
         archive.writestr("image.png", raw)
+        if result.get("discovery"):
+            manifest["discovery"] = "discovery.json"
+            archive.writestr("discovery.json", json.dumps(result["discovery"], ensure_ascii=False, indent=2)+"\n")
         if targets:
             annotation_targets.export_targets(archive,targets)
         if result.get("vehicles"):

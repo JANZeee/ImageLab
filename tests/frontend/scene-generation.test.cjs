@@ -81,3 +81,26 @@ test("scene retries bind to the reference bytes, source frame and aspect ratio",
   await ui.submitSceneGeneration(form);
   assert.ok(!Object.hasOwn(requests[13], "page_plan_override"));
 });
+
+test("annotation intent is separate from the drawing brief and participates in retry identity", async () => {
+  const requests = [];
+  const ui = vm.createContext({
+    crypto:webcrypto, FrameI18n:{add(){},t:s=>s},
+    $:(selector,form)=>form.elements[selector.match(/name=(\w+)/)[1]],
+    postModelEdit:async (_form,_path,payload)=>{ requests.push(payload); return {case:{id:"frame"}}; },
+  });
+  for (const file of ["annotation-options","scene-generation"]) {
+    vm.runInContext(readFileSync(join(__dirname,"../../frontend",file+".js"),"utf8"),ui);
+  }
+  const form = {dataset:{},elements:{
+    prompt:{value:"An evening street"}, preset_id:{value:""}, title:{value:""}, aspect_ratio:{value:"16:9"},
+    reference_mode:{value:"text"}, annotation_mode:{value:"auto"}, annotation_prompt:{value:"Read signs only"},
+  }};
+  await ui.submitSceneGeneration(form);
+  form.elements.annotation_mode.value = "custom";
+  await ui.submitSceneGeneration(form);
+  assert.notEqual(requests[0].request_id, requests[1].request_id);
+  assert.equal(requests[0].annotation_request.prompt, "");
+  assert.equal(requests[1].annotation_request.prompt, "Read signs only");
+  assert.equal(requests[1].prompt, requests[0].prompt);
+});

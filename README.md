@@ -43,7 +43,11 @@ In **Automatic annotations**, compare planned boxes with independently reviewed 
 
 ### Keep the same labels across image edits
 
-Choose **API & Model Settings → Automatic annotations** for new tasks. To update an existing task, open **Data labels → Automatic annotations → Task labels** and relabel all versions. The task keeps the same classes, even if the next edit only changes a HUD value. The image and annotations ZIP contains `targets.json` with cross-version IDs. `targets_yolo/` is included only when coverage and links pass review.
+When you upload or generate an image, **Auto-discover** finds objects and text in the scene. Choose **Custom prompt** to narrow the scope. For example, write “Label pedestrians, road vehicles and vending machines. Transcribe legible storefront signs. Exclude trains and HUD text.” The annotation prompt never goes to the drawing model. Both modes use a vision model and an independent review request, which may incur API charges.
+
+Each edit inherits the rules and measures the new image again. To change the rules for every version, open **Data labels → Automatic annotations → Task labels**. **Use preset** keeps the fixed categories from **API & Model Settings**. Regular OCR and HUD readings stay separate from the requested scene text.
+
+The image and annotations ZIP stores the prompt, text and review results in `discovery.json` for discovery tasks. `targets.json` contains measured boxes and cross-version IDs. Check each task’s class list before combining datasets. `targets_yolo/` is included only when coverage and links pass review.
 
 For local English OCR, set `RAZERIMAGELAB_OCR_MODELS` to the directory containing the compatible ONNX files and dictionary, then add `--extra ocr` to both uv commands above. Models are supplied separately. Local text extraction does not fall back to a cloud OCR model on error. HUD interpretation and target review can still call a provider. [Local OCR setup in Chinese](docs/annotation-policy.zh-CN.md)
 
@@ -77,7 +81,7 @@ Open **Batch studio** in the sidebar. Start with a brief, select existing images
 
 Preview the prompts, model choices and estimated cost locally before you start. Set a draw limit or a USD budget to pause new steps. A running step can still incur charges. Resume after a restart, inspect each version, and export the results for a training task. For approved-only edit pairs, both images must pass review.
 
-Back up the workspace before opening it in 0.17. The upgraded queue needs 0.17 or later. [Batch guide in Chinese](docs/batch-production.zh-CN.md)
+Back up the workspace before upgrading. The upgraded queue needs 0.17 or later. [Batch guide in Chinese](docs/batch-production.zh-CN.md)
 
 ### Dataset releases
 
@@ -185,6 +189,7 @@ uv run --locked python -m unittest discover -s tests
 node --test tests/frontend/*.test.cjs
 uv run --locked python scripts/build_ui.py --check
 uv run --locked python scripts/smoke_image_pipeline.py --out runs/p0-http
+uv run --script scripts/smoke_discovery_ui.py --browser msedge
 uv run --locked python scripts/smoke_batches.py --out build/check-batches
 uv run --script scripts/smoke_batch_ui.py --browser msedge --out build/check-batch-ui
 uv run --script scripts/smoke_training_jobs.py --browser msedge --out build/release-check

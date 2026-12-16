@@ -118,7 +118,7 @@ def get(catalog, task_id):
     return views[0]
 
 
-def start(catalog, task_id, route, payload, produce):
+def start(catalog, task_id, route, payload, produce, *, annotation_request=None):
     """Atomically publish the source at the draft's reserved case ID.
 
     Membership becomes visible as part of the catalog's existing atomic case
@@ -127,7 +127,10 @@ def start(catalog, task_id, route, payload, produce):
     path = _task_path(catalog, task_id)
     if not path.is_file():
         raise KeyError(task_id)
-    recipe = digest(json.dumps([route, {k: v for k, v in payload.items() if k != "request_id"}],
+    fields = {k: v for k, v in payload.items() if k != "request_id"}
+    if annotation_request is not None:
+        fields["annotation_request"] = annotation_request
+    recipe = digest(json.dumps([route, fields],
                                ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode())
     cid = _root_id(task_id)
     with _render_lock(path.with_suffix(".lock"), "此任务正在创建首张图像，请稍后查看。"):
@@ -149,4 +152,5 @@ def start(catalog, task_id, route, payload, produce):
                 raise ValueError("无效的生成请求 ID。")
             # Keep one task's model receipts separate from other tasks and the legacy API.
             payload = {**payload, "request_id": digest((task_id + ":" + attempt).encode())}
-        return produce(payload, case_id=cid, task_input_sha256=recipe)
+        options = {"annotation_request": annotation_request} if annotation_request is not None else {}
+        return produce(payload, case_id=cid, task_input_sha256=recipe, **options)

@@ -425,6 +425,8 @@ def browser_check(folder, channel, out):
             page.locator('[data-act=task-generate]').click()
             page.locator('#scene-generator [name=title]').fill("Offline pipeline")
             page.locator('#scene-generator [name=prompt]').fill("Offline demo")
+            # Exercise the existing detector pipeline. The discovery modes have a separate browser smoke test.
+            page.locator('#scene-generator [name=annotation_mode]').select_option("preset")
             page.locator('#scene-generator [type=submit]').click()
             page.locator(".jc-transfer").click()
             expect(page.locator(".jc-step[data-state=running]")).to_have_count(1)
@@ -438,6 +440,7 @@ def browser_check(folder, channel, out):
             expect(page.locator(".task-version")).to_have_count(2)
             page.locator("#new-task").click()
             page.locator('[data-act=task-upload]').click()
+            page.locator('#screenshot-importer [name=annotation_mode]').select_option("preset")
             page.locator('#screenshot-importer [name=source_image]').set_input_files({
                 "name": "fixture.png", "mimeType": "image/png", "buffer": fixture(50)})
             page.locator('#screenshot-importer [type=submit]').click()

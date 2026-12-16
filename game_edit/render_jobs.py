@@ -68,11 +68,13 @@ def _binding(catalog, data):
 
 
 def submit(catalog, route, data, *, batch_step=None):
-    from . import tasks
+    from . import annotation_policy, tasks
 
     if not supported(route):
         raise ValueError("不支持此图像任务。")
     _check_fields(data)
+    if request := annotation_policy.source_request(route, data):
+        data = {**data, "annotation_request": request}
     tid, rid = data.get("task_id"), data.get("request_id")
     if "task_id" in data:
         if route not in {"/api/generations", "/api/screenshots"}:

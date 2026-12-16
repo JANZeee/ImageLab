@@ -123,7 +123,7 @@ def _receipt(catalog, job):
     else:
         result = perception.status(catalog, job.cid, job.sha)
     state = _outcome(result)
-    failures = {"ocr": "hud", "players": "people", "words": "ocr", "vehicles": "vehicles",
+    failures = {"ocr": "hud", "players": "people", "words": "ocr", "vehicles": "vehicles", "discovery": "discovery",
                 "depth": "depth", "segmentation": "segmentation", "review": "review", "hud": "hud",
                 "ui_layout": "layout", "bundle": "bundle"}
     errors = result.get("errors") or {}

@@ -192,7 +192,10 @@ def _replay(catalog, receipt_path, fingerprint, provider, legacy_fingerprint=Non
 
 
 def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256=None, verbatim_prompt=False,
-             paired_text_case=None) -> dict:
+             paired_text_case=None, annotation_request=None) -> dict:
+    if annotation_request is not None:
+        from .annotation_policy import validate_annotation_request
+        annotation_request = validate_annotation_request(annotation_request)
     payload = reference_options(payload)
     if payload.keys() - {"prompt", "provider", "title", "preset_id", "request_id", "seed", "aspect_ratio", "reference",
                          "reference_policy", "reference_seed", "use_game_memory", "plan_hud", "page_plan_override",
@@ -258,6 +261,8 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", request_id):
             raise ValueError("请求 ID 须为 1–64 位字母、数字、下划线或连字符。")
         fields = [provider, prompt, title, preset_id, seed]
+        if annotation_request and annotation_request["mode"] != "preset":
+            fields.append({"annotation_request": annotation_request})
         if paired_generation:
             fields.append({"paired_text_case": paired_text_case,
                            "model_prompt_sha256": digest(paired_generation["model_prompt"].encode())})
@@ -499,4 +504,4 @@ def generate(catalog: Catalog, payload: dict, *, case_id=None, task_input_sha256
         "instruction": "", "source": model, "source_kind": "generated_scene",
         "generation": generation, "group": "game", "split": "dev", **origin,
         "has_object_reference": False, "objects": [], "target_ids": [],
-    }, case_id=case_id, attachments=attachments)
+    }, case_id=case_id, attachments=attachments, annotation_request=annotation_request)

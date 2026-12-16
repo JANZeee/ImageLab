@@ -15,6 +15,32 @@ CLASSES = {"people": ["person"], "players": ["player"], "pedestrians": ["pedestr
            "vehicles": ["vehicle"], "people_vehicles": ["person", "vehicle"], "none": []}
 ENGINES = ("windows", "ppocr", "vlm")
 MODEL_FILES = ("onnx/det_medium.onnx", "onnx/ppocr_rec_batch_en.onnx", "en_dict.txt")
+INITIAL_POLICY = "initial-annotation-policy.json"
+PROMPT_LIMIT = 2000
+
+
+def validate_annotation_request(value):
+    """Only accept discovery instructions, never tool, provider or drawing options."""
+    if (not isinstance(value, dict) or value.keys() - {"mode", "prompt"}
+            or value.get("mode") not in ("auto", "custom", "preset")):
+        raise ValueError("请选择自动发现、自定义标注或预设类别。")
+    mode, prompt = value["mode"], value.get("prompt", "")
+    if (not isinstance(prompt, str) or len(prompt) > PROMPT_LIMIT
+            or any((ord(c) < 32 and c not in "\r\n\t") or 0xD800 <= ord(c) <= 0xDFFF for c in prompt)):
+        raise ValueError(f"标注指令须为不超过 {PROMPT_LIMIT} 个字符的文本。")
+    prompt = prompt.strip()
+    if (mode == "custom") != bool(prompt):
+        raise ValueError("仅自定义标注需要填写标注指令。")
+    return {"mode": mode, "prompt": prompt}
+
+
+def source_request(route, data):
+    """Validate both before enqueue and when a durable request is replayed."""
+    if "annotation_request" not in data:
+        return None
+    if route not in ("/api/screenshots", "/api/generations"):
+        raise ValueError("编辑会继承任务的标注规则。请在任务中修改标注设置。")
+    return validate_annotation_request(data["annotation_request"])
 
 
 def model_dir():
@@ -38,12 +64,19 @@ def available():
     return [*result, "vlm"]
 
 
-def _load(path):
+def _load(path, *, task=False, source=None):
     data = json.loads(path.read_bytes())
     if (not isinstance(data, dict) or not isinstance(data.get("targets"),str) or data.get("targets") not in CLASSES
             or data.get("ocr_engine") not in ENGINES or not isinstance(data.get("revision"), str)):
         raise ValueError("标注设置损坏，请检查本机配置。")
-    return {k:data[k] for k in ("targets","ocr_engine","revision")}
+    config = {k: data[k] for k in ("targets", "ocr_engine", "revision")}
+    if task and "annotation_request" in data:
+        config["annotation_request"] = validate_annotation_request(data["annotation_request"])
+    if source is not None and (data.get("case_id") != source["id"]
+                               or data.get("after_sha256") != source["after_sha256"]
+                               or "annotation_request" not in config):
+        raise RevisionConflict("初始标注规则与来源图像不匹配。")
+    return config
 
 
 def _validate(data):
@@ -93,24 +126,43 @@ def root_case(catalog, pair):
     return pair
 
 
-def _path(catalog, pair):
-    root = root_case(catalog, pair).data
+def stage_initial_policy(bundle, record, request):
+    """Publish the initial rules and pixels atomically, outside of public case metadata."""
+    request = validate_annotation_request(request)
+    if request["mode"] == "preset":
+        return
+    config = defaults()
+    write_json(bundle / INITIAL_POLICY, {
+        "case_id": record["id"], "after_sha256": record["after_sha256"],
+        "targets": config["targets"], "ocr_engine": config["ocr_engine"],
+        "annotation_request": request, "revision": uuid4().hex,
+    })
+
+
+def _path(catalog, root):
     handle = digest(json.dumps([root["id"],root.get("after_sha256")]).encode())
     return catalog.runs / "annotation-policy-v1" / (handle + ".json")
 
 
 def policy(catalog, pair, *, freeze=False):
-    path = _path(catalog, pair)
+    root = root_case(catalog, pair)
+    path = _path(catalog, root.data)
     try:
-        return _load(path)
+        return _load(path, task=True)
     except FileNotFoundError:
-        config = defaults()
-        config.pop("available_ocr")
-        if not freeze:
-            return config
+        pass
+    if root.data.get("source_kind") in ("generated_scene", "screenshot") and root.root.parent == catalog.imports:
+        try:
+            return _load(root.root / INITIAL_POLICY, task=True, source=root.data)
+        except FileNotFoundError:
+            pass  # Legacy sources and preset requests keep the original freeze-on-enqueue behavior.
+    config = defaults()
+    config.pop("available_ocr")
+    if not freeze:
+        return config
     with _render_lock(path.with_suffix(".lock"), "正在设置任务标注。"):
         if path.exists():
-            return _load(path)
+            return _load(path, task=True)
         config["revision"] = uuid4().hex
         write_json(path, config)
         return config
@@ -161,12 +213,18 @@ def local_recipe(engine):
 
 
 def save_task(catalog, pair, data):
-    _validate(data)
-    path = _path(catalog, pair)
+    fields = data.copy() if isinstance(data, dict) else {}
+    request = validate_annotation_request(fields.pop("annotation_request")) if "annotation_request" in fields else None
+    _validate(fields)
+    path = _path(catalog, root_case(catalog, pair).data)
     with _render_lock(path.with_suffix(".lock"), "正在设置任务标注。"):
         current = policy(catalog, pair)
-        if data["revision"] != current["revision"]:
+        if fields["revision"] != current["revision"]:
             raise RevisionConflict("任务的标注规则已变化，请刷新。")
-        config = {**data, "revision":uuid4().hex}
+        config = {**fields, "revision":uuid4().hex}
+        # Updating only the OCR engine or class preset must preserve a custom request.
+        request = request or current.get("annotation_request")
+        if request and request["mode"] != "preset":
+            config["annotation_request"] = request
         write_json(path,config)
     return config

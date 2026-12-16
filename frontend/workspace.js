@@ -767,15 +767,23 @@ function renderOverlay() {
   const peopleRects = people.map(o => {
     const n = checks?.findIndex(row=>row.observed_id === o.id) ?? -1;
     const name = {player:"Player",pedestrian:"Pedestrian",person:"Person",vehicle:"Vehicle"}[o.category] || o.id;
-    const label = o.track_id ? name[0]+" "+o.track_id.slice(-5) : name;
-    const colour = o.track_status==="uncertain" ? "#ff8383" : o.category==="vehicle" ? "#71e4de" : "#ffbd72";
+    const label = c.discovered && !checks ? (o.label || o.category || o.id).replaceAll("_"," ")
+      : o.track_id ? name[0]+" "+o.track_id.slice(-5) : name;
+    const colour = o.track_status==="uncertain" ? "#ff8383" : c.discovered && !checks
+      ? discoveryColour(o.category) : o.category==="vehicle" ? "#71e4de" : "#ffbd72";
     return box(o,colour,n < 0 ? label : `#${n+1} ${label}`,true, n >= 0);
   }).join("");
   const ocrRects = state.ocr && !state.predRun ? (c.textBoxes || []).map(row => {
     const [x,y,r,b] = row.bbox_xyxy;
     return `<rect data-ocr-box x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="none" stroke="#71dbff" stroke-width="1" vector-effect="non-scaling-stroke"><title>${h(row.text)}</title></rect>`;
   }).join("") : "";
-  svg.innerHTML = ocrRects + (state.boxes
+  const sceneRects = c.showSceneText && !state.predRun ? (c.sceneTexts || []).map(row => {
+    const [x,y,r,b] = row.bbox_xyxy;
+    const style = row.status === "supported" ? 'stroke="#c8ff65"' : 'stroke="#ffbd72" stroke-dasharray="4 3"';
+    return `<rect data-scene-box x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="none" ${style} stroke-width="2"
+      vector-effect="non-scaling-stroke"><title>${h(row.text || FrameI18n.t("未能读取"))}</title></rect>`;
+  }).join("") : "";
+  svg.innerHTML = ocrRects + sceneRects + (state.boxes
     ? [
         ...(getPrediction(c)
           ? (getPrediction(c).reference_boxes_xyxy || []).map((bbox_xyxy) => ({
@@ -1228,8 +1236,10 @@ function screenshotModal(taskId) {
       <small class="source-drop-info">PNG、JPEG 或 WebP，最大 8 MiB</small>
     </label>
     <label>项目名称（可选）<input type="text" name="title" class="input" maxlength="160" placeholder="留空使用创建时间"></label>
+    ${state.config.frame_annotations_available ? annotationRequestFields() : ""}
     ${formEnd("打开图像")}</form>`);
   const form = $("#screenshot-importer");
+  bindAnnotationRequest(form);
   if (taskId) form.dataset.taskId = taskId;
   const input = form.elements.source_image;
   const zone = $(".source-drop", form);
@@ -1698,6 +1708,7 @@ async function submitModal(event) {
       result = await post("/api/screenshots", {
         task_id: form.dataset.taskId,
         title: form.elements.title.value.trim(),
+        annotation_request: readAnnotationRequest(form),
         source_image: await asDataURL(validateUpload(form.elements.source_image.files[0])),
       });
     } else if (form.id === "importer") {
