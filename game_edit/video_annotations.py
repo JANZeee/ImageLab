@@ -19,6 +19,7 @@ from PIL import Image
 
 from . import (
     harness_policy,
+    model_compat,
     people_detector,
     perception_models,
     resource_scheduler,
@@ -180,6 +181,7 @@ def export(src, work, target, sha, meta, progress):
     rows, scale = video_labels.collect(work, meta)
     features = meta.get("features", list(FEATURES))
     summary = {**meta, "features": features}
+    models = meta.get("local_models", {})
     enhanced = harness_policy.enabled()
     repair = (video_mask_repair.MaskRepair(rows, lambda j: video_labels.maps_for(work, meta, j)[2])
               if enhanced and "people" in features
@@ -192,17 +194,19 @@ def export(src, work, target, sha, meta, progress):
                     "notes": ["Model estimates include visible UI and can contain errors."]}
     if "depth" in features:
         manifest["depth"] = {"file": "depth.npy", "units": "relative inverse depth, float32, larger is closer",
-                                 "display_range": scale, "model": perception_models.DEPTH[0]}
+                                 "display_range": scale,
+                                 "model": models.get("depth", {}).get("name", perception_models.DEPTH[0])}
     if "segmentation" in features:
         colors = video_preview.palette()
         labels = json.loads((work / "classes.json").read_bytes())
-        manifest["segmentation"] = {"model": perception_models.PANOPTIC[0], "void": 0, "classes": labels,
+        manifest["segmentation"] = {"model": models.get("segmentation", {}).get("name", perception_models.PANOPTIC[0]),
+                                        "void": 0, "classes": labels,
                                         "recipe": rows[0].get("segment_recipe"),
                                         "semantic": "semantic.png", "instances": "instances.png, frame-local IDs",
                                         "palette": {k: colors[int(k)].tolist() for k in labels}}
     if "people" in features:
         summary["tracks"] = len({p["track_id"] for r in rows for p in r["people"]})
-        manifest["detection"] = people_detector.DETECTOR_NAME
+        manifest["detection"] = models.get("people", {}).get("name", people_detector.DETECTOR_NAME)
         manifest["notes"].append("Track IDs represent overlap matches across frames.")
     if "ocr" in features:
         if enhanced:
@@ -285,6 +289,7 @@ def _publishing(folder, dest):
         yield
 
 
+@model_compat.pinned()
 def _process(folder, sha, features, stop=None):
     src = folder / "clip.mp4"
     with src.open("rb") as f:
@@ -539,7 +544,8 @@ def enqueue(folder, sha, features=FEATURES, *, expected_attempt=None):
             selection = {"video_sha256": sha, "features": selected, "cached_features": cached,
                          "attempt": uuid4().hex}
             prior = _status(folder, dest, sha)
-            if prior["status"] == "ready" and (not prior.get("ocr_missing") or previous != selected):
+            if (prior["status"] == "ready" and (not prior.get("ocr_missing") or previous != selected)
+                    and prior.get("local_models", {}) == video_frames.local_models(selected)):
                 write_json(folder / _SELECTION, selection)
                 return finished
             (dest / _CANCEL).unlink(missing_ok=True)

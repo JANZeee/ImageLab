@@ -4,9 +4,11 @@
 
 **ImageLab 是一款本地工作台，可生成和编辑游戏截图，并将图像和短视频转成带标注的数据集。** 可以导入一张截图，也可以从提示词生成场景。编辑后对照版本，检查最终画面上的标签，再按任务导出。
 
-[![下载 Windows x64 便携版](docs/images/download-zh.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.zip)
+[![下载 Windows x64 便携版](docs/images/download-zh.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip)
 
-[便携版 ZIP · v0.18.4 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.sha256) · [图文教程](docs/quickstart.zh-CN.md) · [更新说明](docs/release-0.18.4.md)
+[便携版 ZIP · v0.18.5 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) · [图文教程](docs/quickstart.zh-CN.md) · [更新说明](docs/release-0.18.5.md)
+
+**[模型管理器](docs/model-manager.md)** · 在 **API 与模型设置 → 本地模型** 安装模型，也可单独下载离线包，包含 [人物检测](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-people.zip)、[英文 OCR](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-ocr.zip) 和 [相对深度](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-depth.zip)。
 
 Windows 版支持 DirectML 本地 GPU 加速和 CPU 回退。[查看加速设置和验证方法](docs/local-video-acceleration.md)
 
@@ -59,7 +61,7 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 选**下载图片和标注**，在 `discovery.json` 中查看发现模式下的指令、场景文字和复核记录，在 `targets.json` 中查看实测框和跨版本编号。覆盖和关联通过检查后才提供 `targets_yolo/`。不同任务的类别序号可能不同，合并训练集前请核对各自的类别表。
 
-使用英文 PP-OCR 时，设置 `RAZERIMAGELAB_OCR_MODELS` 指向外部模型目录，在上方两条 uv 命令中都加上 `--extra ocr`。普通文字识别失败不会自动转用云端。HUD 字段含义和目标复核仍可能使用云端模型。[配置、适用范围和评测](docs/annotation-policy.zh-CN.md)
+从源码运行时，请在上方两条 uv 命令中加入 `--extra ocr`。从 **本地模型** 安装 PP-OCR 或设置 `RAZERIMAGELAB_OCR_MODELS` 指向兼容目录，再在 **自动标注** 中选用 PP-OCR。HUD 语义分析和复核仍可能调用云端模型。[配置和兼容性](docs/model-manager.md)
 
 ### 验收清单和实机参考
 

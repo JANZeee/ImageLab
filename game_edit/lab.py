@@ -58,7 +58,8 @@ from .workflow import EditTools, RunError, run_edit
 STATIC = Path(__file__).with_name("static")
 MAX_REQUEST = 23 * 1024 * 1024
 MAX_SETTINGS_REQUEST = 16 * 1024
-SETTINGS_WRITES = {"/api/settings/smoke", "/api/settings/models", "/api/settings/annotations"}
+SETTINGS_WRITES = {"/api/settings/smoke", "/api/settings/models", "/api/settings/annotations",
+                   "/api/settings/local-models"}
 
 
 def _reject_json_constant(value):
@@ -413,6 +414,9 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             if route == "/api/settings":
                 result = agent_settings.get_settings()
+            elif route == "/api/settings/local-models":
+                from . import model_manager
+                result = model_manager.snapshot() if data is None else model_manager.submit(data)
             elif route == "/api/settings/annotations":
                 from . import annotation_policy
                 result = annotation_policy.defaults() if data is None else annotation_policy.save_defaults(data)
@@ -469,7 +473,7 @@ class LabHandler(BaseHTTPRequestHandler):
                     return self.json(api_usage.summary(params.get("period", ["all"])[0]))
                 except (OSError, sqlite3.Error):
                     return self.json({"error": "无法读取本机用量记录。"}, 500)
-            if route in ("/api/settings","/api/settings/annotations"):
+            if route in ("/api/settings", "/api/settings/annotations", "/api/settings/local-models"):
                 if not self.local_settings_request():
                     return self.json({"error": "工作台只接受同源本地请求。"}, 403)
                 if target.query:

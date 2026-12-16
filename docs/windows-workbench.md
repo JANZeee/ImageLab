@@ -1,6 +1,10 @@
-# ImageLab for Windows · 0.18.4
+# ImageLab for Windows · 0.18.5
 
 The portable build tries DirectML for local analysis. If GPU inference is unavailable, it can run on the CPU. Set `IMAGELAB_DEVICE=cpu` before launch to force CPU mode.
+
+Open **API & Model Settings → Local models** to install or verify weights, import an offline model ZIP or register a compatible ONNX model. Choose PP-OCR under **Automatic annotations** for local English OCR.
+
+打开 **API 与模型设置 → 本地模型**，可安装或校验权重、导入离线模型包、接入兼容的 ONNX 模型。需要本地英文 OCR 时，在 **自动标注** 中选择 PP-OCR。
 
 Open `START-HERE.html` in the extracted folder for a step-by-step guide in English and Chinese. To extract video frames or encode previews, provide FFmpeg on PATH or set `IMAGEIO_FFMPEG_EXE` to the full executable path before launch.
 

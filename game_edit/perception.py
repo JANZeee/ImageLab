@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import game_segmentation, hud_annotations, hud_plan, perception_models as models, perception_review, perception_pages, pixel_labels
+from . import model_compat
 from .catalog import MAX_PIXELS, RevisionConflict, _validate_case_id, digest
 from .job_progress import Cancelled, checkpoint
 from .layout import _render_lock
@@ -268,6 +269,7 @@ def _save_step(path, identity, **arrays):
         logging.getLogger(__name__).warning("Cannot save perception checkpoint (%s)", type(exc).__name__)
 
 
+@model_compat.pinned()
 def _build(catalog, pair, folder, sha):
     checkpoint("layout", 0, 5)
     cid = pair.data["id"]
@@ -354,10 +356,12 @@ def _build(catalog, pair, folder, sha):
               digest(usable.tobytes()), PAGE_PERCEPTION_REVISION]
     depth_step = folder / "depth.step.npz"
     segment_step = folder / "segmentation.step.npz"
+    specs = {}
     if requested("depth"):
         checkpoint("depth", 1, 5)
         try:
-            depth_key = digest(_json([source, models.DEPTH]))
+            specs["depth"] = models.recipe(models.DEPTH)
+            depth_key = digest(_json([source, specs["depth"]]))
             values = _load_step(depth_step, depth_key, usable.shape, ("depth",))
             computed = values is None
             if computed:
@@ -393,7 +397,8 @@ def _build(catalog, pair, folder, sha):
                 from . import point_segmenter
                 recipe = [survey, point_segmenter.MODEL_SHA256, game_segmentation.VERSION]
             else:
-                recipe = [models.PANOPTIC, models.CLASSES, models.SEGMENT_RECIPE]
+                specs["segmentation"] = models.recipe(models.PANOPTIC)
+                recipe = [specs["segmentation"], models.CLASSES, models.SEGMENT_RECIPE]
             segment_key = digest(_json([source, recipe]))
             cached = _load_step(segment_step, segment_key, usable.shape, ("semantic", "instances"))
             if cached is not None:
@@ -462,8 +467,8 @@ def _build(catalog, pair, folder, sha):
     checkpoint("bundle", 4, 5)
     files["labels.json"] = _json(labels)
     model_info = {kind: {"model": spec[0], "revision": spec[1], "weight_sha256": spec[-1]}
-                  for kind, spec in (("depth", models.DEPTH), ("segmentation", models.PANOPTIC))}
-    if not grounded:
+                  for kind, spec in specs.items()}
+    if "segmentation" in model_info:
         model_info["segmentation"]["postprocess"] = models.SEGMENT_RECIPE
     generation = case.get("generation") or {}
     manifest = {"schema": SCHEMA, "schema_version": 1, "case_id": cid, "after_sha256": sha,
@@ -500,10 +505,7 @@ def _build(catalog, pair, folder, sha):
             manifest.pop("depth")
         if not (semantic_requested or instance_requested):
             manifest.pop("segmentation")
-        if states["depth"]["status"] == "not_applicable":
-            model_info.pop("depth")
-        if not (semantic_requested or instance_requested):
-            model_info.pop("segmentation")
+            model_info.pop("segmentation", None)
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         out = Path(tmp) / "perception.zip"
         with ZipFile(out, "w", compression=ZIP_DEFLATED, compresslevel=2) as z:

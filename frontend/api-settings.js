@@ -99,7 +99,7 @@ function settingsHandoffUrl(origin, currentHref, locale) {
 function consumeSettingsLink() {
   const url = new URL(location.href);
   const page = url.searchParams.get("settings");
-  if (!["1","usage","annotations"].includes(page)) return false;
+  if (!["1","usage","annotations","models"].includes(page)) return false;
   url.searchParams.delete("settings");
   history.replaceState(history.state, "", url);
   return page === "1" ? true : page;
@@ -108,9 +108,11 @@ function consumeSettingsLink() {
 function openApiSettings(page) {
   modal("API 与模型设置", `<div id="api-tabs">
     <button type="button" aria-pressed="true" id="show-connections">连接与模型</button>
+    <button type="button" aria-pressed="false" id="show-models">本地模型</button>
     <button type="button" aria-pressed="false" id="show-annotations">自动标注</button>
     <button type="button" aria-pressed="false" id="show-usage" data-i18n-skip>API Usage and Price</button></div>
     <div id="api-settings"></div>
+    <section id="api-models" hidden></section>
     <section id="api-annotations" hidden></section>
     <section id="api-usage" hidden>
       <div id="usage-controls"><button type="button" data-period="today" aria-pressed="false">今天</button>
@@ -121,16 +123,20 @@ function openApiSettings(page) {
       <div id="usage-report" aria-live="polite"></div>
     </section>`);
   const panel = $("#api-settings");
-  let connectionDirty = false, annotationsDirty = false;
-  function syncDraft() { draftChanged = connectionDirty || annotationsDirty; }
+  let connectionDirty = false, annotationsDirty = false, modelsDirty = false;
+  function syncDraft() { draftChanged = connectionDirty || annotationsDirty || modelsDirty; }
   if (panel.parentElement) {
     const annotations = $("#api-annotations");
     const openAnnotations = bindAnnotationSettings(annotations, dirty => {
       annotationsDirty = dirty;
       syncDraft();
     });
-    bindUsage(panel, annotations, openAnnotations);
-    if (page === "usage" || page === "annotations") $("#show-"+page).click();
+    const openModels = bindLocalModels($("#api-models"), () => openAnnotations(true), dirty => {
+      modelsDirty = dirty;
+      syncDraft();
+    });
+    bindUsage(panel, annotations, openAnnotations, openModels);
+    if (["usage","annotations","models"].includes(page)) $("#show-"+page).click();
   }
   const here = () => dialog.open && panel.isConnected;
   const find = selector => $(selector, panel);

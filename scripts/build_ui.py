@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "frontend"
 STATIC = ROOT / "game_edit/static"
 BUNDLES = {
-    "app.js": ("i18n.js", "i18n-main.js", "i18n-edit.js", "annotation-export.js", "training-export.js", "hud-readings.js", "hud-glyphs.js", "human-review.js", "point-removal.js", "removal.js", "gameplay-fidelity.js", "game-memory.js", "pubg-validation.js", "person-plan.js", "scene-generation.js", "perception.js", "annotation-options.js", "frame-annotations.js", "object-diagnostics.js", "task-views.js", "video-generation.js", "video-analysis.js", "tasks.js", "batches.js", "job-center.js", "workbench-host.js", "api-settings.js", "api-usage.js", "edit-requests.js", "workspace.js"),
+    "app.js": ("i18n.js", "i18n-main.js", "i18n-edit.js", "annotation-export.js", "training-export.js", "hud-readings.js", "hud-glyphs.js", "human-review.js", "point-removal.js", "removal.js", "gameplay-fidelity.js", "game-memory.js", "pubg-validation.js", "person-plan.js", "scene-generation.js", "perception.js", "annotation-options.js", "frame-annotations.js", "object-diagnostics.js", "task-views.js", "video-generation.js", "video-analysis.js", "tasks.js", "batches.js", "job-center.js", "workbench-host.js", "model-manager.js", "api-settings.js", "api-usage.js", "edit-requests.js", "workspace.js"),
     "blind.js": ("i18n.js", "i18n-main.js", "blind.js"),
 }
 

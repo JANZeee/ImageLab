@@ -5,17 +5,17 @@ from importlib.util import find_spec
 from pathlib import Path
 from uuid import uuid4
 
-from . import harness_policy, settings_store
+from . import harness_policy, model_compat, settings_store
 from .agent_settings import SettingsConflict
 from .catalog import RevisionConflict, digest
 from .layout import _render_lock
+from .model_packages import OCR_FILES as MODEL_FILES
 from .workflow import write_json
 
 CLASSES = {"people": ["person"], "players": ["player"], "pedestrians": ["pedestrian"],
            "vehicles": ["vehicle"], "people_vehicles": ["person", "vehicle"], "none": []}
 ENGINES = ("windows", "ppocr", "vlm")
 HUD_REVIEW = ("adaptive", "limited", "full")
-MODEL_FILES = ("onnx/det_medium.onnx", "onnx/ppocr_rec_batch_en.onnx", "en_dict.txt")
 INITIAL_POLICY = "initial-annotation-policy.json"
 PROMPT_LIMIT = 2000
 
@@ -45,17 +45,17 @@ def source_request(route, data):
 
 
 def model_dir():
-    value = os.getenv("RAZERIMAGELAB_OCR_MODELS", "").strip()
-    if not value:
-        try:
-            value = (settings_store.directory() / "local-ocr-models.txt").read_text("utf-8-sig").strip()
-        except FileNotFoundError:
-            return None
-    return Path(value) if value else None
+    from . import model_manager
+    profile = model_compat.selected("ocr")
+    return Path(profile["path"]) if profile else model_manager.builtin_ocr_dir()
 
 
 def available():
-    root = model_dir()
+    try:
+        root = model_dir()
+    except (ValueError, OSError):
+        # Keep settings usable so a broken selection can be repaired.
+        root = None
     result = []
     if (root and root.is_dir() and all((root / f).is_file() for f in MODEL_FILES)
             and find_spec("cv2") and find_spec("onnxruntime")):
@@ -98,7 +98,11 @@ def defaults():
         stored = _load(settings_store.directory() / "annotation-defaults.json")
     except FileNotFoundError:
         # An explicitly installed local model must never fall back to paid calls on failure.
-        stored = {"targets":"people", "ocr_engine":"ppocr" if model_dir() else "vlm", "revision":"initial"}
+        try:
+            engine = "ppocr" if model_dir() else "vlm"
+        except (ValueError, OSError):
+            engine = "ppocr"
+        stored = {"targets":"people", "ocr_engine":engine, "revision":"initial"}
     return {"hud_review": "adaptive", **stored, "available_ocr":available()}
 
 
@@ -212,12 +216,14 @@ def local_words(image, engine, *, cs2_counters=False):
 def local_recipe(engine):
     if engine == "windows":
         return "windows-ocr-deskew-v1"
+    prefix = "ppocr-cross-view-v2/" if harness_policy.enabled() else "ppocr-tiled-v1/"
+    if profile := model_compat.selected("ocr"):
+        return prefix + profile["sha256"]
     root = model_dir()
     try:
         version = [(root/f).stat().st_mtime_ns for f in MODEL_FILES] if root else []
     except OSError:
         version = []
-    prefix = "ppocr-cross-view-v2/" if harness_policy.enabled() else "ppocr-tiled-v1/"
     return prefix + digest(str(version).encode())[:16]
 
 

@@ -9,7 +9,8 @@ from contextlib import closing
 import numpy as np
 from PIL import Image
 
-from . import hud_ocr, people_detector, perception_models, video_ocr, video_windows_ocr, inference_runtime
+from . import harness_policy, hud_ocr, people_detector, perception_models, video_ocr, video_windows_ocr, inference_runtime
+from . import model_compat
 from .catalog import digest
 from .workflow import write_json
 
@@ -44,10 +45,33 @@ FEATURES = ("people", "ocr", "depth", "segmentation")
 PEOPLE_RECIPE = "view-fusion-v2"
 
 
+def local_models(features):
+    """Public provenance. Neither absolute paths nor unopened roles belong in a job."""
+    return {role: {key: profile[key] for key in ("id", "name", "version", "sha256")}
+            for role in features if (role != "ocr" or harness_policy.enabled())
+            and (profile := model_compat.selected(role))}
+
+
+@model_compat.pinned()
 def analyze(src, work, progress, features=FEATURES):
     """Decode once and invoke only opted-in models. Each profile has its own checkpoints."""
     import imageio_ffmpeg as ff
     work.mkdir(exist_ok=True, parents=True)
+    models = local_models(features)
+    profiles = {role: model_compat.selected(role) for role in features if role != "ocr"}
+
+    def predict(call, image):
+        # Thread pools don't inherit context variables. All frames, including
+        # resumed ones, must use the weights named in the checkpoint recipe.
+        with model_compat.pinned(profiles):
+            return call(image)
+
+    def recipe_for(role, default):
+        return default + "/" + models[role]["sha256"] if role in models else default
+
+    people_recipe = recipe_for("people", PEOPLE_RECIPE)
+    segment_recipe = recipe_for("segmentation", perception_models.SEGMENT_RECIPE)
+    depth_recipe = models.get("depth", {}).get("sha256")
     if "people" in features:
         people_detector.install_model()
     ocr = "ocr" in features
@@ -77,20 +101,20 @@ def analyze(src, work, progress, features=FEATURES):
             if changed:
                 item = dict(index=i, time_s=round(i/fps, 6), rgb_sha256=sha)
             missing_maps = (depth or segmentation) and (changed or not path.is_file())
-            need_seg = segmentation and (missing_maps or item.get("segment_recipe") != perception_models.SEGMENT_RECIPE
+            need_seg = segmentation and (missing_maps or item.get("segment_recipe") != segment_recipe
                                          or (not i and not (work / "classes.json").is_file()))
-            need_depth = depth and missing_maps
+            need_depth = depth and (missing_maps or item.get("depth_recipe") != depth_recipe)
             need_people = "people" in features and (item.get("people") is None
-                                                      or item.get("people_recipe") != PEOPLE_RECIPE)
+                                                      or item.get("people_recipe") != people_recipe)
             need_ocr = ocr and (item.get("words") is None or item.get("ocr_recipe") != recipe)
             gray = None
             if tracker:
                 gray = np.asarray(Image.frombytes("RGB", (w, h), pixels).convert("L"))
             if need_seg or need_depth or need_people or need_ocr:
                 image = Image.frombytes("RGB", (w, h), pixels)
-                seg_job = pool.submit(_features, image) if need_seg else None
-                depth_job = pool.submit(perception_models.depth, image) if need_depth else None
-                people_job = pool.submit(_detect, image) if need_people else None
+                seg_job = pool.submit(predict, _features, image) if need_seg else None
+                depth_job = pool.submit(predict, perception_models.depth, image) if need_depth else None
+                people_job = pool.submit(predict, _detect, image) if need_people else None
                 if need_ocr:
                     item.pop("ocr_regions", None)
                     item.pop("ocr_scan", None)
@@ -103,18 +127,20 @@ def analyze(src, work, progress, features=FEATURES):
                     sem, inst, item["instances"], labels = seg_job.result()
                     if not i:
                         write_json(work / "classes.json", labels)
-                    item["segment_recipe"] = perception_models.SEGMENT_RECIPE
+                    item["segment_recipe"] = segment_recipe
                     maps.update(semantic=sem.astype("uint8"), instances=inst.astype("uint8"))
-                    if depth and not need_depth:
-                        # A new segmentation recipe invalidates only the masks in this shared NPZ.
-                        with np.load(path, allow_pickle=False) as stored:
-                            maps["depth"] = stored["depth"]
                 if depth_job is not None:
                     maps["depth"] = depth_job.result().astype("<f4")
+                    item["depth_recipe"] = depth_recipe
                 if people_job is not None:
                     item["people"] = people_job.result()
-                    item["people_recipe"] = PEOPLE_RECIPE
+                    item["people_recipe"] = people_recipe
                 if maps:
+                    if segmentation and depth and need_seg != need_depth:
+                        # Preserve the unaffected modality in the shared checkpoint.
+                        with np.load(path, allow_pickle=False) as stored:
+                            keys = ("depth",) if need_seg else ("semantic", "instances")
+                            maps.update({k: stored[k] for k in keys})
                     with tempfile.NamedTemporaryFile(dir=work, delete=False) as out:
                         np.savez(out, **maps)
                     os.replace(out.name, path)
@@ -128,4 +154,4 @@ def analyze(src, work, progress, features=FEATURES):
     providers = {name: value for name, value in inference_runtime.providers().items()
                  if name.split("_")[0] in features}
     return {"width": w, "height": h, "fps": fps, "frames": count, "features": list(features),
-            "providers": providers}
+            "providers": providers, "local_models": models}

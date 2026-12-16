@@ -1,0 +1,20 @@
+PaddlePaddle PP-OCRv6 Medium detector and PP-OCRv5 English mobile recognizer
+Published by PaddlePaddle. https://github.com/PaddlePaddle/PaddleOCR
+ImageLab extracted en_dict.txt from the recognizer's inference.yml
+(PostProcess.character_dict, 436 entries, one character per line, UTF-8 LF).
+The source YAML SHA-256 is 27e91d0582f40168aa218303c76e184bc78fa7a5d105aad0cfbad8458b441067.
+The ONNX weights are unchanged. Only the filenames were changed.
+
+License: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+
+onnx/det_medium.onnx
+Source: https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/61323801669c338b7891481ec7bac61ce31b576a/inference.onnx
+SHA-256 of packaged file: eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1
+
+onnx/ppocr_rec_batch_en.onnx
+Source: https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx/resolve/3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b/inference.onnx
+SHA-256 of packaged file: b5f833dfc5d0eb71da397b4efa06ebeee9b431b690a47d6af40d77d8eabc557f
+
+en_dict.txt
+Source: https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx/resolve/3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b/inference.yml
+SHA-256 of packaged file: e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6

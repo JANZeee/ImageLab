@@ -12,6 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from . import model_compat
 from .catalog import MAX_PIXELS
 from .images import INPUT_FORMATS
 from .model_cache import cached_file, checksum, install_command, override_path, verified_identity
@@ -30,13 +31,21 @@ class PeopleDetectorError(RuntimeError):
     """The local model or its inference runtime is unavailable."""
 
 
-def model_path() -> Path:
+def builtin_path() -> Path:
     return override_path("PEOPLE_MODEL", "GAME_EDIT_PEOPLE_MODEL") or cached_file(_FILE)
 
 
+def model_path() -> Path:
+    profile = model_compat.selected("people")
+    return Path(profile["path"]) if profile else builtin_path()
+
+
+@model_compat.pinned()
 def install_model() -> Path:
-    """Explicitly download the published model, verify it, then atomically install."""
+    """Use the selected verified profile, downloading only the built-in weights."""
     path = model_path()
+    if model_compat.selected("people"):
+        return path
     if verified_identity(path, _SHA256):
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -54,10 +63,12 @@ def install_model() -> Path:
 
 
 def _runtime(path):
-    identity = verified_identity(path, _SHA256)
+    profile = model_compat.selected("people")
+    sha = profile["sha256"] if profile and path == Path(profile["path"]) else _SHA256
+    identity = verified_identity(path, sha)
     if not identity:
         raise PeopleDetectorError(f"人物检测模型缺失或摘要不符。请运行 {_SETUP}")
-    return _load_session(path, identity)
+    return _load_session(path, (identity, sha))
 
 
 @lru_cache(maxsize=1)
@@ -207,6 +218,7 @@ def _multiview_people(image, session, anchors, *, flag_uncertain=False):
     return _fuse_people(image.size, detections, flag_uncertain=flag_uncertain)
 
 
+@model_compat.pinned()
 def target_evidence(image, proposals):
     """Compare existing world-object proposals to local full and tiled detections.
 
@@ -259,6 +271,7 @@ def target_evidence(image, proposals):
     return evidence
 
 
+@model_compat.pinned()
 def detect_people(image_bytes: bytes) -> list[dict]:
     """Return scored people boxes in half-open, EXIF-oriented pixel coordinates."""
     try:

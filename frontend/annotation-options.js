@@ -146,7 +146,7 @@ function annotationOptions(config) {
 }
 
 function bindAnnotationSettings(panel, setDirty) {
-  let snapshot, pending = false, stale = false;
+  let snapshot, pending = false, stale = false, dirty = false, refreshQueued = false;
   const find = selector => $(selector, panel);
   function feedback(message, type = "") {
     const node = find("#api-annotations-feedback");
@@ -158,7 +158,7 @@ function bindAnnotationSettings(panel, setDirty) {
   function sync() {
     const targets = find("[data-targets]"), engine = find("[data-ocr-engine]");
     const review = find("[data-hud-review]");
-    const dirty = targets.value !== snapshot.targets || engine.value !== snapshot.ocr_engine ||
+    dirty = targets.value !== snapshot.targets || engine.value !== snapshot.ocr_engine ||
       hudReviewUpdate(panel, snapshot).hud_review !== snapshot.hud_review;
     const unavailable = !snapshot.available_ocr.includes(engine.value);
     showHudReviewNote(panel, review.value || snapshot.hud_review || "full");
@@ -170,11 +170,11 @@ function bindAnnotationSettings(panel, setDirty) {
     find("[data-engine-missing]").hidden = !unavailable;
     find("#api-annotations-reload").hidden = !stale;
   }
-  function renderOptions(next) {
+  function renderOptions(next, draft = next) {
     snapshot = next;
     stale = false;
     panel.innerHTML = `<h3>新任务的默认标注</h3><p class="api-help">自动发现和自定义标注单独确定目标类别。普通 OCR 使用下方引擎，现有任务保留原设置。</p>
-      ${annotationOptions(next)}
+      ${annotationOptions(draft)}
       <p class="api-role-note" data-engine-missing hidden>请改选可用的 OCR 引擎。</p>
       <p class="api-help">本地 OCR 仅负责读取文字和定位文字框。HUD 字段归属与目标复核仍可能调用云端模型。</p>
       <p class="api-role-note" data-vehicle-cost hidden>检测车辆会额外调用模型，可能产生费用。</p>
@@ -182,7 +182,7 @@ function bindAnnotationSettings(panel, setDirty) {
       <div class="api-footer"><button class="btn secondary" id="api-annotations-reload" type="button" hidden>重新读取设置</button>
         <button type="button" class="btn lime" id="api-annotations-save" disabled>保存标注设置</button></div>`;
   }
-  async function request(save = false) {
+  async function request(save = false, refresh = false) {
     if (pending || !panel.isConnected) return;
     let body;
     if (save) {
@@ -190,22 +190,28 @@ function bindAnnotationSettings(panel, setDirty) {
       body = {targets:find("[data-targets]").value, ocr_engine:find("[data-ocr-engine]").value,
               ...hudReviewUpdate(panel, snapshot), revision:snapshot.revision};
       feedback("正在保存标注设置…");
-    } else {
+    } else if (!refresh) {
       panel.innerHTML = '<p class="api-loading" role="status">正在读取标注设置…</p>';
       snapshot = null;
       setDirty(false);
     }
     pending = true;
     panel.setAttribute("aria-busy", "true");
-    if (save) sync();
+    if (save || refresh) sync();
     try {
       const next = await requestApiSettings("/annotations", body);
       if (!panel.isConnected) return;
-      renderOptions(next);
+      if (refresh && dirty) {
+        // A model install changes availability, not the user's draft or its revision.
+        snapshot.available_ocr = next.available_ocr;
+        renderOptions(snapshot, {...snapshot, targets:find("[data-targets]").value,
+          ocr_engine:find("[data-ocr-engine]").value, ...hudReviewUpdate(panel, snapshot)});
+      } else renderOptions(next);
       if (save) feedback("已保存，新建任务时生效。", "success");
     } catch (error) {
       if (!panel.isConnected) return;
-      if (save) {
+      if (refresh) feedback(error.message, "error");
+      else if (save) {
         stale = error.status === 409 && error.message !== "标注设置正在更新，请稍后重试。";
         feedback(stale ? "标注设置已在其他窗口更改，请重新读取。" : error.message, "error");
       } else {
@@ -217,6 +223,10 @@ function bindAnnotationSettings(panel, setDirty) {
       if (panel.isConnected) {
         panel.setAttribute("aria-busy", "false");
         if (snapshot) sync();
+        if (refreshQueued && snapshot && !stale) {
+          refreshQueued = false;
+          return request(false, true);
+        }
       }
     }
   }
@@ -230,5 +240,9 @@ function bindAnnotationSettings(panel, setDirty) {
     if (id === "api-annotations-save") return request(true);
     if (id === "api-annotations-reload") return request();
   };
-  return () => { if (!snapshot) return request(); };
+  return (refresh = false) => {
+    if (!refresh) return snapshot ? undefined : request();
+    if (pending) refreshQueued = true;
+    else if (snapshot && !stale) return request(false, true);
+  };
 }

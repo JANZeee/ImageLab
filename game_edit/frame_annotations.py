@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image, ImageChops, ImageDraw
 
-from . import acceptance, annotation_discovery, annotation_policy, annotation_targets, data_engine
+from . import acceptance, annotation_discovery, annotation_policy, annotation_targets, data_engine, model_compat
 from . import agent_settings, cs2_page_audit as audit, hud_annotations, hud_reader, settings_store, people_plan
 from .catalog import RevisionConflict, digest, visible_image_key
 from .gemini_people import _pixel_box, displayed_frame
@@ -681,11 +681,17 @@ def process(catalog, cid, sha):
             with agent_settings.runtime_snapshot(settings):
                 return _read_branch(folder, name, recipe, lambda: compute(catalog, pair, image.copy()))
 
+        # Both workers must key OCR results and HUD evidence to the same weights.
+        profiles = {"ocr": model_compat.selected("ocr")} if engine == "ppocr" else {}
+
+        @model_compat.pinned(profiles)
         def transcribe():
             if engine != "vlm":
                 cs2 = engine == "ppocr" and annotation_policy.is_cs2(catalog, pair)
                 recipe = annotation_policy.local_recipe(engine) + ("/cs2-counters-v1" if cs2 else "")
                 name = "PP-OCRv6 + PP-OCRv5 EN" if engine == "ppocr" else "Windows OCR"
+                if profiles.get("ocr"):
+                    name = profiles["ocr"]["name"]
                 result = _read_branch(folder, "local-"+engine, recipe, lambda: {
                     "recipe":recipe, "words":annotation_policy.local_words(image, engine, cs2_counters=cs2)})
                 if result.get("error"):
@@ -701,6 +707,7 @@ def process(catalog, cid, sha):
                 return model, _read_branch(folder, "word-geometry", WORD_GEOMETRY+"/"+model,
                                            lambda: _ground_words(image, proposals["words"], model))
 
+        @model_compat.pinned(profiles)
         def read_hud(transcript):
             with agent_settings.runtime_snapshot(settings):
                 # Only new tasks opt into adaptive routing by default. Frozen legacy

@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from . import model_compat
 from .model_cache import cached_file, checksum, verified_identity
 
 
@@ -43,18 +44,34 @@ def weight(spec):
     return path
 
 
+def _role(spec):
+    return "depth" if spec == DEPTH else "segmentation"
+
+
+def recipe(spec):
+    """A portable cache key without exposing local model paths to exports."""
+    profile = model_compat.selected(_role(spec))
+    if profile:
+        return (profile["name"], profile["version"], profile["id"], profile["sha256"])
+    return spec
+
+
 def session(spec, size=None):
     import onnxruntime as ort
     from . import inference_runtime
-    task = "depth" if spec == DEPTH else "segmentation"
-    return _session(spec, task, size if inference_runtime.fixed_shape(ort, task) else None)
+    task = _role(spec)
+    profile = model_compat.selected(task)
+    custom = (Path(profile["path"]), profile["sha256"]) if profile else None
+    return _session(spec, task, size if inference_runtime.fixed_shape(ort, task) else None, custom)
 
 
 @lru_cache(maxsize=2)
-def _session(spec, task, size):
+def _session(spec, task, size, custom):
     import onnxruntime as ort
     from . import inference_runtime
-    return inference_runtime.session(ort, weight(spec), task, size)
+    if custom and not verified_identity(*custom):
+        raise ValueError("本地模型文件与注册记录不符。")
+    return inference_runtime.session(ort, custom[0] if custom else weight(spec), task, size)
 
 
 def _pixels(image, size, resample):

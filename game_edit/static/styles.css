@@ -2787,6 +2787,40 @@ dialog:has(#human-review) .dialog-main { padding: 0; }
 #api-annotations h3 { margin:0; font-size:1rem; font-weight:620; }
 #api-annotations .annotation-options { margin:15px 0; gap:16px; padding:14px; border:1px solid var(--line); border-radius:10px; background:#151915; }
 #api-annotations .api-footer { margin-top:16px; padding-bottom:0; }
+#api-models fieldset { margin:0; padding:0; border:0; min-width:0; }
+#api-models h3 { font-size:1rem; font-weight:620; margin-right:auto; }
+#api-models h4 { font-size:.87rem; font-weight:600; }
+#api-models .model-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+#api-models .model-row + .model-row { margin-top:8px; }
+#api-models .model-card {
+  margin-top:10px; padding:12px 14px; border:1px solid var(--line-soft); border-radius:10px; background:#151915;
+}
+#api-models :is(select,.input,.btn,.text-btn) { min-height:34px; padding-block:6px; font-size:.8rem; min-width:0; }
+#api-models select { flex:1 1 200px; text-overflow:ellipsis; }
+#api-models select:disabled { appearance:none; background-image:none; color:var(--muted); opacity:1; }
+#api-models summary { color:var(--muted); font-size:.78rem; cursor:pointer; padding-top:8px; }
+#api-models summary:hover, #api-models details[open] summary { color:var(--green-soft); }
+#api-models details[open] summary { padding-bottom:10px; }
+#api-models small { color:var(--muted); font-size:.76rem; overflow-wrap:anywhere; }
+#api-models small b { color:var(--text); font-weight:500; }
+#api-models .model-runtime { margin-left:auto; }
+#api-models details .model-row > small:first-child { margin-right:auto; }
+#api-models details > h4 { margin:8px 0 0; }
+#api-models .model-file { padding-block:8px; border-bottom:1px solid var(--line-soft); }
+#api-models .model-file strong { font-size:.8rem; font-weight:500; overflow-wrap:anywhere; }
+#api-models code { display:block; margin-top:4px; color:var(--muted); font: .72rem/1.5 var(--mono); overflow-wrap:anywhere; }
+#api-models .model-import { display:grid; gap:10px; margin:0 0 6px; }
+#api-models .model-file + .model-import { margin-top:14px; }
+#api-models .model-import .api-help { margin-top:-6px; }
+#api-models .model-import label {
+  display:grid; grid-template-columns:175px minmax(0,1fr); align-items:center; gap:8px;
+  margin:0; font-size:.79rem; color:var(--muted);
+}
+#api-models .model-import button { justify-self:end; }
+#api-models .api-feedback {
+  position:sticky; bottom:0; z-index:1; overflow-wrap:anywhere; background:var(--raised); border-radius:4px;
+}
+#api-models progress { margin:0 10px; vertical-align:middle; accent-color:var(--green); }
 
 /* Brief and independent verification stay inside the existing disclosure panels. */
 .acceptance-brief { display:grid; gap:4px; margin-top:6px; max-height:10rem; overflow:auto; overflow-wrap:anywhere; }

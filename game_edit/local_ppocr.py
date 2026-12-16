@@ -1,4 +1,4 @@
-"""Local inference for an externally supplied English PP-OCR detector and recognizer.
+"""Local inference for a PP-OCR DB detector and CTC recognizer.
 
 The dictionary and ONNX files live outside the application. No download, cloud
 inference, or semantic field assignment takes place here.
@@ -16,16 +16,16 @@ from PIL import Image
 
 from . import harness_policy
 from .experiment import _iou
+from .model_packages import OCR_FILES as _FILES
 
 _LOCK = threading.Lock()
-_FILES = ("onnx/det_medium.onnx", "onnx/ppocr_rec_batch_en.onnx", "en_dict.txt")
 
 
 @lru_cache(maxsize=1)
 def _sessions(paths):
     import onnxruntime as ort
 
-    det, rec, dictionary = (p for p, _, _ in paths)
+    det, rec, dictionary = (p for p, _ in paths)
     alphabet = ("", *dictionary.read_text(encoding="utf-8-sig").splitlines(), " ")
     from . import inference_runtime
     models = [inference_runtime.session(ort, p, task)
@@ -124,9 +124,11 @@ def _recognize(bgr, boxes, rec, alphabet, cv):
         width = min(960, ceil(48 * crop.shape[1] / crop.shape[0]))
         padded = max(128, ceil(width/32)*32)
         groups[padded].append((box, crop, width))
+    # Some otherwise compatible ONNX exports fix the batch dimension to one.
+    batch_size = 1 if getattr(rec.get_inputs()[0], "shape", [None])[0] == 1 else 16
     for padded, items in groups.items():
-        for start in range(0, len(items), 16):
-            batch = items[start:start+16]
+        for start in range(0, len(items), batch_size):
+            batch = items[start:start+batch_size]
             inputs = np.zeros((len(batch), 3, 48, padded), dtype=np.float32)
             for i, (_, crop, width) in enumerate(batch):
                 pixels = cv.resize(crop, (width, 48)).transpose(2,0,1)
@@ -312,7 +314,7 @@ def _models(model_dir):
     for name in _FILES:
         path = (Path(model_dir) / name).resolve()
         info = path.stat()
-        paths.append((path, info.st_size, info.st_mtime_ns))
+        paths.append((path, (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)))
     return _sessions(tuple(paths))
 
 

@@ -1,6 +1,8 @@
 # ImageLab for Windows
 
-[简体中文](quickstart.zh-CN.md) · Windows x64 · 0.18.4
+[简体中文](quickstart.zh-CN.md) · Windows x64 · 0.18.5
+
+Open **API & Model Settings → Local models** to install or verify weights, import an offline model ZIP or register a compatible ONNX model. Choose PP-OCR under **Automatic annotations** for local English OCR.
 
 The portable build tries DirectML for local analysis. If GPU inference is unavailable, it can run on the CPU. Set `IMAGELAB_DEVICE=cpu` before launch to force CPU mode.
 
@@ -12,12 +14,12 @@ Start with two labeled cars and export a YOLO dataset without an API key. With a
 
 ## 1. Open the workbench
 
-1. Download the [portable ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.zip) and its [SHA-256 checksum](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.sha256) from GitHub Releases.
-2. In PowerShell in the download folder, run `Get-FileHash .\RAZERImageLab-0.18.4-windows-x64.zip -Algorithm SHA256`. Compare the entire hash to the first value in the checksum file. If they differ, stop and download both files again.
+1. Download the [portable ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) and its [SHA-256 checksum](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) from GitHub Releases.
+2. In PowerShell in the download folder, run `Get-FileHash .\RAZERImageLab-0.18.5-windows-x64.zip -Algorithm SHA256`. Compare the entire hash to the first value in the checksum file. If they differ, stop and download both files again.
 3. Choose **Extract All**. Keep `_internal` next to `RAZERImageLab.exe`. Open the extracted folder and double-click the EXE. You do not need Python or administrator privileges.
 4. Keep the terminal open. If your browser does not open, copy the local address printed in the terminal. To stop the server, press `Ctrl+C` there.
 
-Already using ImageLab? Back up your workspace before upgrading. Run `Try-ImageLab.cmd` to use separate settings and history for the 0.18 preview. The published 0.18.4 ZIP includes the illustrated offline guide in `START-HERE.html`.
+Already using ImageLab? Back up your workspace before upgrading. Run `Try-ImageLab.cmd` to use separate settings and history for the 0.18 preview. The published 0.18.5 ZIP includes the illustrated offline guide in `START-HERE.html`.
 
 ![The home screen with new task options and the Asset library](images/quickstart/home-en.png)
 

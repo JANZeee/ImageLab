@@ -4,9 +4,11 @@ English · [简体中文](README.zh-CN.md)
 
 **ImageLab generates and edits game screenshots and turns images and short videos into labeled datasets.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
 
-[![Download for Windows x64](docs/images/download-en.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.zip)
+[![Download for Windows x64](docs/images/download-en.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip)
 
-[Portable ZIP · v0.18.4 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.sha256) · [Illustrated guide](docs/quickstart.en.md) · [Release notes](docs/release-0.18.4.md)
+[Portable ZIP · v0.18.5 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) · [Illustrated guide](docs/quickstart.en.md) · [Release notes](docs/release-0.18.5.md)
+
+**[Model manager](docs/model-manager.md)** · Install weights in **API & Model Settings → Local models**. For offline use, download a separate pack for [people](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-people.zip), [English OCR](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-ocr.zip) or [depth](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-depth.zip).
 
 The Windows build supports local GPU inference with DirectML and CPU fallback. [Acceleration and verification](docs/local-video-acceleration.md)
 
@@ -59,7 +61,7 @@ Each edit inherits the rules and measures the new image again. To change the rul
 
 The image and annotations ZIP stores the prompt, text and review results in `discovery.json` for discovery tasks. `targets.json` contains measured boxes and cross-version IDs. Check each task’s class list before combining datasets. `targets_yolo/` is included only when coverage and links pass review.
 
-For local English OCR, set `RAZERIMAGELAB_OCR_MODELS` to the directory containing the compatible ONNX files and dictionary, then add `--extra ocr` to both uv commands above. Models are supplied separately. Local text extraction does not fall back to a cloud OCR model on error. HUD interpretation and target review can still call a provider. [Local OCR setup in Chinese](docs/annotation-policy.zh-CN.md)
+For local English OCR, add `--extra ocr` to both uv commands above. Install PP-OCR from **Local models** or set `RAZERIMAGELAB_OCR_MODELS` to a compatible directory. Choose PP-OCR under **Automatic annotations**. HUD interpretation and review may still use cloud services. [Setup and compatibility](docs/model-manager.md)
 
 ### Verify edits and match references
 

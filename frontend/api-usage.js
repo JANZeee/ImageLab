@@ -44,7 +44,7 @@ function usageDashboard(data) {
     <div class="usage-links">${sources}</div>`;
 }
 
-function bindUsage(settings, annotations, openAnnotations) {
+function bindUsage(settings, annotations, openAnnotations, openModels) {
   const panel = $("#api-usage"), report = $("#usage-report"), toolbar = $("#usage-controls");
   const tabs = $$("#api-tabs button");
   let period = "all", current = 0;
@@ -64,6 +64,7 @@ function bindUsage(settings, annotations, openAnnotations) {
   for (const tab of tabs) tab.onclick = () => {
     for (const item of tabs) item.setAttribute("aria-pressed",String(item === tab));
     settings.hidden = tab.id !== "show-connections";
+    if (openModels) openModels(tab.id === "show-models");
     panel.hidden = tab.id !== "show-usage";
     if (annotations) {
       annotations.hidden = tab.id !== "show-annotations";

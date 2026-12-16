@@ -51,6 +51,19 @@ class SettingsHTTPTests(unittest.TestCase):
             self.assertEqual(result.getheader("Cache-Control"), "no-store")
             return result.status, json.load(result)
 
+    def test_local_model_settings_reject_foreign_writes_and_url_parameters(self):
+        route = "/api/settings/local-models"
+        self.assertEqual(self.call(route, headers=[("Sec-Fetch-Site", "cross-site")])[0], 403)
+        status, data = self.call(route)
+        self.assertEqual(status, 200)
+        self.assertEqual({r["id"] for r in data["models"]}, {"people", "ocr", "depth", "segmentation"})
+        self.assertNotIn("fixture-environment-credential", json.dumps(data))
+        self.assertEqual(self.call(route + "?path=test")[0], 400)
+        draft = {"action": "verify", "role": "people", "revision": data["revision"]}
+        self.assertEqual(self.call(route, draft, headers=[("Content-Type", "application/json")])[0], 403)
+        self.assertEqual(self.call(route, {**draft, "url": "https://example.test"}, headers=self.local_json)[0], 400)
+        self.assertEqual(self.call(route, {**draft, "revision": "old"}, headers=self.local_json)[0], 409)
+
     def test_annotation_preferences_have_separate_revision_and_require_local_origin(self):
         route = "/api/settings/annotations"
         self.assertEqual(self.call(route,headers=[("Sec-Fetch-Site","cross-site")])[0],403)
