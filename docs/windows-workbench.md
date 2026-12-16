@@ -1,4 +1,4 @@
-# ImageLab for Windows · 0.18.2
+# ImageLab for Windows · 0.18.3
 
 Open `START-HERE.html` in the extracted folder for a step-by-step guide in English and Chinese. To extract video frames or encode previews, provide FFmpeg on PATH or set `IMAGEIO_FFMPEG_EXE` to the full executable path before launch.
 

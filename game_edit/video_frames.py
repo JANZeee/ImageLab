@@ -56,13 +56,16 @@ def analyze(src, work, progress, features=FEATURES):
     model_dir, recipe = video_ocr.profile() if ocr else (None, None)
     segmentation = "segmentation" in features
     depth = "depth" in features
-    with closing(ff.read_frames(str(src), pix_fmt="rgb24")) as frames, ThreadPoolExecutor(3) as pool:
+    # Keep the Windows reader off the queue behind all three dense/detection jobs.
+    workers = 4 if model_dir and segmentation and depth and "people" in features else 3
+    with closing(ff.read_frames(str(src), pix_fmt="rgb24")) as frames, ThreadPoolExecutor(workers) as pool:
         meta = next(frames)
         w, h = meta["size"]
         fps = meta["fps"]
         if w * h > 1920 * 1080 or not 1 <= fps <= 60:
             raise ValueError("Unsupported dimensions or rate")
         estimate, _ = ff.count_frames_and_secs(str(src))
+        tracker = video_ocr.RegionTracker(fps) if model_dir else None
         count = 0
         for i, pixels in enumerate(frames):
             if i >= 660:
@@ -80,13 +83,19 @@ def analyze(src, work, progress, features=FEATURES):
             need_depth = depth and missing_maps
             need_people = "people" in features and item.get("people") is None
             need_ocr = ocr and (item.get("words") is None or item.get("ocr_recipe") != recipe)
+            gray = None
+            if tracker:
+                gray = np.asarray(Image.frombytes("RGB", (w, h), pixels).convert("L"))
             if need_seg or need_depth or need_people or need_ocr:
                 image = Image.frombytes("RGB", (w, h), pixels)
                 seg_job = pool.submit(_features, image) if need_seg else None
                 depth_job = pool.submit(perception_models.depth, image) if need_depth else None
                 people_job = pool.submit(_detect, image) if need_people else None
                 if need_ocr:
-                    item["words"], item["ocr_engine"] = video_ocr.read(image, pool, _ocr, model_dir)
+                    item.pop("ocr_regions", None)
+                    item.pop("ocr_scan", None)
+                    item["words"], item["ocr_engine"] = video_ocr.read(
+                        image, pool, _ocr, model_dir, tracker=tracker, index=i, gray=gray, record=item)
                     item["ocr_recipe"] = recipe
                 maps = {}
                 if seg_job is not None:
@@ -108,6 +117,8 @@ def analyze(src, work, progress, features=FEATURES):
                         np.savez(out, **maps)
                     os.replace(out.name, path)
                 write_json(record, item)
+            if tracker:
+                tracker.remember(gray, item)
             count = i + 1
             progress(count, max(count, estimate))
         if not count:

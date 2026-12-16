@@ -4,9 +4,9 @@
 
 **ImageLab 是一款本地工作台，可生成和编辑游戏截图，并将图像和短视频转成带标注的数据集。** 可以导入一张截图，也可以从提示词生成场景。编辑后对照版本，检查最终画面上的标签，再按任务导出。
 
-[![下载 Windows x64 便携版](docs/images/download-zh.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.zip)
+[![下载 Windows x64 便携版](docs/images/download-zh.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.zip)
 
-[便携版 ZIP · v0.18.2 · 94.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.sha256) · [图文教程](docs/quickstart.zh-CN.md) · [更新说明](docs/release-0.18.2.md)
+[便携版 ZIP · v0.18.3 · 94.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.sha256) · [图文教程](docs/quickstart.zh-CN.md) · [更新说明](docs/release-0.18.3.md)
 
 **Windows 用户**可直接解压并双击 `RAZERImageLab.exe`，无需安装 Python。打开 `START-HERE.html`，跟着教程用内置赛车样例导出第一份 YOLO 标注。包内有 14 组离线样例，云端生成需自备 API 密钥。请在使用前核对校验值，便携版未签名。
 
@@ -103,7 +103,11 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 需要数据时，勾选**人物框与轨迹、OCR 文字框、相对深度图、语义与实例分割**中的一项或多项，点击**开始分析**。模型在本机逐帧运行，首次使用可能下载权重。工作台重启后会接续已选的分析任务，复用已完成的帧。同一视频可切回已完成的组合。新组合可能重算重叠的项目。
 
-**导出标注包**含原视频和预览 MP4、清单、逐帧 RGB 与 JSON，以及本次选中的数据。深度为相对值（float32 NPY），分割以 PNG 保存，实例编号按帧分配。人物遮挡后轨迹编号可能变化。框坐标不含右边界和下边界。视频 OCR 使用 Windows OCR。提取单帧会新建图片任务，其自动标注可能产生 API 费用。
+**导出标注包**含原视频和预览 MP4、清单、逐帧 RGB 与 JSON，以及本次选中的数据。深度为相对值（float32 NPY），分割以 PNG 保存，实例编号按帧分配。人物遮挡后轨迹编号可能变化。框坐标不含右边界和下边界。提取单帧会新建图片任务，其自动标注可能产生 API 费用。
+
+Windows OCR 逐帧读取文字。配置本地 PP-OCR 后，系统还会定期全图检测，其余帧在跟踪到的区域重新读数。复核时会将当前字形与附近帧对照。正式读数保存在 `ocr`，待核对的候选保存在 `ocr_review`。补读结果的 `temporal` 字段记录了参考帧编号。
+
+**同时选择人物和分割**可补回漏检的人物掩码。系统根据人物运动和当前帧像素判断哪些空白区域可以补齐，勾选深度时还会核对远近。补回的实例带有 `mask_source: "temporal"` 标记和参考帧编号 `anchor_index`，训练时可以按来源筛选。已导出的视频保留原结果。
 
 [图像与视频冒烟测试](experiments/game-coverage-20/media-study.md)
 

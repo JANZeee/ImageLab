@@ -47,7 +47,9 @@ def _words(image, fields=(), *, alternate_scale=False, latin_numbers=False, orig
         language.append("-IncludeAngle")
     with tempfile.TemporaryDirectory(prefix="imagelab-ocr-") as directory:
         frame = Path(directory) / "frame.png"
-        image.resize(size, Image.Resampling.LANCZOS).convert("RGB").save(frame)
+        # Disposable local transfer to Windows OCR. Keep pixels lossless without
+        # spending CPU on PNG compression for every decoded video frame.
+        image.resize(size, Image.Resampling.LANCZOS).convert("RGB").save(frame, compress_level=1)
         result = subprocess.run(
             [str(shell), "-NoProfile", "-NonInteractive", "-File", str(script), "-ImagePath", str(frame), *language],
             capture_output=True, timeout=12, check=True, creationflags=subprocess.CREATE_NO_WINDOW,

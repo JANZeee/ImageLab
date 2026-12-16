@@ -310,18 +310,40 @@ def _cs2_counts(frame, rows, detector, recognizer, alphabet, cv):
     return keep + digits
 
 
+def _models(model_dir):
+    paths = []
+    for name in _FILES:
+        path = (Path(model_dir) / name).resolve()
+        info = path.stat()
+        paths.append((path, info.st_size, info.st_mtime_ns))
+    return _sessions(tuple(paths))
+
+
+def read_regions(image, model_dir, boxes):
+    """Recognize current pixels at tracked text proposals, without running the detector."""
+    import cv2 as cv
+
+    w, h = image.size
+    regions = list(dict.fromkeys((x, y, r, b) for x, y, r, b in boxes
+                                 if 0 <= x < r <= w and 0 <= y < b <= h))
+    if not regions:
+        return []
+    try:
+        with _LOCK:
+            _, recognizer, alphabet = _models(model_dir)
+            frame = np.ascontiguousarray(np.asarray(image.convert("RGB"))[:, :, ::-1])
+            return list(_recognize(frame, regions, recognizer, alphabet, cv))
+    except Exception as exc:
+        raise RuntimeError("Local region recognition failed") from exc
+
+
 def read(image: Image.Image, model_dir: Path, *, tiled=True, cs2_counters=False) -> list[dict]:
     """Return text instances in original image coordinates (half-open XYXY)."""
     try:
         import cv2 as cv
 
-        paths = []
-        for name in _FILES:
-            path = (Path(model_dir) / name).resolve()
-            info = path.stat()
-            paths.append((path, info.st_size, info.st_mtime_ns))
         with _LOCK:
-            detector, recognizer, alphabet = _sessions(tuple(paths))
+            detector, recognizer, alphabet = _models(model_dir)
             frame = np.ascontiguousarray(np.asarray(image.convert("RGB"))[:, :, ::-1])
             views = defaultdict(set)
             seen_views = set()

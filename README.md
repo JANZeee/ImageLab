@@ -4,9 +4,9 @@ English · [简体中文](README.zh-CN.md)
 
 **ImageLab generates and edits game screenshots and turns images and short videos into labeled datasets.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
 
-[![Download for Windows x64](docs/images/download-en.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.zip)
+[![Download for Windows x64](docs/images/download-en.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.zip)
 
-[Portable ZIP · v0.18.2 · 94.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.sha256) · [Illustrated guide](docs/quickstart.en.md) · [Release notes](docs/release-0.18.2.md)
+[Portable ZIP · v0.18.3 · 94.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.sha256) · [Illustrated guide](docs/quickstart.en.md) · [Release notes](docs/release-0.18.3.md)
 
 **On Windows**, extract the whole ZIP and run `RAZERImageLab.exe`. No Python setup is needed. Open `START-HERE.html` to try a YOLO export with one of 14 offline examples. Cloud generation requires your own API key. This build is unsigned, so check the SHA-256 before use.
 
@@ -103,7 +103,11 @@ Choose **Generate video**, enter a prompt and optionally attach a reference. Vid
 
 Select people and tracks, OCR boxes, relative depth, or semantic and instance masks in any combination. Processing runs locally and may download model weights on first use. After a restart, ImageLab resumes interrupted analysis for the selected layers and reuses completed frames. Switching back to a completed combination for the same clip reuses the saved export. A new combination may recompute shared layers.
 
-**Export dataset** contains the original and preview MP4s, a manifest, and RGB and JSON for each frame, plus only the layers you selected. Depth is relative (float32 NPY), masks use frame-local IDs (PNG), and boxes use exclusive right and bottom coordinates. Video OCR requires Windows OCR. Extracting a single frame creates a separate image task whose automatic annotations can use cloud APIs.
+**Export dataset** contains the original and preview MP4s, a manifest, and RGB and JSON for each frame, plus only the layers you selected. Depth is relative (float32 NPY), masks use frame-local IDs (PNG), and boxes use exclusive right and bottom coordinates. Extracting a single frame creates a separate image task whose automatic annotations can use cloud APIs.
+
+Windows OCR reads each frame. With local PP-OCR configured, ImageLab also redetects text periodically and reads tracked regions between scans. The review step checks the current glyphs against nearby frames. Only `ocr` contains accepted text. Entries in `ocr_review` need inspection. The `temporal` field records supporting frame indices for recovered words.
+
+Select **both people and segmentation** to recover missing person masks. ImageLab uses motion and current pixels, plus depth if selected, to fill unlabeled areas only. Filter out `mask_source: "temporal"` in the per-frame labels if you only want direct model predictions. You can find the reference frame in the instance's `anchor_index`. Previously exported videos keep their saved results.
 
 [Try the image and video smoke tests](experiments/game-coverage-20/media-study.md)
 

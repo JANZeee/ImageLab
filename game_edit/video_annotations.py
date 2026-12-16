@@ -18,12 +18,15 @@ import numpy as np
 from PIL import Image
 
 from . import (
+    harness_policy,
     people_detector,
     perception_models,
     resource_scheduler,
     video_frames,
     video_labels,
+    video_mask_repair,
     video_preview,
+    video_text_review,
 )
 from .catalog import RevisionConflict, digest
 from .layout import _render_lock
@@ -177,6 +180,9 @@ def export(src, work, target, sha, meta, progress):
     rows, scale = video_labels.collect(work, meta)
     features = meta.get("features", list(FEATURES))
     summary = {**meta, "features": features}
+    enhanced = harness_policy.enabled()
+    repair = (video_mask_repair.MaskRepair() if enhanced and "people" in features
+              and "segmentation" in features else None)
     colors = None
     manifest = {"schema": "imagelab.video.v1" if features == list(FEATURES) else "imagelab.video.v2",
                     "video_sha256": sha, "coordinates": "xyxy half-open in original RGB pixels, top-left origin",
@@ -198,14 +204,22 @@ def export(src, work, target, sha, meta, progress):
         manifest["detection"] = people_detector.DETECTOR_NAME
         manifest["notes"].append("Track IDs represent overlap matches across frames.")
     if "ocr" in features:
+        if enhanced:
+            manifest["ocr_temporal"] = video_text_review.review(rows, src, (meta["width"], meta["height"]))
+        scans = [r.get("ocr_scan") for r in rows]
+        if any(scans):
+            manifest["ocr_scans"] = {mode: scans.count(mode) for mode in ("full", "regions", "fallback")}
+        for row in rows:
+            row.pop("ocr_regions", None)  # proposals are job state, never export them as annotations
         summary.update(ocr=sum(len(r["ocr"]) for r in rows),
                        ocr_frames=sum(bool(r["ocr"]) for r in rows),
                        ocr_missing=sum(not r["ocr_available"] for r in rows))
         engines = {r.get("ocr_engine") for r in rows if r.get("ocr_engine")}
         manifest["ocr_engine"] = " / ".join(sorted(engines)) or "unavailable"
         manifest["ocr_recipe"] = rows[0].get("ocr_recipe")
-        manifest["notes"].append("OCR requires nearby matching text. Review lists hold uncertain candidates.")
+        manifest["notes"].append("OCR uses current-frame evidence and nearby observations. Review lists hold uncertain candidates.")
     preview = target / FILES[0]
+    recovered = 0
     with ZipFile(target / FILES[1], "w", allowZip64=True) as out:
         out.write(src, "clip.mp4")
         size = (meta["width"], meta["height"])
@@ -218,6 +232,8 @@ def export(src, work, target, sha, meta, progress):
                 depth, sem, inst = video_labels.maps_for(work, meta, row["index"])
                 if "people" in features:
                     video_labels.recover_gaps(rows, row["index"], rgb)
+                if repair:
+                    recovered += repair.apply(row, rgb, sem, inst, depth)
                 _archive_frame(out, row, rgb, depth, sem, inst)
                 page = video_preview.draw(rgb, row, depth, sem, scale, colors, len(rows))
                 pipe.write(page.tobytes())
@@ -227,6 +243,9 @@ def export(src, work, target, sha, meta, progress):
             raise ValueError("Preview frame count mismatch")
         if "people" in features:
             summary["people"] = sum(len(r["people"]) for r in rows)
+        if repair:
+            manifest["segmentation"]["temporal"] = {"recipe": video_mask_repair.RECIPE, "recovered": recovered}
+            manifest["notes"].append("Temporal masks fill void pixels only. Their scores measure support, not detector confidence.")
         manifest.update(summary)
         out.write(preview, FILES[0])
         out.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
