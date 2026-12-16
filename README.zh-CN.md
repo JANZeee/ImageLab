@@ -4,9 +4,11 @@
 
 **ImageLab 是一款本地工作台，可生成和编辑游戏截图，并将图像和短视频转成带标注的数据集。** 可以导入一张截图，也可以从提示词生成场景。编辑后对照版本，检查最终画面上的标签，再按任务导出。
 
-[![下载 Windows x64 便携版](docs/images/download-zh.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.zip)
+[![下载 Windows x64 便携版](docs/images/download-zh.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.zip)
 
-[便携版 ZIP · v0.18.3 · 94.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.3/RAZERImageLab-0.18.3-windows-x64.sha256) · [图文教程](docs/quickstart.zh-CN.md) · [更新说明](docs/release-0.18.3.md)
+[便携版 ZIP · v0.18.4 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.4/RAZERImageLab-0.18.4-windows-x64.sha256) · [图文教程](docs/quickstart.zh-CN.md) · [更新说明](docs/release-0.18.4.md)
+
+Windows 版支持 DirectML 本地 GPU 加速和 CPU 回退。[查看加速设置和验证方法](docs/local-video-acceleration.md)
 
 **Windows 用户**可直接解压并双击 `RAZERImageLab.exe`，无需安装 Python。打开 `START-HERE.html`，跟着教程用内置赛车样例导出第一份 YOLO 标注。包内有 14 组离线样例，云端生成需自备 API 密钥。请在使用前核对校验值，便携版未签名。
 

@@ -68,9 +68,8 @@ def _load_session(path, identity):
     except (ImportError, OSError) as exc:
         raise PeopleDetectorError(f"缺少人物检测运行环境。请运行 {_SETUP}") from exc
 
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = min(4, os.cpu_count() or 1)
-    session = ort.InferenceSession(str(path), sess_options=options, providers=["CPUExecutionProvider"])
+    from . import inference_runtime
+    session = inference_runtime.session(ort, path, "people")
     # YOLOX predicts offsets in a row-major grid at each of three strides.
     anchors = []
     for stride in (8, 16, 32):
@@ -149,6 +148,65 @@ def _suppress_duplicates(candidates):
     return results
 
 
+def _prefer_context(tile, view, full):
+    """A clipped tile may score better than a complete body in the overview."""
+    from .experiment import _iou
+
+    score, box = tile["score"], tile["bbox_xyxy"]
+    x, y, r, b = full["bbox_xyxy"]
+    if full["score"] < .55 or full["score"] + .2 < score:
+        return False
+    l, t, u, v = view
+    crop = [max(l, x), max(t, y), min(u, r), min(v, b)]
+    if crop[0] >= crop[2] or crop[1] >= crop[3]:
+        return False
+    # Compare with the *visible* part in this view. Even a half-body box can
+    # be a close match here while escaping ordinary IoU duplicate suppression.
+    cut = (crop[2]-crop[0]) * (crop[3]-crop[1]) < .9 * (r-x) * (b-y)
+    if cut and _iou(box, crop) >= .65:
+        return True
+    # Large people benefit from context. Preserve higher-resolution detections
+    # for smaller people, for whom the overview often has imprecise edges.
+    large = max((r-x)/(u-l), (b-y)/(v-t)) >= .6
+    return large and full["score"] + .08 >= score and _iou(box, full["bbox_xyxy"]) >= .7
+
+
+def _fuse_people(image_size, detections, *, flag_uncertain=False):
+    """Fuse per-view NMS results in original coordinates without extra inference."""
+    from .experiment import _iou
+
+    w, h = image_size
+    overview = (0, 0, w, h)
+    full = detections.get(overview, [])
+    pool = list(full)
+    for view, rows in detections.items():
+        if view == overview:
+            continue
+        for tile in rows:
+            if any(_prefer_context(tile, view, p) for p in full):
+                continue
+            x, y, r, b = box = tile["bbox_xyxy"]
+            # Weak compact specks and partial objects on screen edges can
+            # recur across overlapping tiles. Require independent evidence.
+            compact = max(r-x, b-y) <= .06 * min(w, h) and b-y < 1.35*(r-x)
+            at_edge = min(x, y, w-r, h-b) <= 1
+            if (flag_uncertain and (compact or at_edge) and tile["score"] < .55
+                    and not any(_iou(box, p["bbox_xyxy"]) >= .4 for p in full)):
+                tile = {**tile, "review_reason": "weak_tile_only"}
+            pool.append(tile)
+    results = []
+    for row in sorted(pool, key=lambda p: -p["score"]):
+        if all(_iou(row["bbox_xyxy"], p["bbox_xyxy"]) < .5 for p in results):
+            results.append(row)
+    return results
+
+
+def _multiview_people(image, session, anchors, *, flag_uncertain=False):
+    detections = {view: _suppress_duplicates(_predict_view(image, view, session, anchors))
+                  for view in _views(*image.size)}
+    return _fuse_people(image.size, detections, flag_uncertain=flag_uncertain)
+
+
 def target_evidence(image, proposals):
     """Compare existing world-object proposals to local full and tiled detections.
 
@@ -218,11 +276,7 @@ def detect_people(image_bytes: bytes) -> list[dict]:
         raise ValueError("无法读取截图。请使用有效的 PNG、JPEG 或 WebP。") from exc
     try:
         session, anchors = _runtime(model_path())
-        candidates = (
-            row for view in _views(*image.size)
-            for row in _predict_view(image, view, session, anchors)
-        )
-        return _suppress_duplicates(candidates)
+        return _multiview_people(image, session, anchors)
     except PeopleDetectorError:
         raise
     except Exception as exc:

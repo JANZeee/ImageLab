@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$ImagePath, [string]$Language = "", [switch]$IncludeAngle)
+param([Parameter(Mandatory=$true)][string]$ImagePath, [string]$Language = "", [switch]$IncludeAngle, [switch]$StreamFrames)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
@@ -16,29 +16,46 @@ function Unwrap($operation, [Type]$type) {
     $job.Wait()
     $job.Result
 }
-$file=Unwrap ([Windows.Storage.StorageFile]::GetFileFromPathAsync((Resolve-Path $ImagePath).Path)) ([Windows.Storage.StorageFile])
-$stream=Unwrap ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-try {
-  $decoder=Unwrap ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-  $bitmap=Unwrap ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-  $engine=$null
-  if ($Language) {
-      $lang=[Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime]::new($Language)
-      $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+$engine=$null
+if ($Language) {
+    $lang=[Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime]::new($Language)
+    $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+}
+if (!$engine) { $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+if (!$engine) {throw 'OCR language unavailable'}
+[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
+$resolved=(Resolve-Path -LiteralPath $ImagePath).Path
+do {
+  if ($StreamFrames -and [Console]::ReadLine() -ne 'read') { break }
+  if ($StreamFrames) {
+    # A bitmap decoder can retain a cloned file handle even after stream disposal.
+    $memory=[System.IO.MemoryStream]::new([System.IO.File]::ReadAllBytes($resolved), $false)
+    $stream=[System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($memory)
+  } else {
+    $file=Unwrap ([Windows.Storage.StorageFile]::GetFileFromPathAsync($resolved)) ([Windows.Storage.StorageFile])
+    $stream=Unwrap ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
   }
-  if (!$engine) { $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
-  if (!$engine) {throw 'OCR language unavailable'}
-  $result=Unwrap ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+  try {
+    $decoder=Unwrap ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $bitmap=Unwrap ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    try {
+      $result=Unwrap ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+    } finally { $bitmap.Dispose() }
+  } finally {
+    $stream.Dispose()
+    if ($StreamFrames) { $memory.Dispose() }
+  }
   $lines = @(foreach ($line in $result.Lines) {
       ,@(foreach ($word in $line.Words) {
           $rect = $word.BoundingRect
           @{text = $word.Text; box = @([int]$rect.X, [int]$rect.Y, [int]($rect.X+$rect.Width), [int]($rect.Y+$rect.Height))}
       })
   })
-  [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
   if ($IncludeAngle) {
-      ConvertTo-Json -InputObject @{lines=$lines;angle=[double]$result.TextAngle} -Depth 7 -Compress
+      $json=ConvertTo-Json -InputObject @{lines=$lines;angle=[double]$result.TextAngle} -Depth 7 -Compress
   } else {
-      ConvertTo-Json -InputObject $lines -Depth 6 -Compress
+      $json=ConvertTo-Json -InputObject $lines -Depth 6 -Compress
   }
-} finally { $stream.Dispose() }
+  [Console]::WriteLine($json)
+  [Console]::Out.Flush()
+} while ($StreamFrames)

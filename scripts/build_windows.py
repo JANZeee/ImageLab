@@ -16,8 +16,11 @@ sys.path.insert(0, str(ROOT))
 from game_edit import PRODUCT_NAME, __version__
 from scripts.render_quickstart import render
 
-BUILD = ROOT / "build/windows" / __version__
-DIST = ROOT / "dist"
+OUTPUT_ROOT = Path(os.environ.get("IMAGELAB_BUILD_ROOT", ROOT)).resolve()
+DIRECTML = os.environ.get("IMAGELAB_BUILD_DIRECTML") == "1"
+VARIANT = "-directml" if DIRECTML else ""
+BUILD = OUTPUT_ROOT / "build/windows" / (__version__ + VARIANT)
+DIST = OUTPUT_ROOT / "dist" / ("directml" if DIRECTML else "")
 
 
 def demo_dataset(store):
@@ -42,7 +45,8 @@ def notices(app):
     store = app / "licenses"
     store.mkdir(exist_ok=True)
     shutil.copyfile(Path(sys.base_prefix) / "LICENSE.txt", store / "Python.txt")
-    names = ["pillow", "imageio-ffmpeg", "numpy", "onnxruntime", "protobuf", "packaging", "flatbuffers", "pyinstaller"]
+    runtime = "onnxruntime-directml" if DIRECTML else "onnxruntime"
+    names = ["pillow", "imageio-ffmpeg", "numpy", runtime, "protobuf", "packaging", "flatbuffers", "pyinstaller"]
     if (app / "_internal/cv2").is_dir():
         names.append("opencv-python-headless")
     for name in names:
@@ -62,8 +66,12 @@ def notices(app):
 def build():
     if sys.platform != "win32" or sys.maxsize < 2**32:
         raise SystemExit("Build this release with 64-bit Python on Windows.")
+    if DIRECTML:
+        import onnxruntime
+        if "DmlExecutionProvider" not in onnxruntime.get_available_providers():
+            raise SystemExit("DirectML builds require onnxruntime-directml in a separate build environment.")
     BUILD.mkdir(parents=True, exist_ok=True)
-    DIST.mkdir(exist_ok=True)
+    DIST.mkdir(parents=True, exist_ok=True)
     subprocess.run([sys.executable, ROOT / "scripts/build_ui.py", "--check"], check=True)
     version = tuple(map(int, __version__.split("."))) + (0,)
     fields = {"FileDescription": "Local game image editing and annotation workbench",
@@ -90,6 +98,8 @@ def build():
             "--add-data", f"{data}:datasets", str(ROOT / "scripts/desktop_entry.py"),
         ], check=True, cwd=ROOT)
     app = BUILD / "release" / PRODUCT_NAME
+    if DIRECTML and not (app / "_internal/onnxruntime/capi/DirectML.dll").is_file():
+        raise SystemExit("DirectML runtime missing from the packaged application.")
     shutil.copyfile(ROOT / "docs/windows-workbench.md", app / "README.md")
     for name in ("batch-production.zh-CN.md", "batch-budget.zh-CN.md", "batch-inputs.zh-CN.md",
                  "workspace-backup.zh-CN.md", "worker-health.zh-CN.md", "split-registry.zh-CN.md"):

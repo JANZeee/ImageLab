@@ -1,4 +1,5 @@
 """Local, frame-specific HUD evidence for OCR. Never extrapolate across a cut."""
+import re
 from collections import defaultdict
 
 import numpy as np
@@ -8,7 +9,8 @@ from . import video_preview
 from .experiment import _iou
 
 
-VERSION = "video-glyphs-v1"
+VERSION = "video-glyphs-v2"
+_FRACTION = re.compile(r"[0-9]{1,5}/[0-9]{1,5}")
 _RADIUS = 18
 
 
@@ -44,7 +46,8 @@ def _templates(rows):
         for word in row["ocr"]:
             text, box = word["text"], word["bbox_xyxy"]
             x, y, r, b = box
-            if (not (text.isdecimal() and len(text) >= 2 or text.isalpha() and len(text) >= 3)
+            if (not (text.isdecimal() and len(text) >= 2 or text.isalpha() and len(text) >= 3
+                     or _FRACTION.fullmatch(text))
                     or len(text) > 16 or len(set(text)) == 1 or b-y < 12 or r-x < 4*len(text)
                     or (text.isdecimal() and r-x < 7*len(text))
                     or word.get("review_reason") or word.get("temporal")):
@@ -75,12 +78,15 @@ def _check(row, text, box, features, i, refs):
     """Recognize a static word only with fresh pixels matching two observations."""
     if not row["ocr_available"] or len(refs) < 2:
         return None
+    fraction = _FRACTION.fullmatch(text)
     matching = []
     fragments = []
     for word in row["ocr"] + row["ocr_review"]:
         other = word["text"]
         if _iou(box, word["bbox_xyxy"]) < .24:
             continue
+        if fraction and other != text and any(c.isdigit() for c in other):
+            return None
         if word.get("review_reason") == "ocr_conflict":
             return None
         if other == text:
@@ -95,7 +101,8 @@ def _check(row, text, box, features, i, refs):
             return None
     # A weak current-frame candidate needs independent pixel confirmation.
     # Without one, insist on a much stronger match, including *every* digit.
-    floor, mean = ((.74, .85) if matching else
+    floor, mean = ((.94, .96) if fraction else
+                   (.74, .85) if matching else
                    (.94, .96) if text.isdecimal() else
                    (.76, .91) if fragments else (.80, .92))
     similarities = np.sum(features[refs] * features[i], axis=2)
@@ -103,6 +110,13 @@ def _check(row, text, box, features, i, refs):
     if len(valid) < 2:
         return None
     best = sorted(valid, key=lambda k: -similarities[k].mean())[:2]
+    if fraction:
+        # Only bridge a gap between two independent reads of a stable field.
+        left = [k for k in valid if refs[k] < i]
+        right = [k for k in valid if refs[k] > i]
+        if not left or not right:
+            return None
+        best = [max(side, key=lambda k: similarities[k].mean()) for side in (left, right)]
     evidence = {"method": VERSION, "frames": [refs[k] for k in best],
                 "min_glyph_similarity": round(float(similarities[best].min()), 4)}
     if matching:

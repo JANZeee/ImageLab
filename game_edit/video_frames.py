@@ -9,7 +9,7 @@ from contextlib import closing
 import numpy as np
 from PIL import Image
 
-from . import hud_ocr, people_detector, perception_models, video_ocr
+from . import hud_ocr, people_detector, perception_models, video_ocr, video_windows_ocr, inference_runtime
 from .catalog import digest
 from .workflow import write_json
 
@@ -21,17 +21,14 @@ def _features(image):
 
 def _detect(image):
     session, anchors = people_detector._runtime(people_detector.model_path())
-    return people_detector._suppress_duplicates(
-        row for view in people_detector._views(*image.size)
-        for row in people_detector._predict_view(image, view, session, anchors)
-    )
+    return people_detector._multiview_people(image, session, anchors, flag_uncertain=True)
 
 
-def _ocr(image):
+def _ocr(image, worker=None):
     if os.name != "nt":
         return None
     try:
-        lines = hud_ocr._words(image, original_coords=True)
+        lines = worker.read(image) if worker else hud_ocr._words(image, original_coords=True)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
     return [{"text": word["text"], "bbox_xyxy": word["box"]} for line in lines for word in line
@@ -44,6 +41,7 @@ def _valid(box, w, h):
 
 
 FEATURES = ("people", "ocr", "depth", "segmentation")
+PEOPLE_RECIPE = "view-fusion-v2"
 
 
 def analyze(src, work, progress, features=FEATURES):
@@ -58,7 +56,8 @@ def analyze(src, work, progress, features=FEATURES):
     depth = "depth" in features
     # Keep the Windows reader off the queue behind all three dense/detection jobs.
     workers = 4 if model_dir and segmentation and depth and "people" in features else 3
-    with closing(ff.read_frames(str(src), pix_fmt="rgb24")) as frames, ThreadPoolExecutor(workers) as pool:
+    with (closing(ff.read_frames(str(src), pix_fmt="rgb24")) as frames,
+          closing(video_windows_ocr.Reader()) as reader, ThreadPoolExecutor(workers) as pool):
         meta = next(frames)
         w, h = meta["size"]
         fps = meta["fps"]
@@ -81,7 +80,8 @@ def analyze(src, work, progress, features=FEATURES):
             need_seg = segmentation and (missing_maps or item.get("segment_recipe") != perception_models.SEGMENT_RECIPE
                                          or (not i and not (work / "classes.json").is_file()))
             need_depth = depth and missing_maps
-            need_people = "people" in features and item.get("people") is None
+            need_people = "people" in features and (item.get("people") is None
+                                                      or item.get("people_recipe") != PEOPLE_RECIPE)
             need_ocr = ocr and (item.get("words") is None or item.get("ocr_recipe") != recipe)
             gray = None
             if tracker:
@@ -95,7 +95,8 @@ def analyze(src, work, progress, features=FEATURES):
                     item.pop("ocr_regions", None)
                     item.pop("ocr_scan", None)
                     item["words"], item["ocr_engine"] = video_ocr.read(
-                        image, pool, _ocr, model_dir, tracker=tracker, index=i, gray=gray, record=item)
+                        image, pool, lambda im: _ocr(im, reader), model_dir,
+                        tracker=tracker, index=i, gray=gray, record=item)
                     item["ocr_recipe"] = recipe
                 maps = {}
                 if seg_job is not None:
@@ -112,6 +113,7 @@ def analyze(src, work, progress, features=FEATURES):
                     maps["depth"] = depth_job.result().astype("<f4")
                 if people_job is not None:
                     item["people"] = people_job.result()
+                    item["people_recipe"] = PEOPLE_RECIPE
                 if maps:
                     with tempfile.NamedTemporaryFile(dir=work, delete=False) as out:
                         np.savez(out, **maps)
@@ -123,4 +125,7 @@ def analyze(src, work, progress, features=FEATURES):
             progress(count, max(count, estimate))
         if not count:
             raise ValueError("Empty video")
-    return {"width": w, "height": h, "fps": fps, "frames": count, "features": list(features)}
+    providers = {name: value for name, value in inference_runtime.providers().items()
+                 if name.split("_")[0] in features}
+    return {"width": w, "height": h, "fps": fps, "frames": count, "features": list(features),
+            "providers": providers}

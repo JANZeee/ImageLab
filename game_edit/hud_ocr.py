@@ -54,7 +54,11 @@ def _words(image, fields=(), *, alternate_scale=False, latin_numbers=False, orig
             [str(shell), "-NoProfile", "-NonInteractive", "-File", str(script), "-ImagePath", str(frame), *language],
             capture_output=True, timeout=12, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
         )
-    lines = json.loads(result.stdout.decode("utf-8-sig"))
+    return _project_words(result.stdout, image, size, original_coords)
+
+
+def _project_words(payload, image, size, original_coords):
+    lines = json.loads(payload.decode("utf-8-sig"))
     if original_coords:
         angle, lines = lines["angle"], lines["lines"]
         if angle:

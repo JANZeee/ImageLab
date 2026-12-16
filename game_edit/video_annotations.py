@@ -181,7 +181,8 @@ def export(src, work, target, sha, meta, progress):
     features = meta.get("features", list(FEATURES))
     summary = {**meta, "features": features}
     enhanced = harness_policy.enabled()
-    repair = (video_mask_repair.MaskRepair() if enhanced and "people" in features
+    repair = (video_mask_repair.MaskRepair(rows, lambda j: video_labels.maps_for(work, meta, j)[2])
+              if enhanced and "people" in features
               and "segmentation" in features else None)
     colors = None
     manifest = {"schema": "imagelab.video.v1" if features == list(FEATURES) else "imagelab.video.v2",
@@ -246,6 +247,10 @@ def export(src, work, target, sha, meta, progress):
         if repair:
             manifest["segmentation"]["temporal"] = {"recipe": video_mask_repair.RECIPE, "recovered": recovered}
             manifest["notes"].append("Temporal masks fill void pixels only. Their scores measure support, not detector confidence.")
+            if any(p.get("review_recommended") for r in rows for p in r.get("people", ())):
+                manifest["notes"].append(
+                    "Review two-anchor contrast masks and temporal_contrast boxes. "
+                    "They cover visible evidence during short gaps and may be partial.")
         manifest.update(summary)
         out.write(preview, FILES[0])
         out.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))

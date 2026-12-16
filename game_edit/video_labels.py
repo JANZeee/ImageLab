@@ -15,6 +15,26 @@ def _contained(inner, outer):
     return area >= .9 * (r-x) * (b-y)
 
 
+def _extend_feet(box, bounds, mask, idx):
+    """Extend a cropped lower edge only along a continuous, matching silhouette."""
+    x, y, r, b = box
+    left, top, right, bottom = bounds
+    w, h = r-x, b-y
+    # Small differences are typical of masks upsampled from a coarse grid.
+    if (h < 64 or h < w or not max(16, .08*h) <= bottom-b <= .3*h
+            or abs(top-y) > .12*h or right-left > 1.6*w
+            or min(r, right)-max(x, left) < .75*w):
+        return box
+    # Look only inside this detector's horizontal span: a merged instance
+    # or a detached fragment below it must not drag the box towards a neighbor.
+    rows = np.count_nonzero(mask[b-2:bottom, x:r] == idx, axis=1)
+    valid = rows >= max(2, int(w*.025))
+    if not np.all(valid[:-2]):
+        return box
+    edge = b-1 + int(np.flatnonzero(valid)[-1])
+    return [x, y, r, edge] if edge > b else box
+
+
 def _people(row, mask):
     # A tile ending halfway down a person can survive ordinary IoU suppression.
     # Assign at most one detection per matching instance, keeping complete bodies.
@@ -39,6 +59,11 @@ def _people(row, mask):
             continue
         if idx is None and any(_contained(box, b) for b in persons.values()):
             continue
+        if idx is not None and det["overlap"] >= .5:
+            extended = _extend_feet(box, persons[idx], mask, idx)
+            if extended != box:
+                det["bbox_xyxy"] = extended
+                det["bbox_source"] = "detector_and_instance"
         del det["overlap"]
         keep.append(det)
     for idx, box in persons.items():
@@ -131,14 +156,24 @@ def collect(work, meta):
 
 
 def _track(rows):
+    def credible(det):
+        return (det["source"] == "yolox" and
+                (det.get("review_reason") != "weak_tile_only" or det["instance_id"] is not None))
+
     live, serial = {}, 0
     for i, row in enumerate(rows):
         near = _neighbors(rows, i, 2)
         people, review = [], []
         for p in row["detections"]:
             if (p["source"] == "yolox" and p["instance_id"] is not None) or any(
-                    q["source"] == "yolox" and _iou(q["bbox_xyxy"], p["bbox_xyxy"]) > .35
+                    q["source"] == "yolox" and (credible(p) or credible(q))
+                    and _iou(q["bbox_xyxy"], p["bbox_xyxy"]) > .35
                     for a in near for q in a["detections"]):
+                if p.get("review_reason") == "weak_tile_only":
+                    # A promoted candidate cannot become fresh support for
+                    # another weak observation on the following iteration.
+                    p = p.copy()
+                    del p["review_reason"]
                 people.append(p)
             else:
                 review.append(p)

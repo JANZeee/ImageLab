@@ -8,7 +8,7 @@ from PIL import Image
 from .experiment import _iou
 
 
-RECIPE = "track-void-recovery-v1"
+RECIPE = "track-void-recovery-v2"
 _MAX_AGE = 4
 
 
@@ -73,11 +73,76 @@ def _supported(anchor, crop, free, depth):
     return candidate, evidence, coverage
 
 
+def _native(row, track):
+    """Only an observed, paired box and mask may delimit a short gap."""
+    for p in row.get("people", ()):
+        if (p.get("track_id") == track and p.get("instance_id") and not p.get("mask_source")
+                and p.get("source") == "yolox" and p.get("score", 0) >= .65):
+            return p
+    return None
+
+
+def _bridge_pixels(rgb, sem, inst, before, after, fraction):
+    """Use two matching shapes for search only. Foreground must contrast now."""
+    a, b = before.getbbox(), after.getbbox()
+    if not a or not b or _iou(a, b) < .5:
+        return
+    box = [round(u + fraction * (v-u)) for u, v in zip(a, b)]
+    x, y, r, bottom = box
+    size = r-x, bottom-y
+    if min(size) < 16:
+        return
+    masks = [np.asarray(im.crop(c).resize(size, Image.Resampling.NEAREST), bool)
+             for im, c in ((before, a), (after, b))]
+    both, either = masks[0] & masks[1], masks[0] | masks[1]
+    if both.sum() < .5 * either.sum() or not .12 <= both.mean() <= .8:
+        return
+    region = np.s_[y:bottom, x:r]
+    free = (sem[region] == 0) & (inst[region] == 0)
+    fg, bg = free & both, free & ~either
+    if fg.sum() < .65*both.sum() or bg.mean() < .10:
+        return
+    # A flash may change absolute colour while preserving chromatic contrast.
+    channels = np.asarray(rgb.crop(box), np.int16).transpose(2, 0, 1)
+    # Chromatic differences can survive bloom even after texture is gone.
+    # Leave near-clipped highlights void instead of treating them as clothing.
+    glare = (channels.max(axis=0) >= 250) & ((channels >= 224).sum(axis=0) >= 2)
+    fg = fg & ~glare
+    if fg.sum() < .55 * both.sum():
+        return
+    signals = [*channels, *(channels - np.roll(channels, 1, axis=0))]
+    best = None
+    for signal in signals:
+        center = np.median(signal[bg])
+        delta = np.median(signal[fg]) - center
+        if abs(delta) < 22:
+            continue
+        support = ~glare & ((signal - center) * np.sign(delta) >= max(16, abs(delta) * .45))
+        evidence, noise = support[fg].mean(), support[bg].mean()
+        if evidence < .60 or noise > .35 or evidence - noise < .32:
+            continue
+        pixels = free & either & support
+        if best is None or evidence-noise > best[0]:
+            best = evidence-noise, pixels, evidence
+    if best is None:
+        return
+    contrast, pixels, evidence = best
+    coverage = pixels.sum() / either.sum()
+    if coverage < .43:
+        return
+    l, top, right, low = Image.fromarray(pixels).getbbox()
+    if low-top < size[1]*.65 or right-l < size[0]*.50:
+        return
+    return region, pixels, [x+l, y+top, x+right, y+low], float(evidence), float(coverage), float(contrast)
+
+
 class MaskRepair:
     """One stream per export. Keep only crops from actual model observations."""
 
-    def __init__(self):
+    def __init__(self, rows=None, load_instances=None):
         self._tracks = {}
+        self._rows, self._load = rows, load_instances
+        self._last_native = {}
         self._signature = None
         self._index = -1
 
@@ -90,6 +155,7 @@ class MaskRepair:
         if (index != self._index + 1 or self._signature is None
                 or np.mean(np.abs(signature - self._signature)) > 35):
             self._tracks.clear()
+            self._last_native.clear()
         self._index, self._signature = index, signature
         objects = {o["id"]: o for o in row.get("instances", ())}
         active = {}
@@ -142,4 +208,64 @@ class MaskRepair:
             person.update(instance_id=ident, mask_source="temporal", mask_score=score)
             recovered += 1
         self._tracks = active
+        if self._rows is not None and self._load is not None:
+            recovered += self._bridge(row, rgb, sem, inst, objects)
+        return recovered
+
+    def _bridge(self, row, rgb, sem, inst, objects):
+        i = row["index"]
+        current = {p["track_id"]: p for p in row["people"] if p.get("track_id") is not None}
+        cache = {}
+        recovered = 0
+        for track, start in list(self._last_native.items()):
+            if i - start > 2:
+                del self._last_native[track]
+                continue
+            person = current.get(track)
+            if person and person.get("instance_id"):
+                continue
+            first = _native(self._rows[start], track)
+            end = next((j for j in range(i+1, min(start+4, len(self._rows)))
+                        if _native(self._rows[j], track)), None)
+            if not first or end is None:
+                continue
+            last = _native(self._rows[end], track)
+            if _iou(first["bbox_xyxy"], last["bbox_xyxy"]) < .45:
+                continue
+            for j in (start, end):
+                if j not in cache:
+                    cache[j] = self._load(j)
+            shapes = [Image.fromarray(cache[j] == p["instance_id"])
+                      for j, p in ((start, first), (end, last))]
+            result = _bridge_pixels(rgb, sem, inst, *shapes, (i-start)/(end-start))
+            if result is None:
+                continue
+            roi, pixels, box, evidence, coverage, contrast = result
+            if person and _iou(person["bbox_xyxy"], box) < .35:
+                continue
+            if person is None and (contrast < .40 or any(
+                    _iou(box, p["bbox_xyxy"]) > .35 for p in row["people"])):
+                continue
+            ident = next((k for k in range(1, 256) if k not in objects), None)
+            if ident is None:
+                break
+            score = round(min(evidence, coverage, first["score"], last["score"]), 5)
+            obj = dict(id=ident, class_id=1, score=score, mask_source="temporal",
+                       anchor_index=start, next_anchor_index=end, support=round(evidence, 5),
+                       coverage=round(coverage, 5), contrast=round(contrast, 5),
+                       review_recommended=True)
+            sem[roi][pixels] = 1
+            inst[roi][pixels] = ident
+            objects[ident] = obj
+            row["instances"].append(obj)
+            if person is None:
+                person = dict(category="people", source="temporal_contrast", track_id=track,
+                              bbox_xyxy=box, score=score)
+                row["people"].append(person)
+            person.update(instance_id=ident, mask_source="temporal", mask_score=score,
+                          review_recommended=True)
+            recovered += 1
+        for track in current:
+            if _native(row, track):
+                self._last_native[track] = i
         return recovered

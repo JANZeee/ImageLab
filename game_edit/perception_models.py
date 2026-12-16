@@ -1,4 +1,4 @@
-"""CPU estimators used after selecting the RGB frame. Weights are pinned and cached."""
+"""Local estimators used after selecting the RGB frame. Weights are pinned and cached."""
 
 import json
 import shutil
@@ -43,13 +43,18 @@ def weight(spec):
     return path
 
 
-@lru_cache(maxsize=2)
-def session(spec):
+def session(spec, size=None):
     import onnxruntime as ort
+    from . import inference_runtime
+    task = "depth" if spec == DEPTH else "segmentation"
+    return _session(spec, task, size if inference_runtime.fixed_shape(ort, task) else None)
 
-    opt = ort.SessionOptions()
-    opt.intra_op_num_threads = 4
-    return ort.InferenceSession(str(weight(spec)), opt, providers=["CPUExecutionProvider"])
+
+@lru_cache(maxsize=2)
+def _session(spec, task, size):
+    import onnxruntime as ort
+    from . import inference_runtime
+    return inference_runtime.session(ort, weight(spec), task, size)
 
 
 def _pixels(image, size, resample):
@@ -63,7 +68,7 @@ def depth(image):
     w, h = image.size
     scale = min(518 / min(w, h), 1036 / max(w, h))
     size = tuple(max(14, round(n * scale / 14) * 14) for n in (w, h))
-    values = session(DEPTH).run(["predicted_depth"], {
+    values = session(DEPTH, size).run(["predicted_depth"], {
         "pixel_values": _pixels(image, size, Image.Resampling.BICUBIC)
     })[0][0]
     if not np.isfinite(values).all() or np.ptp(values) <= 0:
@@ -71,7 +76,7 @@ def depth(image):
     return np.asarray(Image.fromarray(values).resize(image.size, Image.Resampling.BILINEAR))
 
 
-SEGMENT_RECIPE = "maskformer-contained-parts-v2"
+SEGMENT_RECIPE = "maskformer-contained-parts-v3"
 
 
 def _mask_logits(mask, size, padded):
@@ -129,10 +134,11 @@ def _segments(class_logits, masks, size, padded):
         logits = _mask_logits(masks[i], size, padded)
         prob = 1 / (1 + np.exp(-np.clip(logits, -60, 60)))
         region = prob >= .5
-        areas[i] = region.sum()
-        confidence = prob * scores[i]
+        areas[i] = np.count_nonzero(region)
+        confidence = prob
+        confidence *= scores[i]
         update = confidence > best
-        best[update] = confidence[update]
+        np.copyto(best, confidence, where=update)
         winner[update] = i + 1
     semantic = np.zeros_like(winner)
     instances = np.zeros_like(winner)
@@ -141,7 +147,7 @@ def _segments(class_logits, masks, size, padded):
     for i in indices:
         region = (winner == i + 1) & (best >= .5 * scores[i])
         cls = int(categories[i]) + 1  # reserve zero for void
-        retained = region.sum() / areas[i] if areas[i] else 0
+        retained = np.count_nonzero(region) / areas[i] if areas[i] else 0
         if retained < .8:
             if cls <= 80 and scores[i] >= .90 and retained >= .5:
                 rejected.setdefault(cls, {})[i] = areas[i]
@@ -160,11 +166,11 @@ def _segments(class_logits, masks, size, padded):
 
 
 def panoptic(image):
-    model = session(PANOPTIC)
     w, h = image.size
     scale = min(800 / min(w, h), 1333 / max(w, h))
     size = tuple(max(1, round(n * scale)) for n in (w, h))
     padded = tuple((n + 31) // 32 * 32 for n in size)
+    model = session(PANOPTIC, padded)
     pixels = _pixels(image, size, Image.Resampling.BILINEAR)
     pad = ((0, 0), (0, 0), (0, padded[1] - size[1]), (0, padded[0] - size[0]))
     feeds = {"pixel_values": np.pad(pixels, pad)}
@@ -178,4 +184,9 @@ def panoptic(image):
     def restore(values):
         return np.array(Image.fromarray(values).resize(image.size, Image.Resampling.NEAREST))
     labels = json.loads(weight(CLASSES).read_bytes())["id2label"]
-    return restore(sem), restore(inst), objects, {int(k) + 1: v for k, v in labels.items()}
+    # A subpixel object can disappear during nearest-neighbour restoration.
+    # Keep original IDs so a removed query cannot shift any surviving links.
+    inst = restore(inst)
+    present = np.bincount(inst.ravel(), minlength=len(objects) + 1)
+    objects = {k: v for k, v in objects.items() if present[k]}
+    return restore(sem), inst, objects, {int(k) + 1: v for k, v in labels.items()}

@@ -1,4 +1,6 @@
-# ImageLab for Windows · 0.18.3
+# ImageLab for Windows · 0.18.4
+
+The portable build tries DirectML for local analysis. If GPU inference is unavailable, it can run on the CPU. Set `IMAGELAB_DEVICE=cpu` before launch to force CPU mode.
 
 Open `START-HERE.html` in the extracted folder for a step-by-step guide in English and Chinese. To extract video frames or encode previews, provide FFmpeg on PATH or set `IMAGEIO_FFMPEG_EXE` to the full executable path before launch.
 

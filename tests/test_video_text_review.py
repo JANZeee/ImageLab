@@ -28,6 +28,29 @@ class VideoTextReviewTests(unittest.TestCase):
         with patch.object(review.video_preview, "decode", return_value=nullcontext(frames)):
             return review.review(anchors, None, (80, 40))
 
+    def test_fraction_requires_both_sides_and_current_pixels(self):
+        row = {"ocr": [], "ocr_review": [], "ocr_available": True}
+        changed = self.pixels.copy()
+        changed[10:30, 10:24] = 0
+        self.assertEqual(self.process(row, changed, "2/8")["matched"], 0)
+        self.assertEqual(self.process(row, text="2/8")["matched"], 1)
+        left, right = row["ocr"][0]["temporal"]["frames"]
+        self.assertLess(left, 2)
+        self.assertGreater(right, 2)
+        row["ocr"] = [self.word("3/8")]
+        self.assertEqual(self.process(row, text="2/8")["matched"], 0)
+
+    def test_fraction_is_not_extrapolated_or_copied_across_a_value_change(self):
+        for texts in ((None, "3/5", "3/5", "3/5"),
+                      ("3/5", "3/5", "3/5", None),
+                      ("2/5", "2/5", "2/5", None, "3/5", "3/5", "3/5")):
+            rows = [{"ocr": [self.word(text)] if text else [], "ocr_review": [], "ocr_available": True}
+                    for text in texts]
+            frames = [self.pixels.tobytes()] * len(rows)
+            with patch.object(review.video_preview, "decode", return_value=nullcontext(frames)):
+                self.assertEqual(review.review(rows, None, (80, 40))["matched"], 0)
+            self.assertFalse(rows[texts.index(None)]["ocr"])
+
     def test_partial_word_must_match_every_band(self):
         word = {"text": "EN", "bbox_xyxy": [30, 10, 50, 30]}
         row = {"ocr": [word], "ocr_review": [], "ocr_available": True}

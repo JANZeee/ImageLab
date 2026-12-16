@@ -1,4 +1,4 @@
-"""CPU inference for an externally supplied English PP-OCR detector and recognizer.
+"""Local inference for an externally supplied English PP-OCR detector and recognizer.
 
 The dictionary and ONNX files live outside the application. No download, cloud
 inference, or semantic field assignment takes place here.
@@ -27,12 +27,9 @@ def _sessions(paths):
 
     det, rec, dictionary = (p for p, _, _ in paths)
     alphabet = ("", *dictionary.read_text(encoding="utf-8-sig").splitlines(), " ")
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 4
-    options.inter_op_num_threads = 1
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    models = [ort.InferenceSession(str(p), sess_options=options, providers=["CPUExecutionProvider"])
-              for p in (det, rec)]
+    from . import inference_runtime
+    models = [inference_runtime.session(ort, p, task)
+              for p, task in ((det, "ocr_detect"), (rec, "ocr_read"))]
     if len(alphabet) != models[1].get_outputs()[0].shape[-1]:
         raise ValueError("OCR 字典和识别模型不匹配。")
     return *models, alphabet
