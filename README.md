@@ -4,6 +4,12 @@ English · [简体中文](README.zh-CN.md)
 
 **ImageLab generates and edits game screenshots and turns images and short videos into labeled datasets.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
 
+[![Download for Windows x64](docs/images/download-en.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.zip)
+
+[Portable ZIP · v0.18.1 · 88.3 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.sha256) · [Illustrated guide](docs/quickstart.en.md) · [Release notes](docs/release-0.18.1.md)
+
+**On Windows**, extract the whole ZIP and run `RAZERImageLab.exe`. No Python setup is needed. Open `START-HERE.html` to try a YOLO export with one of 14 offline examples. Cloud generation requires your own API key. This build is unsigned, so check the SHA-256 before use.
+
 ![ImageLab workbench showing a reviewed player box, OCR overlays and perception previews on a storm survival scene](docs/images/workbench.webp)
 
 *Vesper Ash Relay, an original synthetic scene. The Labels panel shows OCR, player boxes and estimated depth and segmentation for the edited frame.*
@@ -11,6 +17,8 @@ English · [简体中文](README.zh-CN.md)
 [Quick start](#quick-start) · [Video annotations](#video-annotations) · [How the harness works](#how-the-harness-works) · [Original games](#eight-original-game-concepts) · [What you can export](#what-you-can-export) · [Benchmark](#benchmark)
 
 ## Quick start
+
+For the portable app, follow the [Windows guide](docs/quickstart.en.md). Optional video analysis needs FFmpeg on PATH or `IMAGEIO_FFMPEG_EXE`. To run from source, follow the steps below.
 
 Use Python 3.11+ and uv. In a new terminal, clone the repository and start the workbench.
 

@@ -4,6 +4,12 @@
 
 **ImageLab 是一款本地工作台，可生成和编辑游戏截图，并将图像和短视频转成带标注的数据集。** 可以导入一张截图，也可以从提示词生成场景。编辑后对照版本，检查最终画面上的标签，再按任务导出。
 
+[![下载 Windows x64 便携版](docs/images/download-zh.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.zip)
+
+[便携版 ZIP · v0.18.1 · 88.3 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.sha256) · [图文教程](docs/quickstart.zh-CN.md) · [更新说明](docs/release-0.18.1.md)
+
+**Windows 用户**可直接解压并双击 `RAZERImageLab.exe`，无需安装 Python。打开 `START-HERE.html`，跟着教程用内置赛车样例导出第一份 YOLO 标注。包内有 14 组离线样例，云端生成需自备 API 密钥。请在使用前核对校验值，便携版未签名。
+
 ![ImageLab 工作台在风暴生存画面上显示已复核的玩家框、OCR 框和感知预览](docs/images/workbench.webp)
 
 *原创合成场景 Vesper Ash Relay。右侧标注面板显示编辑版的文字、玩家框、估计深度和分割。*
@@ -11,6 +17,8 @@
 [快速开始](#快速开始) · [视频标注](#视频标注) · [Harness 如何运行](#harness-如何运行) · [原创玩法](#八种原创玩法) · [可以导出什么](#可以导出什么) · [实验结果](#实验结果)
 
 ## 快速开始
+
+便携版请按 [Windows 图文教程](docs/quickstart.zh-CN.md) 操作。视频抽帧和预览合成需要另行安装 FFmpeg。以下命令供源码开发使用。
 
 安装 Python 3.11 或更新版本和 uv，打开终端，克隆仓库并启动工作台。
 
