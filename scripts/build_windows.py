@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from game_edit import PRODUCT_NAME, __version__
+from scripts.render_quickstart import render
 
 BUILD = ROOT / "build/windows" / __version__
 DIST = ROOT / "dist"
@@ -82,7 +83,7 @@ def build():
             "--name", PRODUCT_NAME, "--paths", str(ROOT), "--icon", str(ROOT / "game_edit/static/brand.ico"),
             "--version-file", str(version_file),
             "--specpath", str(BUILD), "--workpath", str(BUILD / "analysis"), "--distpath", str(BUILD / "release"),
-            "--collect-all", "imageio_ffmpeg",
+            "--additional-hooks-dir", str(ROOT / "scripts/packaging-hooks"),
             "--collect-binaries", "onnxruntime", "--add-data", f"{ROOT / 'game_edit/static'}:game_edit/static",
             "--add-data", f"{ROOT / 'game_edit/gameplay_references.json'}:game_edit",
             "--add-data", f"{ROOT / 'game_edit/hud_ocr_words.ps1'}:game_edit",
@@ -96,6 +97,9 @@ def build():
     (app / "examples").mkdir(exist_ok=True)
     shutil.copyfile(ROOT / "docs/examples/image-batch.csv", app / "examples/image-batch.csv")
     shutil.copyfile(ROOT / "scripts/try_imagelab.cmd", app / "Try-ImageLab.cmd")
+    render(ROOT / "docs", app)
+    if any(app.rglob("ffmpeg*.exe")):
+        raise RuntimeError("Portable builds use external FFmpeg.")
     notices(app)
     output = DIST / f"{PRODUCT_NAME}-{__version__}-windows-x64.zip"
     temporary = output.with_suffix(".zip.tmp")

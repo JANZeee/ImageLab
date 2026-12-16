@@ -128,6 +128,17 @@ def running_server(command, root, env, log):
         server.stdout.close()
 
 
+def verify_quickstart(app):
+    page = (app / "START-HERE.html").read_text(encoding="utf-8")
+    images = set(re.findall(r'<img src="([^"]+)"', page))
+    assert len(images) == 10 and 'href="#zh"' in page and 'href="#en"' in page
+    for image in images:
+        path = (app / image).resolve()
+        assert path.is_relative_to(app.resolve()) and path.is_file()
+    assert not any(app.rglob("ffmpeg*.exe"))
+    print("PASS  offline English and Chinese guides and all ten screenshots")
+
+
 def verify(archive):
     checksum, filename = archive.with_suffix(".sha256").read_text(encoding="ascii").split()
     with archive.open("rb") as source:
@@ -138,6 +149,7 @@ def verify(archive):
             bundle.extractall(root)
         exe = root / "RAZERImageLab" / "RAZERImageLab.exe"
         verify_scene_docs(exe.parent)
+        verify_quickstart(exe.parent)
         product, version = subprocess.check_output([str(exe), "--version"], cwd=root, timeout=20).decode().split()
         assert archive.name == f"{product}-{version}-windows-x64.zip"
         print(f"PASS  archive checksum and executable version {version}")

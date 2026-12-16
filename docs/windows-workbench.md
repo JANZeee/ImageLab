@@ -1,5 +1,9 @@
 # ImageLab for Windows · 0.18.1
 
+Open `START-HERE.html` in the extracted folder for a step-by-step guide in English and Chinese. To extract video frames or encode previews, provide FFmpeg on PATH or set `IMAGEIO_FFMPEG_EXE` to the full executable path before launch.
+
+解压后，双击 `START-HERE.html` 阅读中英文图文教程。视频抽帧和预览合成需另行安装 FFmpeg 并加入 PATH，或在启动前将环境变量 `IMAGEIO_FFMPEG_EXE` 设置为可执行文件的完整路径。
+
 Extract the entire ZIP and launch **RAZERImageLab.exe**. The workbench opens in your default browser. Keep the terminal open during use and press Ctrl+C to stop it. The portable edition includes a Python runtime, the web interface and a small set of original image pairs.
 
 To test the new version separately, run `Try-ImageLab.cmd` from the extracted folder. This opens the bundled examples and keeps settings and work history under `%LOCALAPPDATA%\RAZERImageLab\preview-0.18`. Before opening your usual workspace, back it up with your previous build. Version 0.17 upgrades the queue database. Use the prior snapshot if you need to return to 0.16.
