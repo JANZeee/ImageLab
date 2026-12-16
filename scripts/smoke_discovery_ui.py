@@ -19,7 +19,7 @@ CUSTOM = {"mode": "custom", "prompt": "Find vending machines and read shop signs
 AUTO = {"mode": "auto", "prompt": ""}
 
 
-def discover(image, request, *, cid, sha, previous=None):
+def discover(image, request, *, cid, sha, previous=None, resume_path=None):
     label = "vending_machine" if request == CUSTOM else "person"
     return {**request, "case_id": cid, "after_sha256": sha, "image_size": list(image.size),
             "coverage": "supported", "summary": "Offline fixture", "text_scope": "signs",

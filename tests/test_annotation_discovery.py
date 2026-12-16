@@ -1,5 +1,7 @@
 """Provider-independent checks for grounded open-vocabulary annotation."""
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from PIL import Image
@@ -64,11 +66,62 @@ class DiscoveryTests(unittest.TestCase):
         self.plan["truncated"] = True
         self.assertEqual(self.discover()["coverage"], "uncertain")
         self.check["checks"][1]["id"] = "t1"
-        with self.assertRaises(ValueError):
-            self.discover()
+        clash = self.discover()
+        self.assertEqual(clash["error_code"], "review_ids")
+        self.assertEqual(clash["texts"][0]["text"], "")
+        self.assertEqual(clash["objects"][0]["status"], "needs_review")
         self.check["checks"].pop()
-        with self.assertRaises(ValueError):
-            self.discover()
+        incomplete = self.discover()
+        self.assertEqual(incomplete["unresolved_ids"], ["o1"])
+        self.assertEqual(incomplete["coverage"], "uncertain")
+        self.assertEqual(incomplete["texts"][0]["status"], "supported")
+
+    def test_partial_text_review_keeps_boxes_and_retries_missing_ids_only(self):
+        path = Path(self.enterContext(TemporaryDirectory())) / "retry.json"
+        for i in range(1, 9):
+            self.plan["texts"].append(dict(text=f"LINE{i}", box_2d=[i*70, 1, i*70+50, 250]))
+        first = [self.check["checks"][1], self.check["checks"][0]]
+        extra = [dict(id=f"t{i+1}", text=f"LINE{i}", decision="keep") for i in range(1, 9)]
+        self.ask.side_effect = [self.plan, {**self.check, "checks":first+extra[:2]},
+                                {**self.check, "checks":extra[2:]}]
+        def run():
+            return ad.run(self.image, self.request, cid="v2", sha="f"*64, resume_path=path)
+        a = run()
+        self.assertTrue(path.is_file())
+        self.assertEqual(a["error_code"], "review_ids")
+        self.assertEqual(a["objects"][0]["status"], "supported")
+        self.assertEqual(len(a["unresolved_ids"]), 6)
+        self.assertTrue(all(t["text"] == "" for t in a["texts"][3:]))
+        self.assertEqual(self.ask.call_count, 2)
+        b = run()
+        self.assertNotIn("error", b)
+        self.assertFalse(path.exists())
+        self.assertEqual(a["objects"], b["objects"])
+        self.assertEqual(b["resumed_checks"], 4)
+        self.assertEqual(sum(t["status"] == "supported" for t in b["texts"]), 9)
+        self.assertEqual(self.ask.call_count, 3)
+        parts = self.ask.call_args.args[1]
+        self.assertEqual(sum(p["type"]=="image" for p in parts), 7)
+        self.assertNotIn("LINE", str(parts))
+
+    def test_review_timeout_preserves_unconfirmed_geometry_and_respects_identity(self):
+        path = Path(self.enterContext(TemporaryDirectory())) / "retry.json"
+        self.ask.side_effect = [self.plan, TimeoutError("sensitive"), self.plan, self.check]
+        failed = ad.run(self.image, self.request, cid="one", sha="a"*64, resume_path=path)
+        self.assertEqual(failed["objects"][0]["status"], "needs_review")
+        self.assertEqual(failed["texts"][0]["text"], "")
+        self.assertNotIn("sensitive", str(failed))
+        self.assertNotIn("PROPOSED", str(failed))
+        self.assertEqual(failed["error_code"], "review_unavailable")
+        self.assertEqual(ad._resume(path, ["one", "a"*64, ad.recipe({"mode":"auto"}, None)]), {})
+        result = ad.run(self.image, self.request, cid="two", sha="a"*64, resume_path=path)
+        self.assertNotIn("error", result)
+        self.assertEqual(self.ask.call_count, 4)
+
+    def test_cancelled_review_is_not_a_partial_success(self):
+        self.ask.side_effect = [self.plan, ad.Cancelled()]
+        with self.assertRaises(ad.Cancelled):
+            ad.run(self.image, self.request, cid="one", sha="a"*64)
 
     def test_inherit_vocabulary_only_and_invalidate_recipe(self):
         self.request = {"mode": "auto", "prompt": ""}

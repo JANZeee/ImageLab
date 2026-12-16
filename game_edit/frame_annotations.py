@@ -699,8 +699,9 @@ def process(catalog, cid, sha):
             with agent_settings.runtime_snapshot(settings):
                 recipe = annotation_discovery.recipe(request, previous_discovery)
                 result = _read_branch(folder, "discovery", recipe, lambda: annotation_discovery.run(
-                    image, request, cid=cid, sha=sha, previous=previous_discovery))
-                if result.get("error"):
+                    image, request, cid=cid, sha=sha, previous=previous_discovery,
+                    resume_path=folder / "discovery-retry.json"))
+                if result.get("error") and not result.get("error_code"):
                     return annotation_discovery.unavailable(image, request, cid, sha, previous_discovery)
                 return result
 

@@ -5629,7 +5629,14 @@ FrameI18n.add({
   "未能读取":"Unreadable",
   "目标覆盖待核对":"Check object coverage", "发现结果待复核":"Check discovery results",
   "未发现匹配项":"No matches found", "自动发现未完成":"Discovery failed",
+  "目标识别未完成":"Object detection incomplete", "查看重试选项":"View retry options",
+  "文字复核未完成":"Text review incomplete",
+  "待审":"Unverified", "橙色虚线为本版候选框，未经复核。":"Orange dashes mark unverified boxes for this version.",
+  "目标识别未完成，可在数据标注中重试。":"Object detection incomplete. Retry under Data labels.",
+  "当前只有候选框，可在数据标注中查看。":"Only proposals are available. View them under Data labels.",
+  "重试可能产生 API 费用。":"Retrying may incur API charges.",
   "自动发现未完成，请重试标注。":"Discovery failed. Retry annotations.",
+  "目标复核未完成，未确认的候选仅供核对，请重试标注。":"Object review is incomplete. The proposals are unverified. Retry annotations.",
   "识别范围与复核记录":"Scope and review notes",
   "文字范围":"Text scope", "复核记录":"Review notes",
   "应用后会重标全部版本，可能产生 API 费用。":"Applying these rules relabels all versions and may incur API charges.",
@@ -5797,14 +5804,31 @@ async function bindFrameAnnotations(c) {
   if (!c || !panel) return;
   const output = $("[data-frame-annotation-content]", panel);
   const badge = $("[data-frame-annotation-status]");
+  const retryLink = $("[data-target-retry-link]");
   const key = packId;
   const query = new URLSearchParams({case_id:c.id, after_sha256:c.after_sha256});
   const route = "/api/frame-annotations";
-  const setStatus = text => { if (badge) badge.textContent = text ? FrameI18n.t(text) : ""; };
-  const retryButton = '<button type="button" class="text-btn" data-frame-retry>重试自动标注</button>';
+  function setStatus(text, retry = false) {
+    if (badge) badge.textContent = text ? FrameI18n.t(text) : "";
+    if (retryLink) {
+      retryLink.hidden = !retry;
+      retryLink.onclick = retry ? () => {
+        $("[data-inspector-tab=labels]")?.click();
+        panel.open = true;
+        const button = $("[data-frame-retry]", output);
+        button?.focus({preventScroll:true});
+        button?.scrollIntoView({block:"center"});
+      } : null;
+    }
+  }
+  const retryButton = '<button type="button" class="text-btn" data-frame-retry>重试自动标注</button> <span class="fine">重试可能产生 API 费用。</span>';
 
-  function clearBoxes() {
+  function clearBoxes(message) {
     c.reviewedTargets = [];
+    c.reviewedPlayers = [];
+    c.pendingTargets = [];
+    c.showEditProposals = false;
+    c.targetNotice = message;
     c.textBoxes = [];
     c.sceneTexts = [];
     c.showSceneText = false;
@@ -5849,7 +5873,7 @@ async function bindFrameAnnotations(c) {
         await post(route+"/policy", {case_id:c.id, after_sha256:c.after_sha256, revision:policy.revision,
           targets:targets.value,ocr_engine:engine.value, annotation_request:readAnnotationRequest(area)});
         if (!panel.isConnected) return;
-        clearBoxes();
+        clearBoxes("正在自动标注…");
         renderOverlay();
         await read();
       } catch (err) {
@@ -5910,8 +5934,19 @@ async function bindFrameAnnotations(c) {
     c.sceneTexts = (discovery?.texts || []).filter(row => inFrame(row.bbox_xyxy,c.width,c.height));
     c.discovered = targets?.scope === "discovery";
     c.reviewedTargets = targets?.objects;
-    const sourceRows = targets ? [...targets.objects,
-      ...(discovery?.objects || []).filter(row => row.status === "needs_review" && inFrame(row.bbox_xyxy,c.width,c.height))] : players;
+    const pending = (discovery?.objects || []).filter(row =>
+      row.status === "needs_review" && inFrame(row.bbox_xyxy,c.width,c.height));
+    const sourceRows = targets ? [...targets.objects, ...pending] : players;
+    const targetFailure = !!(discovery?.error || report.errors?.discovery || report.errors?.players || report.errors?.vehicles);
+    c.pendingTargets = targetFailure ? pending : [];
+    const editCandidates = targets && c.source_kind==="model_edit" &&
+      c.objects?.some(o => !FrameExport.isReferenceBox(c,o) && inFrame(o.bbox_xyxy,c.width,c.height));
+    // Only fall back to this frame's edit proposals on failure. A successful
+    // empty result (e.g. text-only scope) must not acquire unrelated objects.
+    c.showEditProposals = !!(targetFailure && editCandidates && !sourceRows.length);
+    c.targetNotice = targetFailure ? "目标识别未完成，可在数据标注中重试。"
+      : targets?.scope === "none" ? "当前任务未启用目标检测"
+      : editCandidates || pending.length ? "当前只有候选框，可在数据标注中查看。" : "";
     const rows = [
       ...numeric.map(row => ({label:row.claim[4] || row.claim[0], value:row.claim[2], owner:row.visible_owner || row.claim[1],
                              box:report.ocr?.geometry_updates?.find(g=>String(g.before)===String(row.claim[3]))?.after || row.claim[3], supported:row.status === "supported", evidence:row.evidence})),
@@ -5925,17 +5960,19 @@ async function bindFrameAnnotations(c) {
       ${row.view==="unconfirmed"?'<small>本地未确认</small>':row.view==="conflict"?'<small>多视图冲突</small>':""}
       <small>${row.supported ? "框已核对" : "待复核"} <code>${h(row.box?.join(", ") || "")}</code></small>
       <p class="fine" data-i18n-skip>${h(row.evidence || "")}</p></li>` : "").join("");
-    if (report.players && !report.players.error) {
-      c.reviewedPlayers = supported;
-    }
+    c.reviewedPlayers = report.players?.error ? [] : supported;
     const review = discovery?.error || c.sceneTexts.some(row=>row.status!=="supported") || targets?.review_reasons?.length;
-    setStatus(report.status === "ready" && !review ? "标注已完成" : "部分标注待复核");
+    const textOnlyFailure = discovery?.unresolved_ids?.length && discovery.unresolved_ids.every(id => /^t\d+$/.test(id));
+    setStatus(targetFailure ? (textOnlyFailure ? "文字复核未完成" : "目标识别未完成")
+      : report.status === "ready" && !review ? "标注已完成" : "部分标注待复核",
+      targetFailure && report.status === "partial");
     const oldOcr = report.ocr?.word_source === "windows_ocr";
     const ocrModel = oldOcr ? "Windows OCR" : report.ocr?.word_model;
     output.innerHTML = `${acceptancePanel(report.acceptance)}${options(report)}
       ${discoveryPanel(discovery, targets, c.sceneTexts, !!c.showSceneText)}${targetSummary(targets)}
-      ${targets && c.source_kind==="model_edit" && c.objects?.length && !c.has_object_reference
+      ${editCandidates
          ? '<label class="proposal-toggle"><input type="checkbox" data-show-proposals><span>显示编辑候选框</span></label>' : ""}
+      ${editCandidates || c.pendingTargets.length ? '<p class="fine">橙色虚线为本版候选框，未经复核。</p>' : ""}
       <p class="fine"><span>OCR 词框</span> ${c.textBoxes.length}${ocrModel ? ` (<span data-i18n-skip>${h(ocrModel)}</span>)` : ""} · <span>HUD 数字</span> ${verified.length}/${numeric.length}${targets ? "" : ` · <span>${layout ? "人物框" : "Player 框"}</span> ${supported.length}/${players.length}`}</p>
       ${hasGeometry ? (report.ocr?.unresolved_words?.length ? `<p class="fine"><span>局部复读待确认</span> · ${report.ocr.unresolved_words.length}</p>` : "") : '<p class="fine">旧文字框尚未经过局部像素复读。</p>'}
       <a class="btn secondary" download href="${h(packUrl(route+"/export.zip?"+query))}">${icon("download")}<span>下载图片和标注</span></a>
@@ -5970,7 +6007,15 @@ async function bindFrameAnnotations(c) {
     const proposals = $("[data-show-proposals]",output);
     if (proposals) {
       proposals.checked = Boolean(c.showEditProposals);
-      proposals.onchange = () => { c.showEditProposals = proposals.checked; renderOverlay(); };
+      proposals.onchange = () => {
+        c.showEditProposals = proposals.checked;
+        if (proposals.checked && !state.boxes) {
+          state.boxes = true;
+          rememberViewerChoice();
+          $("[data-act=boxes]")?.setAttribute("aria-pressed", "true");
+        }
+        renderOverlay();
+      };
     }
     if (layout) {
       const control = $("[data-layout-toggle]",output);
@@ -6006,7 +6051,7 @@ async function bindFrameAnnotations(c) {
       if (!panel.isConnected || report.case_id !== c.id || report.image_sha256 !== c.after_sha256) return;
       policy = currentPolicy;
       if (report.status === "processing") {
-        if (policy) clearBoxes();
+        clearBoxes("正在自动标注…");
         panel.hidden = false;
         output.textContent = FrameI18n.t("正在自动标注…");
         renderOverlay();
@@ -6020,16 +6065,16 @@ async function bindFrameAnnotations(c) {
         setStatus("标注已取消");
       } else if (report.status === "failed" || report.status === "cancelled") {
         panel.hidden = false;
-        if (policy) {
-          clearBoxes();
-          renderOverlay();
-        }
-        setStatus(report.status === "cancelled" ? "标注已取消" : "自动标注未完成");
+        clearBoxes(report.status === "cancelled" ? "标注已取消" : "自动标注未完成");
+        c.showEditProposals = report.status === "failed" && c.source_kind === "model_edit";
+        renderOverlay();
+        setStatus(c.targetNotice, true);
         output.innerHTML = options(report) + Object.values(report.errors || {}).map(error => `<p role="status">${h(error)}</p>`).join("") + retryButton;
         bindOptions();
         bindRetry();
       } else if (report.status === "not_started") {
         panel.hidden=false;
+        c.targetNotice = "此版本尚无自动标注";
         setStatus("此版本尚无自动标注");
         output.innerHTML = `${options(report)}<p role="status">${h(c.frame_annotations_error || FrameI18n.t("此版本尚无自动标注"))}</p>
           <button type="button" class="text-btn" data-frame-retry>标注此版本</button>`;
@@ -6039,6 +6084,8 @@ async function bindFrameAnnotations(c) {
     } catch (error) {
       if (!panel.isConnected) return;
       panel.hidden = false;
+      c.targetNotice = "自动标注未完成";
+      setStatus(c.targetNotice);
       output.innerHTML = `<p role="alert">${h(error.message)}</p><button class="text-btn" type="button">重新读取</button>`;
       output.querySelector("button").onclick = read;
     }
@@ -8782,7 +8829,9 @@ function workspace() {
           `<button type="button" data-mode="${mode}" class="mode" aria-controls="viewport">${icon(glyph)}${label}</button>`,
       )
       .join("")}</div>
-    <div class="viewer-tools"><span class="fine" data-frame-annotation-status role="status"></span><button type="button" class="chip-control" data-act="boxes" title="显示参考框、人物检测框或当前实验预测">${icon("box")}目标框</button>${state.config.frame_annotations_available && !state.predRun ? '<button type="button" class="chip-control" data-act="ocr-boxes"><span>OCR 框</span></button>' : ""}<span class="vert-rule"></span><a class="icon-btn" data-download-image href="${h(mediaUrl(c.after_url))}" download="${h(c.id)}${h(c.after_extension || "")}" aria-label="下载当前图像" title="下载当前图像">${icon("download")}</a>${ib("全屏查看", "fullscreen", "expand")}</div></div></div>${task ? taskComposerView(task, c) : ""}</section>
+    <div class="viewer-tools"><span class="fine" data-frame-annotation-status role="status"></span>
+    <button type="button" class="text-btn" data-target-retry-link hidden>查看重试选项</button>
+    <button type="button" class="chip-control" data-act="boxes" title="显示参考框、人物检测框或当前实验预测">${icon("box")}目标框</button>${state.config.frame_annotations_available && !state.predRun ? '<button type="button" class="chip-control" data-act="ocr-boxes"><span>OCR 框</span></button>' : ""}<span class="vert-rule"></span><a class="icon-btn" data-download-image href="${h(mediaUrl(c.after_url))}" download="${h(c.id)}${h(c.after_extension || "")}" aria-label="下载当前图像" title="下载当前图像">${icon("download")}</a>${ib("全屏查看", "fullscreen", "expand")}</div></div></div>${task ? taskComposerView(task, c) : ""}</section>
     ${details(c, task && state.cases.find(item => item.id === task.root_case_id))}
     ${getTask() ? taskVersionsView(getTask(), state.cases, c.id) : ""}</div>`;
 }
@@ -9061,7 +9110,7 @@ function renderOverlay() {
   const stroke = Math.max(c.width / 380, 1.5 / scale),
     font = Math.max(c.width / 85, 11 / scale);
   const captions = [];
-  function box(o, colour, label, beside = false, below = false) {
+  function box(o, colour, label, beside = false, below = false, candidate = false) {
     const b = o.bbox_xyxy;
     if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite))
       return "";
@@ -9085,7 +9134,7 @@ function renderOverlay() {
         textY = Math.min(c.height - font * 0.35, y + font);
       }
     }
-    if (o.track_id) {
+    if (o.track_id || candidate) {
       // Keep labels legible when a row of distant targets shares the same horizon.
       labelX = Math.max(0, Math.min((x+r-labelWidth)/2, c.width-labelWidth));
       const step = font * 1.55;
@@ -9098,7 +9147,13 @@ function renderOverlay() {
       }
       captions.push([labelX,textY-font,labelX+labelWidth]);
     }
-    return `<g>${o.track_id ? `<title>${h(o.category)} · ${h(o.track_id)}</title>` : ""}<rect x="${x}" y="${y}" width="${Math.max(0, r - x)}" height="${Math.max(0, d - y)}" fill="none" stroke="${colour}" stroke-width="${stroke}"/><rect x="${labelX}" y="${textY - font}" width="${labelWidth}" height="${font * 1.35}" fill="${colour}"/><text x="${labelX + font * 0.2}" y="${textY}" fill="#172111" font-size="${font}">${caption}</text></g>`;
+    const dash = candidate ? 'data-target-candidate stroke-dasharray="7 4" ' : "";
+    return `<g>${o.track_id ? `<title>${h(o.category)} · ${h(o.track_id)}</title>` : ""}<rect ${dash}x="${x}" y="${y}" width="${Math.max(0, r - x)}" height="${Math.max(0, d - y)}" fill="none" stroke="${colour}" stroke-width="${stroke}"/><rect x="${labelX}" y="${textY - font}" width="${labelWidth}" height="${font * 1.35}" fill="${colour}"/><text x="${labelX + font * 0.2}" y="${textY}" fill="#172111" font-size="${font}">${caption}</text></g>`;
+  }
+  function proposal(o) {
+    if (!inFrame(o.bbox_xyxy, c.width, c.height)) return "";
+    const label = o.category || o.label || o.id || "";
+    return box(o, "#ffbd72", `${FrameI18n.t("待审")} · ${label}`, false, false, true);
   }
   const focused = frameLabelFocus?.id === c.id && frameLabelFocus.sha === c.after_sha256 && state.mode === "after"
     ? box(frameLabelFocus, "#72eafa", frameLabelFocus.label, true) : "";
@@ -9134,25 +9189,29 @@ function renderOverlay() {
     return `<rect data-scene-box x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="none" ${style} stroke-width="2"
       vector-effect="non-scaling-stroke"><title>${h(row.text || FrameI18n.t("未能读取"))}</title></rect>`;
   }).join("") : "";
-  svg.innerHTML = ocrRects + sceneRects + (state.boxes
+  const targetRects = (state.boxes
     ? [
         ...(getPrediction(c)
           ? (getPrediction(c).reference_boxes_xyxy || []).map((bbox_xyxy) => ({
               bbox_xyxy,
               category: "运行参考",
             }))
-          : objectList(c).filter(o => state.predRun || c.reviewedTargets == null ||
+          : objectList(c).filter(o => state.predRun || (c.reviewedTargets == null &&
+              !(state.config.frame_annotations_available && c.after_sha256 && c.source_kind === "model_edit")) ||
               c.showEditProposals || FrameExport.isReferenceBox(c,o))
         ).map(o => {
-          const candidate = !state.predRun && !FrameExport.isReferenceBox(c, o);
+          if (!state.predRun && !FrameExport.isReferenceBox(c, o)) return proposal(o);
           const label = (c.layout_plan_id || c.source_kind === "model_edit") && o.id;
-          return box(o, candidate ? "#ffbd72" : "#adff54", label || o.category || "参考");
+          return box(o, "#adff54", label || o.category || "参考");
         }),
+        ...(!state.predRun && !checks ? (c.pendingTargets || []).map(proposal) : []),
         ...predictions.map((p, i) => box(p, "#76dbef", `P${i + 1}`)),
       ].join("")
-    : "") + peopleRects + plannedRects + focused;
+    : "") + peopleRects;
+  svg.innerHTML = ocrRects + sceneRects + targetRects + plannedRects + focused;
   svg.style.clipPath =
     state.mode === "compare" ? "inset(0 0 0 var(--cut))" : "none";
+  return Boolean(targetRects);
 }
 function library() {
   return `<div class="library-tools"><label class="searchbox">${icon("search")}<input class="input" type="search" id="case-search" placeholder="搜索样本名称、指令或来源" aria-label="搜索样本" value="${h(state.search)}"></label><div class="segmented" role="group" aria-label="数据来源">${[
@@ -10471,14 +10530,9 @@ document.addEventListener("click", async (e) => {
     if (!state.boxes && frameLabelFocus?.layer === "player") frameLabelFocus = null;
     rememberViewerChoice();
     el.setAttribute("aria-pressed", String(state.boxes));
-    renderOverlay();
-    if (
-      state.boxes &&
-      !objectList(getCase()).length &&
-      !((getCase()?.reviewedTargets ?? getCase()?.reviewedPlayers ?? peopleDetection(getCase())?.objects)?.length && !state.predRun) &&
-      !getPrediction(getCase())?.predictions?.length
-    )
-      toast("此样本暂无可显示的目标框");
+    const visible = renderOverlay();
+    if (state.boxes && !visible)
+      toast(FrameI18n.t((!state.predRun && getCase()?.targetNotice) || "此样本暂无可显示的目标框"));
     return;
   }
   if (act === "fullscreen") {

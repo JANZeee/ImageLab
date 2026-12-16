@@ -49,13 +49,81 @@ function viewer(cases, href = "http://localhost/") {
     const target = {closest: () => controls[mode]};
     for (const handler of clicks) await handler({target});
   }
-  return {state, controls, viewport, overlay, range, cutStyle, context, location, click};
+  return {state, controls, viewport, overlay, range, cutStyle, context, location, click, elements};
 }
 
 function edit(id) {
   return {id, source_kind: "model_edit", width: 640, height: 480, before_width: 640, before_height: 480,
     before_url: "/before.png", after_url: "/after.png", objects: [{id: "player", bbox_xyxy: [10, 20, 40, 60]}]};
 }
+
+test("failed discovery uses this edit's dashed proposals and disables them after review", async () => {
+  const c = {...edit("second"), after_sha256:"b".repeat(64)};
+  const {context, overlay, controls, elements, click, state} =
+    viewer([c], "http://localhost/?case=second&boxes=1#workspace");
+  const pending = {id:"o1", label:"storefront", bbox_xyxy:[41,42,80,90],status:"needs_review"};
+  const report = {case_id:c.id, image_sha256:c.after_sha256, status:"partial", errors:{discovery:"timeout"},
+    discovery:{mode:"auto", error:"timeout", objects:[], texts:[]},
+    targets:{scope:"discovery", classes:[], objects:[], review_reasons:["discovery_failed"]}};
+  const output = {querySelectorAll:()=>[], querySelector:s=>elements[s]};
+  const panel = {isConnected:true, querySelector:s=>elements[s]};
+  let jumped = false;
+  elements["[data-frame-annotations]"] = panel;
+  elements["[data-frame-annotation-content]"] = output;
+  elements["[data-target-retry-link]"] = {};
+  elements["[data-frame-annotation-status]"] = {};
+  elements["[data-frame-retry]"] = {focus(){jumped=true;},scrollIntoView(){}};
+  elements["[data-show-proposals]"] = {};
+  controls.boxes = {dataset:{act:"boxes"},setAttribute(){}};
+  context.FrameExport.isReferenceBox = () => false;
+  context.api = async () => ({report});
+  context.packUrl = path => path;
+  let notice;
+  context.toast = msg => {notice=msg;};
+  await context.bindFrameAnnotations(c);
+  assert.equal(elements["[data-frame-annotation-status]"].textContent,"目标识别未完成");
+  assert.match(output.innerHTML,/data-frame-retry/);
+  assert.equal(elements["[data-target-retry-link]"].hidden,false);
+  elements["[data-target-retry-link]"].onclick();
+  assert.equal(jumped,true);
+  assert.equal(c.reviewedTargets.length,0);
+  assert.match(overlay.innerHTML,/data-target-candidate stroke-dasharray/);
+  assert.match(overlay.innerHTML,/待审 · player/);
+  await click("boxes");
+  assert.equal(overlay.innerHTML,"");
+  await click("boxes");
+  assert.match(overlay.innerHTML,/data-target-candidate/);
+  report.status="processing";
+  context.setTimeout=()=>{};
+  await context.bindFrameAnnotations(c);
+  assert.equal(overlay.innerHTML,"");
+  await click("boxes");
+  await click("boxes");
+  assert.match(notice,/正在自动标注/);
+  report.status="partial";
+  report.discovery.objects = [pending, {...pending,bbox_xyxy:[-4,41,100,110]}];
+  await context.bindFrameAnnotations(c);
+  assert.equal((overlay.innerHTML.match(/data-target-candidate/g)||[]).length,1);
+  assert.match(overlay.innerHTML,/待审 · storefront/);
+  assert.doesNotMatch(overlay.innerHTML,/player/);
+  Object.assign(report,{status:"ready",errors:{},discovery:{mode:"custom",texts:[],objects:[]}});
+  await context.bindFrameAnnotations(c);
+  assert.equal(elements["[data-target-retry-link]"].hidden,true);
+  assert.equal(overlay.innerHTML,"");
+  await click("boxes");
+  await click("boxes");
+  assert.match(notice,/只有候选框/);
+  await click("boxes");
+  const option=elements["[data-show-proposals]"];
+  option.checked=true;
+  option.onchange();
+  assert.equal(state.boxes,true);
+  assert.match(overlay.innerHTML,/待审 · player/);
+  report.targets.objects=[{...pending,category:"storefront",status:"supported",track_id:"t1"}];
+  await context.bindFrameAnnotations(c);
+  assert.match(overlay.innerHTML,/storefront/);
+  assert.doesNotMatch(overlay.innerHTML,/player|data-target-candidate/);
+});
 
 test("discovered objects, scene text and normal OCR are independent display layers", () => {
   const c = {...edit("sign"), objects:[], discovered:true,

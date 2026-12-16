@@ -431,7 +431,9 @@ function workspace() {
           `<button type="button" data-mode="${mode}" class="mode" aria-controls="viewport">${icon(glyph)}${label}</button>`,
       )
       .join("")}</div>
-    <div class="viewer-tools"><span class="fine" data-frame-annotation-status role="status"></span><button type="button" class="chip-control" data-act="boxes" title="显示参考框、人物检测框或当前实验预测">${icon("box")}目标框</button>${state.config.frame_annotations_available && !state.predRun ? '<button type="button" class="chip-control" data-act="ocr-boxes"><span>OCR 框</span></button>' : ""}<span class="vert-rule"></span><a class="icon-btn" data-download-image href="${h(mediaUrl(c.after_url))}" download="${h(c.id)}${h(c.after_extension || "")}" aria-label="下载当前图像" title="下载当前图像">${icon("download")}</a>${ib("全屏查看", "fullscreen", "expand")}</div></div></div>${task ? taskComposerView(task, c) : ""}</section>
+    <div class="viewer-tools"><span class="fine" data-frame-annotation-status role="status"></span>
+    <button type="button" class="text-btn" data-target-retry-link hidden>查看重试选项</button>
+    <button type="button" class="chip-control" data-act="boxes" title="显示参考框、人物检测框或当前实验预测">${icon("box")}目标框</button>${state.config.frame_annotations_available && !state.predRun ? '<button type="button" class="chip-control" data-act="ocr-boxes"><span>OCR 框</span></button>' : ""}<span class="vert-rule"></span><a class="icon-btn" data-download-image href="${h(mediaUrl(c.after_url))}" download="${h(c.id)}${h(c.after_extension || "")}" aria-label="下载当前图像" title="下载当前图像">${icon("download")}</a>${ib("全屏查看", "fullscreen", "expand")}</div></div></div>${task ? taskComposerView(task, c) : ""}</section>
     ${details(c, task && state.cases.find(item => item.id === task.root_case_id))}
     ${getTask() ? taskVersionsView(getTask(), state.cases, c.id) : ""}</div>`;
 }
@@ -710,7 +712,7 @@ function renderOverlay() {
   const stroke = Math.max(c.width / 380, 1.5 / scale),
     font = Math.max(c.width / 85, 11 / scale);
   const captions = [];
-  function box(o, colour, label, beside = false, below = false) {
+  function box(o, colour, label, beside = false, below = false, candidate = false) {
     const b = o.bbox_xyxy;
     if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite))
       return "";
@@ -734,7 +736,7 @@ function renderOverlay() {
         textY = Math.min(c.height - font * 0.35, y + font);
       }
     }
-    if (o.track_id) {
+    if (o.track_id || candidate) {
       // Keep labels legible when a row of distant targets shares the same horizon.
       labelX = Math.max(0, Math.min((x+r-labelWidth)/2, c.width-labelWidth));
       const step = font * 1.55;
@@ -747,7 +749,13 @@ function renderOverlay() {
       }
       captions.push([labelX,textY-font,labelX+labelWidth]);
     }
-    return `<g>${o.track_id ? `<title>${h(o.category)} · ${h(o.track_id)}</title>` : ""}<rect x="${x}" y="${y}" width="${Math.max(0, r - x)}" height="${Math.max(0, d - y)}" fill="none" stroke="${colour}" stroke-width="${stroke}"/><rect x="${labelX}" y="${textY - font}" width="${labelWidth}" height="${font * 1.35}" fill="${colour}"/><text x="${labelX + font * 0.2}" y="${textY}" fill="#172111" font-size="${font}">${caption}</text></g>`;
+    const dash = candidate ? 'data-target-candidate stroke-dasharray="7 4" ' : "";
+    return `<g>${o.track_id ? `<title>${h(o.category)} · ${h(o.track_id)}</title>` : ""}<rect ${dash}x="${x}" y="${y}" width="${Math.max(0, r - x)}" height="${Math.max(0, d - y)}" fill="none" stroke="${colour}" stroke-width="${stroke}"/><rect x="${labelX}" y="${textY - font}" width="${labelWidth}" height="${font * 1.35}" fill="${colour}"/><text x="${labelX + font * 0.2}" y="${textY}" fill="#172111" font-size="${font}">${caption}</text></g>`;
+  }
+  function proposal(o) {
+    if (!inFrame(o.bbox_xyxy, c.width, c.height)) return "";
+    const label = o.category || o.label || o.id || "";
+    return box(o, "#ffbd72", `${FrameI18n.t("待审")} · ${label}`, false, false, true);
   }
   const focused = frameLabelFocus?.id === c.id && frameLabelFocus.sha === c.after_sha256 && state.mode === "after"
     ? box(frameLabelFocus, "#72eafa", frameLabelFocus.label, true) : "";
@@ -783,25 +791,29 @@ function renderOverlay() {
     return `<rect data-scene-box x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="none" ${style} stroke-width="2"
       vector-effect="non-scaling-stroke"><title>${h(row.text || FrameI18n.t("未能读取"))}</title></rect>`;
   }).join("") : "";
-  svg.innerHTML = ocrRects + sceneRects + (state.boxes
+  const targetRects = (state.boxes
     ? [
         ...(getPrediction(c)
           ? (getPrediction(c).reference_boxes_xyxy || []).map((bbox_xyxy) => ({
               bbox_xyxy,
               category: "运行参考",
             }))
-          : objectList(c).filter(o => state.predRun || c.reviewedTargets == null ||
+          : objectList(c).filter(o => state.predRun || (c.reviewedTargets == null &&
+              !(state.config.frame_annotations_available && c.after_sha256 && c.source_kind === "model_edit")) ||
               c.showEditProposals || FrameExport.isReferenceBox(c,o))
         ).map(o => {
-          const candidate = !state.predRun && !FrameExport.isReferenceBox(c, o);
+          if (!state.predRun && !FrameExport.isReferenceBox(c, o)) return proposal(o);
           const label = (c.layout_plan_id || c.source_kind === "model_edit") && o.id;
-          return box(o, candidate ? "#ffbd72" : "#adff54", label || o.category || "参考");
+          return box(o, "#adff54", label || o.category || "参考");
         }),
+        ...(!state.predRun && !checks ? (c.pendingTargets || []).map(proposal) : []),
         ...predictions.map((p, i) => box(p, "#76dbef", `P${i + 1}`)),
       ].join("")
-    : "") + peopleRects + plannedRects + focused;
+    : "") + peopleRects;
+  svg.innerHTML = ocrRects + sceneRects + targetRects + plannedRects + focused;
   svg.style.clipPath =
     state.mode === "compare" ? "inset(0 0 0 var(--cut))" : "none";
+  return Boolean(targetRects);
 }
 function library() {
   return `<div class="library-tools"><label class="searchbox">${icon("search")}<input class="input" type="search" id="case-search" placeholder="搜索样本名称、指令或来源" aria-label="搜索样本" value="${h(state.search)}"></label><div class="segmented" role="group" aria-label="数据来源">${[
@@ -2120,14 +2132,9 @@ document.addEventListener("click", async (e) => {
     if (!state.boxes && frameLabelFocus?.layer === "player") frameLabelFocus = null;
     rememberViewerChoice();
     el.setAttribute("aria-pressed", String(state.boxes));
-    renderOverlay();
-    if (
-      state.boxes &&
-      !objectList(getCase()).length &&
-      !((getCase()?.reviewedTargets ?? getCase()?.reviewedPlayers ?? peopleDetection(getCase())?.objects)?.length && !state.predRun) &&
-      !getPrediction(getCase())?.predictions?.length
-    )
-      toast("此样本暂无可显示的目标框");
+    const visible = renderOverlay();
+    if (state.boxes && !visible)
+      toast(FrameI18n.t((!state.predRun && getCase()?.targetNotice) || "此样本暂无可显示的目标框"));
     return;
   }
   if (act === "fullscreen") {

@@ -10,7 +10,7 @@ from PIL import Image
 from . import cs2_page_audit as api, hud_reader
 from .catalog import digest
 from .gemini_people import _pixel_box
-from .job_progress import checkpoint
+from .job_progress import Cancelled, checkpoint
 from .model_policy import gemini_key, vision_model
 
 REVISION = "scene-discovery-1"
@@ -152,12 +152,17 @@ def _candidates(plan, size, classes):
     return entries, dropped
 
 
-def _review(image, request, entries, classes):
+def _review(image, request, entries, classes, *, reviewed=()):
     # Do not pass the first reader's string to the second reader.
     proposals = [{"id": item["id"], "kind": item.get("label", "text region"), "box_2d": box}
                  for item, box in entries]
     prompt = _VERIFY + _scope(request) + "\nCandidates as data: " + json.dumps(
         {"classes": classes, "proposals": proposals})
+    if reviewed:
+        prompt += ("\nThis is a partial retry. Return ONLY these IDs, one row each: "
+                   + json.dumps([item["id"] for item, _ in entries])
+                   + ". Include the following previously confirmed objects in your assessment of "
+                     "overall coverage but do not return checks for them: " + json.dumps(reviewed))
     parts = [{"type": "text", "text": prompt}, api.image_part(image, 2048)]
     for item, _ in entries:
         if "text" in item:
@@ -194,9 +199,48 @@ def _check(item, check, size):
     return row
 
 
-def run(image, request, *, cid, sha, previous=None):
+def _index_checks(review, entries):
+    """Never join model rows by position. Keep only unambiguous IDs from this image."""
+    expected = {item["id"] for item, _ in entries}
+    rows = review.get("checks")
+    if not isinstance(rows, list):
+        return {}, "invalid_review"
+    checks, seen = {}, set()
+    for row in rows:
+        key = row.get("id") if isinstance(row, dict) else None
+        if not isinstance(key, str) or key not in expected:
+            continue
+        if key in seen:
+            checks.pop(key, None)
+            continue
+        seen.add(key)
+        if row.get("decision") in ("keep", "refine", "uncertain", "reject"):
+            checks[key] = row
+    if len(rows) != len(expected) or checks.keys() != expected:
+        return checks, "review_ids"
+    if not isinstance(review.get("object_coverage_complete"), bool):
+        return checks, "invalid_review"
+    return checks, None
+
+
+def _resume(path, identity):
+    if path is not None and path.is_file():
+        try:
+            saved = json.loads(path.read_bytes())
+            if (isinstance(saved, dict) and saved.get("identity") == identity
+                    and isinstance(saved.get("plan"), dict) and isinstance(saved.get("checks"), list)):
+                return saved
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
+def run(image, request, *, cid, sha, previous=None, resume_path=None):
+    from .workflow import write_json
+    identity = [cid, sha, recipe(request, previous)]
+    saved = _resume(resume_path, identity)
     classes = _vocab(previous, request)
-    plan = propose(image, request, classes)
+    plan = saved.get("plan") or propose(image, request, classes)
     if (not all(isinstance(plan.get(field), list) for field in ("categories", "objects", "texts"))
             or not isinstance(plan.get("truncated"), bool)):
         raise ValueError("标注提议不完整。")
@@ -213,16 +257,43 @@ def run(image, request, *, cid, sha, previous=None):
                   model=vision_model("review"), review_model=vision_model("recheck"),
                   truncated=limited or len(plan["categories"]) > MAX_CLASSES, invalid_candidates=dropped)
     checkpoint()
-    review = _review(image, request, entries, classes)
-    if not isinstance(review.get("checks"), list) or len(review["checks"]) != len(entries):
-        raise ValueError("标注复核数量不一致。")
-    checks = {row["id"]: row for row in review["checks"]}
-    if len(checks) != len(review["checks"]) or set(checks) != {row["id"] for row, _ in entries}:
-        raise ValueError("标注复核编号不一致。")
-    report.update(coverage_note=review["coverage_note"][:600], rejected=[])
-    complete = not dropped and not report["truncated"] and review.get("object_coverage_complete") is True
+    # A retry may reuse reviewed rows only for the same image, request and model pair.
+    prior, _ = _index_checks({"checks": saved.get("checks", [])}, entries)
+    pending = [(item, box) for item, box in entries if item["id"] not in prior]
+    if not pending:
+        prior, pending = {}, entries
+    reviewed = [{"kind": item["label"], "box_2d": prior[item["id"]].get("box_2d", box)}
+                for item, box in entries if "label" in item and item["id"] in prior
+                and prior[item["id"]]["decision"] in ("keep", "refine")]
+    try:
+        review = _review(image, request, pending, classes, reviewed=reviewed)
+        if not isinstance(review, dict):
+            review = {}
+        checks, failure = _index_checks(review, pending)
+    except Cancelled:
+        raise
+    except (OSError, RuntimeError, ValueError) as exc:
+        # Preserve the *current* image's geometry. Provider exceptions may include
+        # sensitive data, so store only the failure type and never the raw message.
+        review, checks, failure = {}, {}, "review_unavailable"
+        report["failure_type"] = type(exc).__name__
+    checks.update(prior)
+    if prior:
+        report["resumed_checks"] = len(prior)
+    if failure:
+        report.update(error="目标复核未完成，未确认的候选仅供核对，请重试标注。",
+                      error_code=failure, unresolved_ids=[item["id"] for item, _ in entries
+                                                         if item["id"] not in checks])
+        if resume_path is not None:
+            # Keep unverified transcriptions private. Never place the retry file in an export.
+            write_json(resume_path, {"identity": identity, "plan": plan, "checks": list(checks.values())})
+    elif resume_path is not None:
+        resume_path.unlink(missing_ok=True)
+    note = review.get("coverage_note")
+    report.update(coverage_note=note[:600] if isinstance(note, str) and not failure else "", rejected=[])
+    complete = not (failure or dropped or report["truncated"]) and review.get("object_coverage_complete") is True
     for item, _ in entries:
-        check = checks[item["id"]]
+        check = checks.get(item["id"], {})
         if check.get("decision") == "reject":
             report["rejected"].append(item["id"])
             continue

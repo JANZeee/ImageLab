@@ -856,6 +856,11 @@ class LabHandler(BaseHTTPRequestHandler):
             if set(data) != {"case_id", "after_sha256"}:
                 raise ValueError("请提供案例与图像摘要。")
             cid, sha = data["case_id"], data["after_sha256"]
+            current = frame_annotations.status(catalog, cid, sha)
+            if current["status"] == "partial" and set(current.get("errors", {})) == {"discovery"}:
+                # No geometry, HUD or dense inputs changed. Retry just this annotation lane.
+                frame_annotations.enqueue(catalog, cid, sha, retry=True, retry_only=True)
+                return self.json({"report": frame_annotations.status(catalog, cid, sha)})
             frame_annotations.enqueue(catalog, cid, sha, retry=True)
             reply = {"report": frame_annotations.status(catalog, cid, sha)}
             try:

@@ -1,4 +1,4 @@
-# ImageLab for Windows · 0.18.0
+# ImageLab for Windows · 0.18.1
 
 Extract the entire ZIP and launch **RAZERImageLab.exe**. The workbench opens in your default browser. Keep the terminal open during use and press Ctrl+C to stop it. The portable edition includes a Python runtime, the web interface and a small set of original image pairs.
 
@@ -11,6 +11,8 @@ When you upload or generate an image, **Auto-discover** finds objects and text i
 Each edit inherits the rules and measures the new image again. To change the rules for every version, open **Data labels → Automatic annotations → Task labels**. **Use preset** keeps the fixed categories from **API & Model Settings**. Regular OCR and HUD readings stay separate from the requested scene text.
 
 The image and annotations ZIP stores the prompt, text and review results in `discovery.json` for discovery tasks. `targets.json` contains measured boxes and cross-version IDs. Check each task’s class list before combining datasets. `targets_yolo/` is included only when coverage and links pass review.
+
+Select **Boxes** to see annotations for the current version. Confirmed boxes stay visible if text review is incomplete. Dashed orange boxes still need review. Choose **Retry annotations** to check missing results without editing the image again.
 
 ## Batch studio
 
@@ -38,6 +40,8 @@ Stop the workbench before taking a backup. In PowerShell, run `.\RAZERImageLab.e
 ## 中文使用说明
 
 解压整个 ZIP 后，双击 **RAZERImageLab.exe**。保留终端窗口，完成工作后按 Ctrl+C 退出。随包附带基础图像对，可离线测试编辑和导出。使用云端生成、编辑或审核前，请在左下角的 API 与模型设置里配置供应商。连接测试和推理可能产生费用。
+
+打开“目标框”可查看当前版本的标注。即使文字复核未完成，已确认的目标框也会保留。橙色虚线框表示待审候选。遇到复核缺项时，可点击“重试自动标注”补查，无需重新编辑图片。
 
 在**素材库 → 训练集导出**选择用途并运行预检。确认可用样本、分区及分卷数量后，点击**后台导出**。关闭弹窗后，可以从**任务中心**查看进度、磁盘容量和工作线程状态，也可以取消或重试导出。所有分卷校验成功后，逐卷下载 ZIP，并在**最近发布**下载清单。
 

@@ -206,6 +206,36 @@ class DiscoveryPolicyTests(unittest.TestCase):
                 self.assertEqual(json.loads(archive.read("discovery.json")), result["discovery"])
                 self.assertEqual(json.loads(archive.read("targets.json")), result["targets"])
 
+    def test_missing_text_review_does_not_erase_verified_edit_boxes(self):
+        self.offline_annotations()
+        source = self.process("screenshots", {**self.upload, "annotation_request": AUTO})
+        lab.queue_frame(self.c, {"case": source})
+        original = self.run_annotation(source)
+        child = self.edit(source)
+        lab.queue_frame(self.c, {"case": child})
+        self.proposal["objects"][0]["box_2d"] = [200, 115, 500, 320]
+        self.proposal["texts"] = [{"text": "STORE", "box_2d": [10, 100, 120, 220]}]
+        result = self.run_annotation(child)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["discovery"]["unresolved_ids"], ["t1"])
+        self.assertEqual(len(result["targets"]["objects"]), 1)
+        self.assertNotEqual(result["targets"]["objects"][0]["bbox_xyxy"],
+                            original["targets"]["objects"][0]["bbox_xyxy"])
+        self.assertFalse(result["targets"]["yolo_available"])
+        raw = frame_annotations.export(self.c, child["id"], child["after_sha256"])
+        with ZipFile(BytesIO(raw)) as archive:
+            self.assertNotIn("discovery-retry.json", archive.namelist())
+            self.assertNotIn("STORE", archive.read("discovery.json").decode())
+            self.assertEqual(len(json.loads(archive.read("targets.json"))["objects"]), 1)
+        self.ask.reset_mock()
+        self.checks["checks"] = [{"id":"t1", "decision":"keep", "text":"STORE"}]
+        frame_annotations.enqueue(self.c, child["id"], child["after_sha256"], retry=True, retry_only=True)
+        repaired = self.run_annotation(child)
+        self.assertEqual(self.ask.call_count, 1)
+        self.assertEqual(repaired["status"], "ready")
+        self.assertEqual(repaired["targets"]["objects"], result["targets"]["objects"])
+        self.assertEqual(repaired["discovery"]["texts"][0]["text"], "STORE")
+
     def test_discovery_job_progress_failure_and_independent_retry(self):
         self.offline_annotations()
         old = self.process("screenshots", self.upload)
