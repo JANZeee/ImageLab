@@ -121,13 +121,15 @@ uv run --locked python experiments/game-coverage-20/run_demo.py
 
 ## Harness 如何运行
 
-![ImageLab 架构图。上传或生成图片后可按需编辑，每个版本自动标注并复核。视频可单独选择分析项目并导出。](docs/images/imagelab-architecture.zh-CN.png)
+上传或生成一张图片后，工作台默认**自动发现**画面中的目标和文字。也可以选择**自定义标注**或**沿用预设**。标注提示词不会传给绘图模型。每次编辑都沿用这套规则，在新画面上重新识别并测量坐标。
 
-[查看高清原图](docs/images/imagelab-architecture.zh-CN.png)
+![ImageLab 工作流程。图像任务按规则逐版标注和复核，视频按需分析，批量任务复用图像流程，训练数据按用途预检。](docs/images/imagelab-architecture.zh-CN.png)
 
-- **规划和生成。** 系统从提示词判断页面类型，例如对战、商城、设置和结算。用户可以用纯文本生成，也可以提供参考图。页面类型影响需要检查哪些字段，以及深度和分割是否适用。[页面规划](game_edit/page_plan.py) · [参考图库](game_edit/reference_library.py)
-- **编辑和标注。** 每次编辑保存为一个新的图像版本。后台任务读取新帧里的文字、HUD 数值和玩家。适用的画面还会生成估计深度和分割。成图按原样预览和导出，框与掩膜可以单独查看。[帧标注流程](game_edit/frame_annotations.py) · [感知流程](game_edit/perception.py)
-- **复核和导出。** 模型复核保留证据和待确认项，审核者可以纠正标签或决定是否收录。训练导出会按选定用途预检样本。[人工审核](game_edit/human_review.py) · [训练导出预检](game_edit/training_export.py)
+[查看高清原图](docs/images/imagelab-architecture.zh-CN.png) · [图像标注流程（SVG）](docs/harness-data-workflow.zh-CN.svg) · [制图源码](scripts/render_harness_workflow.py)
+
+- **图像。** [页面规划](game_edit/page_plan.py)影响参考图选择，以及深度和分割是否适用。[自动发现](game_edit/annotation_discovery.py)先提出候选，再单独复核。指定识别的场景文字与[普通 OCR 和 HUD 读数](game_edit/frame_annotations.py)分别记录。
+- **视频与批量任务。** 原片可直接预览。勾选图层并点击「开始分析」后才会[逐帧处理](game_edit/video_frames.py)。[批量生产](game_edit/batch_jobs.py)复用图像流程，每批最多 100 项，每项最多连续编辑两次。
+- **审核与导出。** 标签有误可在原图上修正，修改画面则保存新版本。[人工审核](game_edit/human_review.py)可选。[训练预检](game_edit/training_export.py)按用途分别判断，例如分割缺失时，符合要求的 HUD 读数仍可单独收录。
 
 ## 同一场景的两个版本
 
@@ -146,7 +148,7 @@ uv run --locked python experiments/game-coverage-20/run_demo.py
 
 ![编辑后的原图，以及同一帧的相对深度、语义分割和实例分割](docs/images/perception.webp)
 
-深度和分割来自模型估计。清单会列出可用的图层和可用于训练的像素范围，纯菜单或 HUD 画面则按页型处理。[图像标注流程（SVG）](docs/harness-data-workflow.zh-CN.svg) · [详细标注说明](docs/multimodal-annotations.zh-CN.md)
+深度和分割来自模型估计。清单会列出可用的图层和可用于训练的像素范围，纯菜单或 HUD 画面则按页型处理。[详细标注说明](docs/multimodal-annotations.zh-CN.md)
 
 ## 八种原创玩法
 
