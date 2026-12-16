@@ -1,15 +1,21 @@
 # ImageLab for Windows
 
-Run the 0.18.1 portable build on Windows x64. First, export two labeled cars with no account or API key. Then try generating a scene and editing its dashboard with your own model account.
+[简体中文](quickstart.zh-CN.md) · Windows x64 · 0.18.1
+
+Start with two labeled cars and export a YOLO dataset without an API key. With a connected model, you can then generate a rally scene, edit the speed and check the new reading.
+
+![Isobrake Drift after the edit, with two car boxes, OCR, relative depth and segmentation](images/quickstart/rally-en.png)
+
+**What to look for** — In this saved Isobrake Drift run, the dashboard now reads **128 KM/H**. The green reference boxes come from two reviewed car masks. The cyan boxes mark text. The **Labels** tab shows depth and segmentation for the same image.
 
 ## 1. Open the workbench
 
-1. Download `RAZERImageLab-0.18.1-windows-x64.zip` and the matching `.sha256` file from the release. GitHub's **Source code** archives are for developers.
+1. Download the [portable ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.zip) and its [SHA-256 checksum](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.sha256) from GitHub Releases.
 2. In PowerShell in the download folder, run `Get-FileHash .\RAZERImageLab-0.18.1-windows-x64.zip -Algorithm SHA256`. Compare the entire hash to the first value in the checksum file. If they differ, stop and download both files again.
 3. Choose **Extract All**. Keep `_internal` next to `RAZERImageLab.exe`. Open the extracted folder and double-click the EXE. You do not need Python or administrator privileges.
 4. Keep the terminal open. If your browser does not open, copy the local address printed in the terminal. To stop the server, press `Ctrl+C` there.
 
-Already using ImageLab? Back up your workspace before upgrading. Run `Try-ImageLab.cmd` to use separate settings and history for the 0.18 preview. Open `START-HERE.html` inside the extracted folder to read this guide offline.
+Already using ImageLab? Back up your workspace before upgrading. Run `Try-ImageLab.cmd` to use separate settings and history for the 0.18 preview. The published 0.18.1 ZIP includes a shorter offline guide in `START-HERE.html`.
 
 ![The home screen with new task options and the Asset library](images/quickstart/home-en.png)
 
@@ -31,31 +37,44 @@ Select **Export annotations → Current frame · Saved annotations → YOLO → 
 
 ![Empty connection form, provider picker and six agent roles](images/quickstart/settings-en.png)
 
-## 4. Generate an image and choose what to label
+## 4. Generate a rally scene and choose what to label
 
-Select **New task → Generate image**. Leave **Text only** selected. Paste this into **Scene prompt**.
+Choose **New task → Generate image**. Name the project **Isobrake Drift**, keep **Text only** and set **Aspect ratio** to **16:9**. These short practice prompts recreate the task shown above. Your image may differ.
 
-> A 16:9 arcade racing screenshot at sunset. Chase camera behind a blue sports car. Two orange rivals ahead. The HUD reads LAP 2/3 and 143 km/h.
+In **Scene prompt**, describe what should appear in the image.
 
-Choose **Custom prompt** under **Annotation mode** and enter this separate instruction.
+> A 16:9 gameplay screenshot from Isobrake Drift, an original rally game. Follow a blue car chasing a red and white rival into a wet quarry bend. Show STAGE 2/3 at top left, GEAR 4 and 146 KM/H at bottom right.
 
-> Box each visible car. Read the lap counter and speed.
+For **Annotation mode**, select **Custom prompt**. In **Annotation Prompt**, describe what to find in the finished image.
 
-Click **Generate scene**. The screenshot shows the form before connecting a provider. You can also start with **Upload image**. Auto-discover chooses labels from the image when you leave the default mode selected.
+> Box both rally cars. Read the stage, gear and speed. Exclude reflections and roadside signs.
 
-![Scene description and a separate annotation prompt](images/quickstart/generate-en.png)
+![Isobrake Drift with separate scene and annotation instructions and a 16:9 aspect ratio](images/quickstart/generate-en.png)
 
-## 5. Edit the speed and check the result
+Click **Generate scene**. The screenshot shows a disconnected workspace. If the button is disabled, connect a model in step 3. You can also start with **Upload image**. Leave **Auto-discover** selected to let the model choose targets and text.
 
-Read the actual dashboard first. If the original speed differs, substitute it in the edit instruction. Run the edit from the image preview.
+## 5. Change the speed and check the new labels
 
-> Change only the speed from 143 to 128 km/h. Keep the typeface, dashboard position, lap count, cars, camera and lighting unchanged.
+Open **Labels → HUD labels**. Compare the speed with the dashboard. In this run both read **146**. If yours differs, use the number on your image in the edit instruction.
 
-1. Compare the two versions. Check that the new dashboard shows **128 km/h** and the lap counter still shows **2/3**.
-2. Toggle **Boxes** and **OCR boxes** separately. Check each visible car and compare the new HUD reading to the displayed digits. The edit inherits your annotation rules and measures the new image again.
-3. Inspect **Labels → Automatic annotations**. Dashed orange boxes need review. If some checks are missing, choose **Retry annotations**. Confirmed boxes stay visible during an incomplete text review. A retry may use paid quota.
-4. Use **Download image and annotations** for the image and its available results. Check `discovery.json` for scene text and review records, and `targets.json` for boxes and cross-version IDs. To include candidates in the saved-label YOLO export, review and save their boxes first. A training export may withhold unverified results.
+> Change only the speed from 146 to 128 KM/H. Keep GEAR 4, STAGE 2/3, both cars and the camera unchanged.
+
+![Before the edit, the dashboard and HUD labels both read 146 and the instruction requests 128](images/quickstart/edit-en.png)
+
+Select **Run edit**. The new version inherits your annotation rules and runs detection again. In **Version history**, switch between the two images and check the result.
+
+![After the edit, the dashboard and HUD label agree on 128, with gear 4 and stage 2/3 unchanged](images/quickstart/detail-en.png)
+
+1. Check that the dashboard and speed label both read **128**, while **GEAR 4** and **STAGE 2/3** stay unchanged. Expand **View pixels** to inspect the region used for the reading.
+2. Toggle **Boxes** and **OCR boxes** separately. Check that the car boxes follow the vehicles and the text boxes fit the digits. In **Labels → Automatic annotations**, review dashed orange boxes. If checks are missing, **Retry annotations** may use paid quota.
+3. In a new task, choose **Download image and annotations**. Check `discovery.json` for scene text and reviews and `targets.json` for boxes and cross-version IDs when available. For the YOLO export in step 2, review and save candidate boxes first. Training exports can exclude unverified labels.
 
 ## Optional video analysis
 
-You can play or download a generated video without analyzing every frame. Frame extraction and preview encoding in this portable build use [FFmpeg](https://ffmpeg.org/download.html) supplied separately. Put `ffmpeg.exe` on your PATH or set `IMAGEIO_FFMPEG_EXE` to its full path before starting ImageLab. Some local models may download weights on first use.
+You can play or download a generated video immediately. To analyze it, open **Frame analysis (optional)**, select only the layers you need and click **Start analysis**. Choose **Four panels** to compare the same frame across views.
+
+![Summit Loop with the original frame, moving labels, relative depth and segmentation, plus the four analysis options](images/quickstart/video-en.png)
+
+This three-second **Summit Loop** clip has 72 frames. The preview shows the original, person and text boxes, relative depth and segmentation. **Download preview** saves the video. **Export dataset** includes the original video, preview, RGB frames and selected labels.
+
+Frame extraction and preview encoding need [FFmpeg](https://ffmpeg.org/download.html). Before launching ImageLab, put `ffmpeg.exe` on PATH or set `IMAGEIO_FFMPEG_EXE` to its full path. Local models may download weights on first use.

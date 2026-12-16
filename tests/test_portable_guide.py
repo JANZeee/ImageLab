@@ -16,8 +16,13 @@ class PortableGuideTests(unittest.TestCase):
             self.assertIn('href="#en"', page)
             self.assertIn("game-apex-04.txt", page)
             self.assertNotIn("<script", page.lower())
+            views = ("rally", "home", "compare", "export", "settings", "generate", "edit", "detail", "video")
+            for lang, suffix in (("en", "en"), ("zh-CN", "zh")):
+                with self.subTest(lang=lang):
+                    article = page.split(f'<article lang="{lang}">', 1)[1].split("</article>", 1)[0]
+                    paths = re.findall(r'<img src="([^"]+)"', article)
+                    self.assertCountEqual(paths, [f"images/quickstart/{view}-{suffix}.png" for view in views])
             paths = re.findall(r'<img src="([^"]+)"', page)
-            self.assertEqual(len(set(paths)), 10)
             for rel in paths:
                 target = (app / rel).resolve()
                 self.assertTrue(target.is_relative_to(app.resolve()))

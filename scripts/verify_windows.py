@@ -131,12 +131,18 @@ def running_server(command, root, env, log):
 def verify_quickstart(app):
     page = (app / "START-HERE.html").read_text(encoding="utf-8")
     images = set(re.findall(r'<img src="([^"]+)"', page))
-    assert len(images) == 10 and 'href="#zh"' in page and 'href="#en"' in page
+    assert 'href="#zh"' in page and 'href="#en"' in page
+    # Older portable builds have only the five core views. Require a translated
+    # counterpart for every additional view, without pinning the image count.
+    views = {path.removesuffix("-en.png") for path in images if path.endswith("-en.png")}
+    for name in ("home", "compare", "export", "settings", "generate"):
+        assert f"images/quickstart/{name}" in views, name
+    assert images == {f"{view}-{lang}.png" for view in views for lang in ("en", "zh")}
     for image in images:
         path = (app / image).resolve()
         assert path.is_relative_to(app.resolve()) and path.is_file()
     assert not any(app.rglob("ffmpeg*.exe"))
-    print("PASS  offline English and Chinese guides and all ten screenshots")
+    print(f"PASS  offline English and Chinese guides and all {len(images)} screenshots")
 
 
 def verify(archive):
