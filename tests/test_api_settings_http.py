@@ -56,12 +56,15 @@ class SettingsHTTPTests(unittest.TestCase):
         self.assertEqual(self.call(route,headers=[("Sec-Fetch-Site","cross-site")])[0],403)
         status, data = self.call(route)
         self.assertEqual(status,200)
-        self.assertEqual(set(data),{"targets","ocr_engine","revision","available_ocr"})
-        draft = {"targets":"vehicles","ocr_engine":"vlm","revision":data["revision"]}
+        self.assertEqual(set(data),{"targets","ocr_engine","revision","available_ocr","hud_review"})
+        self.assertEqual(data["hud_review"], "adaptive")
+        draft = {"targets":"vehicles","ocr_engine":"vlm","revision":data["revision"], "hud_review":"limited"}
+        self.assertEqual(self.call(route,{**draft,"hud_review":"disabled"},headers=self.local_json)[0],400)
         self.assertEqual(self.call(route,draft,headers=[("Content-Type","application/json")])[0],403)
         status, saved = self.call(route,draft,headers=self.local_json)
         self.assertEqual(status,200)
         self.assertEqual(saved["targets"],"vehicles")
+        self.assertEqual(saved["hud_review"],"limited")
         self.assertEqual(self.call(route,draft,headers=self.local_json)[0],409)
         self.assertEqual(self.call(route,{**draft,"targets":"other"},headers=self.local_json)[0],400)
 

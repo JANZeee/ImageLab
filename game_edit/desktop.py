@@ -84,6 +84,7 @@ def same_workbench(port, identity, dataset_id):
                 and config.get("api_usage_available") is True
                 and config.get("target_policy_available") is True
                 and config.get("annotation_discovery_available") is True
+                and config.get("hud_data_engine_available") is True
                 and (config.get("scene_generation") or {}).get("enhanced_harness") is harness_policy.enabled()
                 and (config.get("video_generation") or {}).get("annotations") is True
                 and (config.get("video_generation") or {}).get("selective_analysis") is True

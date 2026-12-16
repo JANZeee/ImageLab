@@ -172,7 +172,7 @@ def offline(folder, *, crash=None, hold=None, fail_once=False):
         calls["words"] += 1
         return {"words": [WORD, SCORE] if image.getpixel((0, 0))[0] else [WORD]}
 
-    def read_hud(catalog, pair, image):
+    def read_hud(catalog, pair, image, **kwargs):
         field = {"raw_text": "35", "key": "score", "status": "observed", "bbox_xyxy": SCORE["bbox_xyxy"],
                  "value": 35, "field_type": "number", "visible_owner": "Score"}
         return {"numeric_checks": [], "verified_hud_numbers": [field] if image.getpixel((0, 0))[0] else []}

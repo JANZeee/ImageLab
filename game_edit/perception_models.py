@@ -71,6 +71,48 @@ def depth(image):
     return np.asarray(Image.fromarray(values).resize(image.size, Image.Resampling.BILINEAR))
 
 
+SEGMENT_RECIPE = "maskformer-contained-parts-v2"
+
+
+def _mask_logits(mask, size, padded):
+    w, h = size
+    return np.asarray(Image.fromarray(mask).resize(padded, Image.Resampling.BILINEAR))[:h, :w]
+
+
+def _recover_parts(rejected, winner, best, categories, scores, masks, size, padded):
+    """Rescue an object and its part only when they eliminated each other.
+
+    Never replace an accepted mask, join peer-sized objects, or fill a pixel
+    for which neither query won. A third competing object vetoes the rescue.
+    """
+    for group in rejected.values():
+        if len(group) < 2:
+            continue
+        # Each proposal must have lost almost all its missing area to ONE
+        # same-class rival. Limit memory to the current masks, even in crowds.
+        rivals = {}
+        for i in group:
+            support = _mask_logits(masks[i], size, padded) >= 0
+            lost = winner[support & (winner != i + 1)]
+            if not lost.size:
+                continue
+            counts = np.bincount(lost)
+            j = int(counts.argmax()) - 1
+            if counts[j + 1] >= .95 * lost.size and j in group:
+                rivals[i] = j
+        for i, j in rivals.items():
+            if rivals.get(j) != i or group[j] > group[i] * 2 / 3:
+                continue
+            whole = _mask_logits(masks[i], size, padded) >= 0
+            part = _mask_logits(masks[j], size, padded) >= 0
+            if np.count_nonzero(whole & part) < .8 * group[j]:
+                continue
+            pixels = (whole & (winner == i + 1) & (best >= .5 * scores[i])) | (
+                part & (winner == j + 1) & (best >= .5 * scores[j]))
+            if np.count_nonzero(pixels) >= .95 * np.count_nonzero(whole | part):
+                yield pixels, int(categories[i]) + 1, float(min(scores[i], scores[j]))
+
+
 def _segments(class_logits, masks, size, padded):
     # MaskFormer assigns each pixel to the highest class-score-weighted mask.
     logits = class_logits - class_logits.max(axis=-1, keepdims=True)
@@ -84,7 +126,7 @@ def _segments(class_logits, masks, size, padded):
     winner = np.zeros((h, w), np.uint16)
     areas = {}
     for i in indices:
-        logits = np.asarray(Image.fromarray(masks[i]).resize(padded, Image.Resampling.BILINEAR))[:h, :w]
+        logits = _mask_logits(masks[i], size, padded)
         prob = 1 / (1 + np.exp(-np.clip(logits, -60, 60)))
         region = prob >= .5
         areas[i] = region.sum()
@@ -95,16 +137,25 @@ def _segments(class_logits, masks, size, padded):
     semantic = np.zeros_like(winner)
     instances = np.zeros_like(winner)
     objects = {}
+    rejected = {}
     for i in indices:
         region = (winner == i + 1) & (best >= .5 * scores[i])
-        if not areas[i] or region.sum() / areas[i] < .8:
-            continue
         cls = int(categories[i]) + 1  # reserve zero for void
+        retained = region.sum() / areas[i] if areas[i] else 0
+        if retained < .8:
+            if cls <= 80 and scores[i] >= .90 and retained >= .5:
+                rejected.setdefault(cls, {})[i] = areas[i]
+            continue
         semantic[region] = cls
         if cls <= 80:  # COCO panoptic uses 80 things followed by 53 stuff classes
             idx = len(objects) + 1
             instances[region] = idx
             objects[idx] = (cls, float(scores[i]))
+    for region, cls, score in _recover_parts(rejected, winner, best, categories, scores, masks, size, padded):
+        idx = len(objects) + 1
+        semantic[region] = cls
+        instances[region] = idx
+        objects[idx] = (cls, score)
     return semantic, instances, objects
 
 

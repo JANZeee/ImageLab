@@ -4,9 +4,9 @@ English · [简体中文](README.zh-CN.md)
 
 **ImageLab generates and edits game screenshots and turns images and short videos into labeled datasets.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
 
-[![Download for Windows x64](docs/images/download-en.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.zip)
+[![Download for Windows x64](docs/images/download-en.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.zip)
 
-[Portable ZIP · v0.18.1 · 88.3 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.sha256) · [Illustrated guide](docs/quickstart.en.md) · [Release notes](docs/release-0.18.1.md)
+[Portable ZIP · v0.18.2 · 94.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.sha256) · [Illustrated guide](docs/quickstart.en.md) · [Release notes](docs/release-0.18.2.md)
 
 **On Windows**, extract the whole ZIP and run `RAZERImageLab.exe`. No Python setup is needed. Open `START-HERE.html` to try a YOLO export with one of 14 offline examples. Cloud generation requires your own API key. This build is unsigned, so check the SHA-256 before use.
 

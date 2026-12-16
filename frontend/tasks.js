@@ -91,11 +91,20 @@ function loadWorkspaceSelection(restoreView = false) {
     selectViewer(c, !requested || requested === c?.id ? params : null);
 }
 
-let taskRequestId = null, creatingTask = false;
+let taskRequestId = null, creatingTask = null;
 async function beginTask(action, referenceCase = null, useCurrentReference = false) {
-  if (creatingTask) return;
-  creatingTask = true;
   const origin = location.href;
+  const choice = {action, referenceCase, useCurrentReference};
+  if (creatingTask) {
+    // The source cards are already clickable while the new draft's POST is in flight.
+    // Keep the first choice on that draft, without creating another one.
+    if (creatingTask.origin === origin && creatingTask.choice.action === "new-task" &&
+        ["task-upload", "task-generate", "task-video"].includes(action)) {
+      creatingTask.choice = choice;
+    }
+    return;
+  }
+  creatingTask = {origin, choice};
   const existing = getTask();
   const starter = document.querySelector("#new-task");
   if (starter) starter.disabled = true;
@@ -111,6 +120,7 @@ async function beginTask(action, referenceCase = null, useCurrentReference = fal
       taskRequestId = null;
     }
     if (origin !== location.href) { render(); return; }
+    ({action, referenceCase, useCurrentReference} = creatingTask.choice);
     showWorkspaceSelection(task.id, task.latest_case_id);
     if (action === "task-video") videoModal(task.id);
     if (action === "task-upload") screenshotModal(task.id);
@@ -119,7 +129,7 @@ async function beginTask(action, referenceCase = null, useCurrentReference = fal
   } catch (error) {
     toast(error.message);
   } finally {
-    creatingTask = false;
+    creatingTask = null;
     if (starter) starter.disabled = false;
   }
 }

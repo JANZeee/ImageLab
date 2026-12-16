@@ -9,7 +9,7 @@ from contextlib import closing
 import numpy as np
 from PIL import Image
 
-from . import hud_ocr, people_detector, perception_models
+from . import hud_ocr, people_detector, perception_models, video_ocr
 from .catalog import digest
 from .workflow import write_json
 
@@ -52,7 +52,10 @@ def analyze(src, work, progress, features=FEATURES):
     work.mkdir(exist_ok=True, parents=True)
     if "people" in features:
         people_detector.install_model()
-    dense = "depth" in features or "segmentation" in features
+    ocr = "ocr" in features
+    model_dir, recipe = video_ocr.profile() if ocr else (None, None)
+    segmentation = "segmentation" in features
+    depth = "depth" in features
     with closing(ff.read_frames(str(src), pix_fmt="rgb24")) as frames, ThreadPoolExecutor(3) as pool:
         meta = next(frames)
         w, h = meta["size"]
@@ -67,32 +70,43 @@ def analyze(src, work, progress, features=FEATURES):
             path = work / f"{i:04d}.npz"
             record = path.with_suffix(".json")
             sha = digest(pixels)
-            item = json.loads(record.read_bytes()) if record.is_file() and (not dense or path.is_file()) else {}
-            if item.get("rgb_sha256") != sha or ("ocr" in features and item.get("words") is None):
+            item = json.loads(record.read_bytes()) if record.is_file() else {}
+            changed = item.get("rgb_sha256") != sha
+            if changed:
+                item = dict(index=i, time_s=round(i/fps, 6), rgb_sha256=sha)
+            missing_maps = (depth or segmentation) and (changed or not path.is_file())
+            need_seg = segmentation and (missing_maps or item.get("segment_recipe") != perception_models.SEGMENT_RECIPE
+                                         or (not i and not (work / "classes.json").is_file()))
+            need_depth = depth and missing_maps
+            need_people = "people" in features and item.get("people") is None
+            need_ocr = ocr and (item.get("words") is None or item.get("ocr_recipe") != recipe)
+            if need_seg or need_depth or need_people or need_ocr:
                 image = Image.frombytes("RGB", (w, h), pixels)
-                if item.get("rgb_sha256") != sha:
-                    item = dict(index=i, time_s=round(i/fps, 6), rgb_sha256=sha)
-                    seg = pool.submit(_features, image) if "segmentation" in features else None
-                    depth = pool.submit(perception_models.depth, image) if "depth" in features else None
-                    people = pool.submit(_detect, image) if "people" in features else None
-                    if "ocr" in features:
-                        item["words"] = _ocr(image)
-                    maps = {}
-                    if seg is not None:
-                        sem, inst, item["instances"], labels = seg.result()
-                        if not i:
-                            write_json(work / "classes.json", labels)
-                        maps.update(semantic=sem.astype("uint8"), instances=inst.astype("uint8"))
-                    if depth is not None:
-                        maps["depth"] = depth.result().astype("<f4")
-                    if people is not None:
-                        item["people"] = people.result()
-                    if maps:
-                        with tempfile.NamedTemporaryFile(dir=work, delete=False) as out:
-                            np.savez(out, **maps)
-                        os.replace(out.name, path)
-                else:
-                    item["words"] = _ocr(image)
+                seg_job = pool.submit(_features, image) if need_seg else None
+                depth_job = pool.submit(perception_models.depth, image) if need_depth else None
+                people_job = pool.submit(_detect, image) if need_people else None
+                if need_ocr:
+                    item["words"], item["ocr_engine"] = video_ocr.read(image, pool, _ocr, model_dir)
+                    item["ocr_recipe"] = recipe
+                maps = {}
+                if seg_job is not None:
+                    sem, inst, item["instances"], labels = seg_job.result()
+                    if not i:
+                        write_json(work / "classes.json", labels)
+                    item["segment_recipe"] = perception_models.SEGMENT_RECIPE
+                    maps.update(semantic=sem.astype("uint8"), instances=inst.astype("uint8"))
+                    if depth and not need_depth:
+                        # A new segmentation recipe invalidates only the masks in this shared NPZ.
+                        with np.load(path, allow_pickle=False) as stored:
+                            maps["depth"] = stored["depth"]
+                if depth_job is not None:
+                    maps["depth"] = depth_job.result().astype("<f4")
+                if people_job is not None:
+                    item["people"] = people_job.result()
+                if maps:
+                    with tempfile.NamedTemporaryFile(dir=work, delete=False) as out:
+                        np.savez(out, **maps)
+                    os.replace(out.name, path)
                 write_json(record, item)
             count = i + 1
             progress(count, max(count, estimate))

@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 from PIL import Image
 
-from game_edit import frame_annotations as labels, hud_glyph_edit
+from game_edit import data_engine, frame_annotations as labels, hud_glyph_edit
 from game_edit.catalog import Catalog, RevisionConflict
 
 
@@ -147,10 +147,12 @@ class FrameAnnotationTests(unittest.TestCase):
         fields = [{"key":"minimap","status":"observed","evidence_type":"icon"},
                   {"key":"ammo_clip","status":"unreadable","evidence_type":"text",
                    "field_type":"number","raw_text":"18","bbox_xyxy":[51,43,62,51]}]
-        response = [{"index":0,"status":"wrong_owner"}]
+        response = [{"index":0,"status":"wrong_owner", "claim":labels.audit.claim(fields[1])}]
         with patch.object(labels.audit,"verify_claims",return_value=response) as verify:
-            checks = labels._check_numbers(Image.new("RGB",(100,60)),fields,"gameplay",None)
-        self.assertEqual(checks,[{"index":1,"status":"wrong_owner"}])
+            reviewer = data_engine.NumericReview(Image.new("RGB",(100,60)), "gameplay", mode="full",
+                                                 review="gemini-test", recheck="gemini-test", signature="test")
+            checks = reviewer.run(fields)
+        self.assertEqual(checks,[{**response[0], "index":1, "route":"full"}])
         self.assertEqual(verify.call_args.args[1][0]["status"],"observed")
         self.assertEqual(fields[1]["status"],"unreadable")
 

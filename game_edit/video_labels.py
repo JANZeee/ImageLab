@@ -53,25 +53,35 @@ def _neighbors(rows, index, radius):
     return [rows[i] for i in range(max(0, index-radius), min(len(rows), index+radius+1)) if i != index]
 
 
-def _supported(word, nearby):
+def _eligible(word):
     text, box = word["text"], word["bbox_xyxy"]
     x, y, r, b = box
-    if not any(c.isalnum() for c in text) or b-y < 8 or r-x < 4:
+    return (not word.get("review_reason") and any(c.isalnum() for c in text)
+            and b-y >= 8 and r-x >= 4)
+
+
+def _supported(word, nearby):
+    if not _eligible(word):
         return False
+    text, box = word["text"], word["bbox_xyxy"]
+    x, y, r, b = box
+    numeric = any(c.isdigit() for c in text)
     # Use the observed box on this frame. A matching string on a nearby frame
     # is supporting evidence only, never a source for missing or changed text.
     votes = 0
     for row in nearby:
         for other in row["words"] or ():
-            if text != other["text"]:
+            if text != other["text"] or not _eligible(other):
                 continue
             a, c, u, v = other["bbox_xyxy"]
             if (_iou(box, other["bbox_xyxy"]) >= .3 or
-                    (len(text) >= 2 and abs(x+r-a-u) <= 2*(b-y) and abs(y+b-c-v) <= 3*(b-y))):
+                    (not numeric and len(text) >= 2 and abs(x+r-a-u) <= 2*(b-y) and abs(y+b-c-v) <= 3*(b-y))):
                 votes += 1
                 break
     if len(text) == 1:
         return votes >= 3 and text.isdigit()
+    if numeric and any(c.isalpha() for c in text) and b-y < 12:
+        return votes >= 2
     return votes >= 1
 
 

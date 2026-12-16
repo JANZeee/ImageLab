@@ -23,6 +23,15 @@ MODEL = "stable-diffusion-v1-5-pruned-emaonly-Q4_0"
 SIZE = "768x512"
 STEPS = 20
 SAMPLER = "dpm++2m"
+# With this Q4_0 checkpoint an empty negative branch can collapse a detailed
+# scene into solid shapes. Keep conditioning separate from the user's prompt.
+_SCENE_NEGATIVE = "color blocks, abstract, blurry, low detail, unfinished, empty, blank, flat colors"
+_STYLIZED_NEGATIVE = "blurry, unfinished, compression artifacts"
+_FLAT_STYLES = (
+    "abstract", "minimalist", "flat color", "flat design", "flat art", "flat shading",
+    "color block", "pixel art", "empty", "blank", "low detail", "抽象", "极简", "扁平",
+    "色块", "纯色", "像素风", "像素画", "空白", "低细节",
+)
 RUNTIME = "95bb623"
 RUNTIME_SHA = "0cd1da6fd75e941f0b7475a626b6dbd194a43f8509fee5faed23fc6faba4c21d"
 RUNTIME_URL = ("https://github.com/leejet/stable-diffusion.cpp/releases/download/"
@@ -146,10 +155,12 @@ def generate(prompt: str, *, seed: int) -> bytes:
         with tempfile.TemporaryDirectory(prefix="ril-scene-") as directory:
             work = Path(directory)
             (work / "prompt.txt").write_text(prompt, encoding="utf-8")
+            intent = prompt.casefold()
+            negative = _STYLIZED_NEGATIVE if any(s in intent for s in _FLAT_STYLES) else _SCENE_NEGATIVE
             output = work / "scene.png"
             command = [
                 str(root / f"sdcpp-{RUNTIME}" / "sd-cli.exe"), "-m", str(root / (MODEL + ".gguf")),
-                "--prompt-file", str(work / "prompt.txt"), "-o", str(output),
+                "--prompt-file", str(work / "prompt.txt"), "--negative-prompt", negative, "-o", str(output),
                 "-W", "768", "-H", "512", "--steps", str(STEPS), "--cfg-scale", "7",
                 "--sampling-method", SAMPLER, "-s", str(seed),
             ]

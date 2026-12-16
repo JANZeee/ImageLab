@@ -14,6 +14,7 @@ from .workflow import write_json
 CLASSES = {"people": ["person"], "players": ["player"], "pedestrians": ["pedestrian"],
            "vehicles": ["vehicle"], "people_vehicles": ["person", "vehicle"], "none": []}
 ENGINES = ("windows", "ppocr", "vlm")
+HUD_REVIEW = ("adaptive", "limited", "full")
 MODEL_FILES = ("onnx/det_medium.onnx", "onnx/ppocr_rec_batch_en.onnx", "en_dict.txt")
 INITIAL_POLICY = "initial-annotation-policy.json"
 PROMPT_LIMIT = 2000
@@ -70,6 +71,11 @@ def _load(path, *, task=False, source=None):
             or data.get("ocr_engine") not in ENGINES or not isinstance(data.get("revision"), str)):
         raise ValueError("标注设置损坏，请检查本机配置。")
     config = {k: data[k] for k in ("targets", "ocr_engine", "revision")}
+    # Keep old frozen policies byte-for-byte comparable with published reports.
+    if "hud_review" in data:
+        if data["hud_review"] not in HUD_REVIEW:
+            raise ValueError("HUD 复核设置无效。")
+        config["hud_review"] = data["hud_review"]
     if task and "annotation_request" in data:
         config["annotation_request"] = validate_annotation_request(data["annotation_request"])
     if source is not None and (data.get("case_id") != source["id"]
@@ -80,7 +86,8 @@ def _load(path, *, task=False, source=None):
 
 
 def _validate(data):
-    if (not isinstance(data, dict) or set(data) != {"targets","ocr_engine","revision"}
+    if (not isinstance(data, dict) or set(data) - {"hud_review"} != {"targets","ocr_engine","revision"}
+            or data.get("hud_review", "adaptive") not in HUD_REVIEW
             or not isinstance(data["targets"], str) or data["targets"] not in CLASSES
             or data["ocr_engine"] not in available() or not isinstance(data["revision"], str)):
         raise ValueError("请选择可用的目标类别和 OCR 引擎。")
@@ -92,7 +99,7 @@ def defaults():
     except FileNotFoundError:
         # An explicitly installed local model must never fall back to paid calls on failure.
         stored = {"targets":"people", "ocr_engine":"ppocr" if model_dir() else "vlm", "revision":"initial"}
-    return {**stored, "available_ocr":available()}
+    return {"hud_review": "adaptive", **stored, "available_ocr":available()}
 
 
 def save_defaults(data):
@@ -101,9 +108,11 @@ def save_defaults(data):
     directory.mkdir(parents=True, exist_ok=True)
     try:
         with _render_lock(directory / "annotation-defaults.lock"):
-            if data["revision"] != defaults()["revision"]:
+            current = defaults()
+            if data["revision"] != current["revision"]:
                 raise SettingsConflict("标注设置已更新，请刷新。")
-            write_json(directory / "annotation-defaults.json", {**data,"revision":uuid4().hex})
+            write_json(directory / "annotation-defaults.json", {
+                "hud_review":current["hud_review"], **data, "revision":uuid4().hex})
     except RevisionConflict:
         raise SettingsConflict("标注设置正在更新，请稍后重试。") from None
     return defaults()
@@ -134,7 +143,7 @@ def stage_initial_policy(bundle, record, request):
     config = defaults()
     write_json(bundle / INITIAL_POLICY, {
         "case_id": record["id"], "after_sha256": record["after_sha256"],
-        "targets": config["targets"], "ocr_engine": config["ocr_engine"],
+        "targets": config["targets"], "ocr_engine": config["ocr_engine"], "hud_review": config["hud_review"],
         "annotation_request": request, "revision": uuid4().hex,
     })
 
@@ -222,6 +231,8 @@ def save_task(catalog, pair, data):
         if fields["revision"] != current["revision"]:
             raise RevisionConflict("任务的标注规则已变化，请刷新。")
         config = {**fields, "revision":uuid4().hex}
+        if "hud_review" in current:
+            config.setdefault("hud_review", current["hud_review"])
         # Updating only the OCR engine or class preset must preserve a custom request.
         request = request or current.get("annotation_request")
         if request and request["mode"] != "preset":

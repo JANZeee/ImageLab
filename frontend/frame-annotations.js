@@ -47,6 +47,17 @@ FrameI18n.add({
   "自动标注":"Automatic annotations", "正在自动标注…":"Annotating automatically…", "标注已完成":"Annotations ready",
   "部分标注待复核":"Annotations need review", "OCR 词框":"OCR word boxes", "HUD 数字":"HUD numbers",
   "自动标注未完成":"Automatic annotation failed",
+  "复核记录与疑难项":"Review log and flagged fields",
+  "复用结果":"Reused checks", "审查字段":"Reviewed fields", "独立复查字段":"Rechecked fields",
+  "批次":"Batches", "其中升级复查":"Escalated from review",
+  "复用同图或上版的核验记录。升级复查的字段同时计入审查与独立复查。":
+    "Checks may be reused from this image or its parent. Escalated fields count in both review and recheck.",
+  "因上限暂缓":"Deferred by limit",
+  "如需继续，请在任务标注规则中选择完整复查并重标。":
+    "To continue, choose Full under Task labels and relabel the task.",
+  "归属不符":"Wrong field or owner", "读数未确认":"Reading unconfirmed", "归属不确定":"Owner uncertain",
+  "尚未核验":"Not yet verified", "证据冲突":"Conflicting evidence", "复查不可用":"Recheck unavailable",
+  "点击字段可在成图中定位。":"Select a field to find it on the result image.",
   "更新人物框":"Update player boxes",
   "Player 框":"Player boxes", "下载图片和标注":"Download image and annotations", "重试自动标注":"Retry annotations",
   "框已核对":"Box verified", "人物覆盖待复核，暂缓 YOLO 导出。":"Review player coverage before using a YOLO export.",
@@ -169,6 +180,33 @@ function acceptancePanel(a) {
       ${a.geometry_updates?`<br><span>标签框已收紧</span> ${Number(a.geometry_updates)}`:""}</p></details>`;
 }
 
+function dataEnginePanel(receipt, c) {
+  if (!receipt || !Object.hasOwn(hudReviewModes, receipt.mode)) return "";
+  const flagged = Array.isArray(receipt.hard_examples) ? receipt.hard_examples : [];
+  const count = key => Number.isSafeInteger(receipt[key]) && receipt[key] >= 0 ? receipt[key] : 0;
+  const reasons = {wrong_owner:"归属不符", unconfirmed_reading:"读数未确认", uncertain:"归属不确定",
+    budget:"因上限暂缓", unverified:"尚未核验", conflict:"证据冲突", unavailable:"复查不可用"};
+  const list = flagged.map((row, i) => {
+    const name = [row.key, row.raw_text, row.owner].filter(x => x != null && x !== "").join(" · ");
+    const label = `<span data-i18n-skip>${h(name || "—")}</span>`;
+    return `<li>${inFrame(row.bbox_xyxy, c.width, c.height)
+      ? `<button type="button" class="text-btn" data-engine-row="${i}">${label}</button>` : label}
+      <span class="target-warning">${h(Object.hasOwn(reasons,row.reason) ? reasons[row.reason] : reasons.unverified)}</span></li>`;
+  }).join("");
+  return `<details class="discovery-panel hud-evidence" data-engine-review>
+    <summary><span>HUD 数字复核</span> · <span>${h(hudReviewModes[receipt.mode])}</span>
+      · <span class="${flagged.length ? "target-warning" : "fine"}"><span>待复核</span> ${flagged.length}/${count("total")}</span></summary>
+    <p class="fine">Data Engine · <span>复核记录与疑难项</span></p>
+    <div class="target-stats"><span><span>复用结果</span> <b>${count("reused")}</b></span>
+      <span><span>审查字段</span> <b>${count("standard")}</b> · <span>批次</span> ${count("standard_batches")}</span>
+      <span><span>独立复查字段</span> <b>${count("full")}</b> · <span>批次</span> ${count("full_batches")}</span>
+      <span><span>其中升级复查</span> ${count("escalated")}</span></div>
+    <p class="fine">复用同图或上版的核验记录。升级复查的字段同时计入审查与独立复查。</p>
+    ${count("pending") ? `<p class="target-warning"><span>因上限暂缓</span> ${count("pending")} · <span>如需继续，请在任务标注规则中选择完整复查并重标。</span></p>` : ""}
+    ${list ? `<p class="fine">点击字段可在成图中定位。</p><ul class="discovery-text-list">${list}</ul>` : ""}
+  </details>`;
+}
+
 function frameAnnotationPanel(c) {
   if (!state.config.frame_annotations_available || !c?.after_sha256) return "";
   return `<details class="inspector-fold" data-frame-annotations hidden open>
@@ -236,19 +274,21 @@ async function bindFrameAnnotations(c) {
     bindAnnotationRequest(area);
     const mode = $("[name=annotation_mode]",area), prompt = $("[name=annotation_prompt]",area);
     const engine = $("[data-ocr-engine]",area), targets = $("[data-targets]",area);
+    const review = $("[data-hud-review]",area);
     const button = $("[data-apply-label-policy]",area), error = $("[role=alert]",area);
     const sync = () => {
       $("[data-local-note]",area).hidden = engine.value === "vlm";
+      showHudReviewNote(area, review.value);
       button.disabled = !policy.available_ocr.includes(engine.value);
     };
-    engine.onchange = sync;
+    engine.onchange = review.onchange = sync;
     sync();
     button.onclick = async () => {
-      button.disabled = targets.disabled = engine.disabled = mode.disabled = prompt.disabled = true;
+      button.disabled = targets.disabled = engine.disabled = mode.disabled = prompt.disabled = review.disabled = true;
       error.hidden = true;
       try {
         await post(route+"/policy", {case_id:c.id, after_sha256:c.after_sha256, revision:policy.revision,
-          targets:targets.value,ocr_engine:engine.value, annotation_request:readAnnotationRequest(area)});
+          targets:targets.value,ocr_engine:engine.value, ...hudReviewUpdate(area,policy), annotation_request:readAnnotationRequest(area)});
         if (!panel.isConnected) return;
         clearBoxes("正在自动标注…");
         renderOverlay();
@@ -256,7 +296,7 @@ async function bindFrameAnnotations(c) {
       } catch (err) {
         error.textContent = err.message;
         error.hidden = false;
-        targets.disabled = engine.disabled = mode.disabled = false;
+        targets.disabled = engine.disabled = mode.disabled = review.disabled = false;
         mode.onchange();
         sync();
       }
@@ -338,7 +378,9 @@ async function bindFrameAnnotations(c) {
       <small>${row.supported ? "框已核对" : "待复核"} <code>${h(row.box?.join(", ") || "")}</code></small>
       <p class="fine" data-i18n-skip>${h(row.evidence || "")}</p></li>` : "").join("");
     c.reviewedPlayers = report.players?.error ? [] : supported;
-    const review = discovery?.error || c.sceneTexts.some(row=>row.status!=="supported") || targets?.review_reasons?.length;
+    const receipt = report.ocr?.data_engine;
+    const review = discovery?.error || c.sceneTexts.some(row=>row.status!=="supported") ||
+      targets?.review_reasons?.length || receipt?.hard_examples?.length;
     const textOnlyFailure = discovery?.unresolved_ids?.length && discovery.unresolved_ids.every(id => /^t\d+$/.test(id));
     setStatus(targetFailure ? (textOnlyFailure ? "文字复核未完成" : "目标识别未完成")
       : report.status === "ready" && !review ? "标注已完成" : "部分标注待复核",
@@ -351,6 +393,7 @@ async function bindFrameAnnotations(c) {
          ? '<label class="proposal-toggle"><input type="checkbox" data-show-proposals><span>显示编辑候选框</span></label>' : ""}
       ${editCandidates || c.pendingTargets.length ? '<p class="fine">橙色虚线为本版候选框，未经复核。</p>' : ""}
       <p class="fine"><span>OCR 词框</span> ${c.textBoxes.length}${ocrModel ? ` (<span data-i18n-skip>${h(ocrModel)}</span>)` : ""} · <span>HUD 数字</span> ${verified.length}/${numeric.length}${targets ? "" : ` · <span>${layout ? "人物框" : "Player 框"}</span> ${supported.length}/${players.length}`}</p>
+      ${dataEnginePanel(receipt,c)}
       ${hasGeometry ? (report.ocr?.unresolved_words?.length ? `<p class="fine"><span>局部复读待确认</span> · ${report.ocr.unresolved_words.length}</p>` : "") : '<p class="fine">旧文字框尚未经过局部像素复读。</p>'}
       <a class="btn secondary" download href="${h(packUrl(route+"/export.zip?"+query))}">${icon("download")}<span>下载图片和标注</span></a>
       ${layout ? frameLayoutPanel(report.players, supported) : ""}
@@ -362,6 +405,14 @@ async function bindFrameAnnotations(c) {
       <ul class="pubg-evidence">${list(true)}</ul>
       ${rows.some(row => !row.supported) ? `<details><summary>待复核的候选框</summary><ul class="pubg-evidence">${list(false)}</ul></details>` : ""}`;
     bindOptions();
+    for (const button of output.querySelectorAll("[data-engine-row]")) {
+      button.onclick = () => {
+        const row = receipt.hard_examples[Number(button.dataset.engineRow)];
+        frameLabelFocus = {id:c.id, sha:c.after_sha256, bbox_xyxy:row.bbox_xyxy, label:row.raw_text || row.key, layer:"ocr"};
+        state.mode = "after";
+        bindViewer();
+      };
+    }
     const scene = $("[data-scene-text]",output);
     if (scene) scene.onclick = () => {
       c.showSceneText = !c.showSceneText;

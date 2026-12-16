@@ -25,9 +25,43 @@ function workbench(annotation, reading) {
     },
     renderOverlay() {}, h: text => String(text), icon: () => "", hudPanel: c => "Speed " + c.hud_readings.fields[0].raw_text,
   });
+  vm.runInContext(readFileSync(join(__dirname,"../../frontend/annotation-options.js"),"utf8"), ui);
   vm.runInContext(source, ui);
   return {ui, hud, requests, output};
 }
+
+test("HUD review uses the current frame, shows budget holds and safely locates flagged readings", async () => {
+  const receipt = {mode:"limited", total:21, reused:2, standard:7, escalated:2, full:13, pending:1,
+    standard_batches:1, full_batches:2, hard_examples:[
+      {index:20,key:"lap", owner:"<img>",raw_text:"3/4",bbox_xyxy:[3,1,21,19],reason:"budget"},
+      {index:1,key:"speed",owner:"car",raw_text:"92",bbox_xyxy:[30,10,85,17],reason:"wrong_owner"}
+    ]};
+  const {ui, output} = workbench({case_id:frame.id,image_sha256:frame.after_sha256,status:"ready",
+    ocr:{word_geometry:"local",data_engine:receipt}});
+  const button = {dataset:{engineRow:"0"}};
+  output.querySelectorAll = sel => sel==="[data-engine-row]" ? [button] : [];
+  ui.h = value => String(value).replaceAll("<","&lt;");
+  ui.state = {mode:"compare"};
+  let views = 0;
+  ui.bindViewer = () => views++;
+  assert.equal(ui.dataEnginePanel(undefined,frame),"");
+  await ui.bindFrameAnnotations({...frame});
+  assert.match(output.innerHTML,/<details[^>]*data-engine-review>/);
+  assert.match(output.innerHTML,/限制复查/);
+  assert.match(output.innerHTML,/2\/21/);
+  assert.match(output.innerHTML,/因上限暂缓<\/span> 1/);
+  assert.match(output.innerHTML,/归属不符/);
+  assert.match(output.innerHTML,/&lt;img>/);
+  assert.doesNotMatch(output.innerHTML,/<img>|data-engine-row="1"/);
+  button.onclick();
+  assert.equal(ui.state.mode,"after");
+  assert.equal(views,1);
+  const focus = vm.runInContext("frameLabelFocus",ui);
+  assert.equal(focus.sha,frame.after_sha256);
+  assert.equal(focus.bbox_xyxy,receipt.hard_examples[0].bbox_xyxy);
+  assert.equal(focus.label,"3/4");
+  assert.equal(focus.layer,"ocr");
+});
 
 test("an automatic result adds OCR boxes and refreshes the new version's HUD panel", async () => {
   const saved = {case_id:frame.id, image_sha256:frame.after_sha256, fields:[{raw_text:"64"}]};

@@ -41,17 +41,21 @@ test("new tasks default to auto and a switched-off custom prompt never leaks to 
   for (prompt.value of ["   ", "x".repeat(2001)]) assert.throws(()=>ui.readAnnotationRequest(area), /2000/);
 });
 
-test("options expose all six task scopes and only the enabled OCR engines", () => {
-  const html = setup().annotationOptions(first);
-  assert.equal((html.match(/<select/g)||[]).length, 2);
-  assert.equal((html.match(/<option/g)||[]).length, 8);
+test("options expose six task scopes, enabled OCR engines and three HUD review policies", () => {
+  const ui = setup();
+  const html = ui.annotationOptions(first);
+  assert.equal((html.match(/<select/g)||[]).length, 3);
+  assert.equal((html.match(/<option/g)||[]).length, 11);
   assert.match(html,/data-targets/);
   assert.match(html,/data-ocr-engine/);
-  for (const value of ["people","players","pedestrians","vehicles","people_vehicles","none","ppocr","vlm"])
+  assert.match(html,/data-hud-review/);
+  for (const value of ["people","players","pedestrians","vehicles","people_vehicles","none","ppocr","vlm","full","limited","adaptive"])
     assert.ok(html.includes(`value="${value}"`));
   assert.doesNotMatch(html,/value="windows"/);
   assert.match(html,/value="people" selected/);
   assert.match(html,/value="ppocr" selected/);
+  assert.match(html,/value="full" selected/);
+  assert.match(ui.annotationOptions({...first,hud_review:"adaptive"}), /value="adaptive" selected/);
 });
 
 test("an unavailable local engine remains visible without a silent switch to paid OCR", () => {
@@ -65,6 +69,32 @@ test("an unavailable local engine remains visible without a silent switch to pai
 function node(id) {
   return {id:id.replace(/^#/, ""),isConnected:true,dataset:{},setAttribute(k,v){this[k]=v;}};
 }
+
+test("saving a HUD-only change sends the policy and explains the limited budget", async () => {
+  const panel = node("api-annotations"), nodes = {}, saved = [];
+  const find = key => nodes[key] ??= node(key);
+  const ui = setup({$:find,api:async (url, options) => {
+    if (!options.body) return {...first,hud_review:"adaptive"};
+    saved.push(JSON.parse(options.body));
+    return {...first,...saved[0],revision:"updated"};
+  }});
+  const mode = find("[data-hud-review]"), save = find("#api-annotations-save");
+  find("[data-targets]").value = first.targets;
+  find("[data-ocr-engine]").value = first.ocr_engine;
+  mode.value = "adaptive";
+  await ui.bindAnnotationSettings(panel,()=>{})();
+  assert.ok(save.disabled);
+  mode.value = "limited";
+  panel.onchange();
+  assert.ok(!save.disabled);
+  assert.match(find("[data-hud-review-help]").textContent,/2 批.*8 项.*其他模型/);
+  await panel.onclick({target:{closest:()=>save}});
+  assert.deepEqual(saved,[{targets:"people",ocr_engine:"ppocr",hud_review:"limited",revision:"one"}]);
+  assert.ok(save.disabled && !mode.disabled);
+  mode.value = "full";
+  assert.equal(ui.hudReviewUpdate(panel, {hud_review:"limited"}).hud_review,"full");
+  assert.equal(ui.hudReviewUpdate(panel, first).hud_review,undefined);
+});
 
 test("defaults are lazy, keep both drafts through tab changes and send no provider keys", async () => {
   const settings = {value:"draft-key"}, tabs = [node("show-connections"),node("show-annotations"),node("show-usage")];

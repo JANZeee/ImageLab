@@ -90,6 +90,23 @@ class PointRemovalTests(unittest.TestCase):
                 propose(self.catalog, {**self.req, "instruction": ["backpack"]})
             self.assertEqual(segment.call_count, 1)
 
+    def test_optional_contact_shadow_is_in_preview_and_never_reapplied_on_confirm(self):
+        refined = ImageChops.subtract(self.shadow, self.body)
+        refined.paste(255, (17, 17, 20, 19))
+        with patch("game_edit.point_removal.refine_contact_shadow", return_value=refined) as refine:
+            proposal = self.preview()
+            self.assertEqual(proposal["contact_shadow_added_pixels"], 6)
+            combined = ImageChops.lighter(self.body, refined)
+            cases = [(combined, True, False), (self.body, False, False),
+                     (ImageChops.lighter(self.body, self.shadow), True, True)]
+            for mask, include, adjusted in cases:
+                saved = self.confirm(proposal, mask, include)
+                self.assertEqual(saved["pixel_checks"]["allowed_pixels"], mask.histogram()[255])
+                self.assertEqual(saved["pixel_checks"]["outside_changed_pixels"], 0)
+                receipt = saved["removal"]["geometry"]["point_selection"]
+                self.assertEqual(receipt["adjusted"], adjusted)
+            refine.assert_called_once()
+
     def test_confirm_uses_edited_mask_and_detects_changes_independent_of_client(self):
         p = self.preview()
         for selection, include, edited in (

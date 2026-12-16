@@ -393,7 +393,7 @@ def _build(catalog, pair, folder, sha):
                 from . import point_segmenter
                 recipe = [survey, point_segmenter.MODEL_SHA256, game_segmentation.VERSION]
             else:
-                recipe = [models.PANOPTIC, models.CLASSES]
+                recipe = [models.PANOPTIC, models.CLASSES, models.SEGMENT_RECIPE]
             segment_key = digest(_json([source, recipe]))
             cached = _load_step(segment_step, segment_key, usable.shape, ("semantic", "instances"))
             if cached is not None:
@@ -463,6 +463,8 @@ def _build(catalog, pair, folder, sha):
     files["labels.json"] = _json(labels)
     model_info = {kind: {"model": spec[0], "revision": spec[1], "weight_sha256": spec[-1]}
                   for kind, spec in (("depth", models.DEPTH), ("segmentation", models.PANOPTIC))}
+    if not grounded:
+        model_info["segmentation"]["postprocess"] = models.SEGMENT_RECIPE
     generation = case.get("generation") or {}
     manifest = {"schema": SCHEMA, "schema_version": 1, "case_id": cid, "after_sha256": sha,
         "hud_readings_sha256": _hud_signature(labels["hud_readings"]),

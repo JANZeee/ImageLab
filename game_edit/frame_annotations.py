@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image, ImageChops, ImageDraw
 
-from . import acceptance, annotation_discovery, annotation_policy, annotation_targets
+from . import acceptance, annotation_discovery, annotation_policy, annotation_targets, data_engine
 from . import agent_settings, cs2_page_audit as audit, hud_annotations, hud_reader, settings_store, people_plan
 from .catalog import RevisionConflict, digest, visible_image_key
 from .gemini_people import _pixel_box, displayed_frame
@@ -96,7 +96,7 @@ def workspace_report(catalog,cid,sha):
 
 
 def apply_policy(catalog, data):
-    if set(data) - {"annotation_request"} != {"case_id","after_sha256","targets","ocr_engine","revision"}:
+    if set(data) - {"annotation_request", "hud_review"} != {"case_id","after_sha256","targets","ocr_engine","revision"}:
         raise ValueError("请提供目标类别、OCR 引擎与版本信息。")
     pair, _, _ = _source(catalog,data["case_id"],data["after_sha256"])
     root = annotation_policy.root_case(catalog,pair).data["id"]
@@ -122,7 +122,7 @@ def apply_policy(catalog, data):
             _source(catalog,version,sha)
             ready.append((version,sha))
     config = annotation_policy.save_task(catalog,pair,{k:data[k] for k in
-        ("targets","ocr_engine","revision","annotation_request") if k in data})
+        ("targets","ocr_engine","revision","annotation_request","hud_review") if k in data})
     for version,sha in ready:
         enqueue(catalog,version,sha,retry=True)
     return {"policy":config, "queued":len(ready)}
@@ -177,7 +177,7 @@ HUD_INSTANCES = audit.obj(items={"type":"array", "items":audit.obj(
     literal=audit.STRING, box={"type":"array", "items":{"type":"integer"}, "minItems":4, "maxItems":4})})
 
 
-def _discover_numbers(image, subtype, supported):
+def _discover_numbers(image, subtype, supported, *, model=None):
     """Use a single image per localization request so coordinates have exactly one origin."""
     prompt = ("Inspect the screenshot for numeric UI that the first pass missed or mislabeled. "
               "Return the tight glyph bbox [top,left,bottom,right] in 0..1000 relative to the whole supplied image. "
@@ -191,7 +191,7 @@ def _discover_numbers(image, subtype, supported):
               "those specific occurrences. Frame dimensions and page context: ")
     parts = [{"type":"text","text":prompt+json.dumps([image.size,subtype,supported],ensure_ascii=False)},
              audit.image_part(image,1800)]
-    answer = hud_reader._ask(gemini_key(),vision_model("recheck"),parts,HUD_INSTANCES)
+    answer = hud_reader._ask(gemini_key(), model or vision_model("recheck"), parts, HUD_INSTANCES)
     items = answer.get("items") if isinstance(answer,dict) else None
     if not isinstance(items,list):
         raise ValueError("HUD 区域审查缺少字段列表。")
@@ -215,7 +215,7 @@ def _discover_numbers(image, subtype, supported):
     return found
 
 
-def _ocr(catalog, pair, image):
+def _ocr(catalog, pair, image, *, routing, transcript):
     record = {"recipe": OCR_RECIPE, "hud": None, "numeric_checks": []}
     try:
         request = {"case_id": pair.data["id"], "after_sha256": pair.data["after_sha256"]}
@@ -233,20 +233,39 @@ def _ocr(catalog, pair, image):
         checkpoint()
         gen = pair.data.get("generation") or {}
         subtype = (gen.get("page_plan") or {}).get("page_subtype") or reading.get("screen_type") or "unclassified"
+        local_words = ()
+        if transcript is not None:
+            _, local = transcript.result()
+            if not local.get("error"):
+                local_words = local["words"]
+        reviewer = data_engine.NumericReview(image, subtype, words=local_words, **routing)
         existing = audit.saved(catalog, pair.data)
-        checks = _check_numbers(image, reading["fields"], subtype, existing)
+        checks = reviewer.run(reading["fields"], existing)
         confirmed = [c["claim"] for c in checks if c["status"] == "supported"]
         checkpoint()
         try:
-            extra = _discover_numbers(image, subtype, confirmed)
+            # A blind judge independently reads the proposed crop. It never
+            # receives the proposed value, even when both use the same model.
+            locator = reviewer.review if reviewer.light else reviewer.recheck
+            extra_recipe = audit.fingerprint([data_engine.VERSION, routing["sha"], subtype, locator, confirmed])
+            proposed = _read_branch(
+                routing["cache"].parent, "supplemental-digits", extra_recipe,
+                lambda: {"fields": _discover_numbers(image, subtype, confirmed, model=locator)})
+            if proposed.get("error"):
+                raise ValueError("Missing supplemental HUD evidence")
+            extra = proposed["fields"]
             checkpoint()
             offset = len(reading["fields"])
-            extra_checks = _check_numbers(image, extra, subtype, None)
+            extra_checks = reviewer.run(extra, extra=True)
             reading["fields"].extend(extra)
             checks.extend({**c, "index":offset+c["index"]} for c in extra_checks)
         except (ValueError, OSError, RuntimeError):
             record["error"] = "局部 HUD 语义复核未完成，可对原图重试。"
         record["numeric_checks"] = checks
+        if reviewer.failed:
+            record["error"] = "部分数字归属复核失败，请重试自动标注。"
+        record["data_engine"] = reviewer.receipt(checks, reading["fields"])
+        record["data_engine"]["discovery_role"] = "review" if reviewer.light else "recheck"
         supported = [c for c in checks if c["status"] == "supported"]
         occurrences = Counter(tuple(c["claim"][3]) for c in supported)
         record["verified_hud_numbers"] = [
@@ -257,6 +276,8 @@ def _ocr(catalog, pair, image):
     except (ValueError, OSError, RuntimeError):
         LOG.warning("Automatic HUD annotation incomplete for %s", pair.data["id"])
         record["error"] = "HUD 语义或数字归属尚未完成，可对原图重试。"
+        record["data_engine"] = {"version": data_engine.VERSION, "mode": routing["mode"],
+                                 "status": "unavailable", "hard_examples": []}
     return record
 
 
@@ -352,19 +373,6 @@ def _ground_words(image, proposals, model):
     if failed_batches:
         result["error"] = "部分文字框尚未完成局部复读，可重试。"
     return result
-
-
-def _check_numbers(image, fields, subtype, existing):
-    checks = list(existing.get("numeric_checks", [])) if existing else []
-    seen = {c["index"] for c in checks}
-    candidates = [({**f, "status": "observed"} if f.get("status") == "unreadable" and
-                   f.get("evidence_type") == "text" and f.get("field_type") in {"number", "ratio", "timer"} else f)
-                  for f in fields]
-    pending = [(i, f) for i, f in audit.numeric_rows(candidates, image.size) if i not in seen]
-    if pending:
-        read = audit.verify_claims(image, [f for _, f in pending], subtype, vision_model("recheck"), gemini_key())
-        checks.extend({**c, "index": pending[c["index"]][0]} for c in read)
-    return sorted(checks, key=lambda c: c["index"])
 
 
 PLAYER_RESULT = audit.obj(items={"type": "array", "items": audit.obj(
@@ -656,9 +664,12 @@ def process(catalog, cid, sha):
         settings = settings_store.read()
         request = config.get("annotation_request") or {}
         discover = request.get("mode") in ("auto", "custom")
-        previous = previous_discovery = None
+        previous = previous_discovery = parent_report = None
         if parent:
             prior = status(catalog,*parent)
+            if (prior.get("status") == "ready" and prior.get("annotation_policy") == config
+                    and prior.get("image_size") == list(image.size)):
+                parent_report = prior
             if prior.get("previous_status", prior.get("status")) in ("ready","partial"):
                 previous = prior.get("targets")
                 if previous and (previous.get("case_id"),previous.get("image_sha256")) != parent:
@@ -690,6 +701,32 @@ def process(catalog, cid, sha):
                 return model, _read_branch(folder, "word-geometry", WORD_GEOMETRY+"/"+model,
                                            lambda: _ground_words(image, proposals["words"], model))
 
+        def read_hud(transcript):
+            with agent_settings.runtime_snapshot(settings):
+                # Only new tasks opt into adaptive routing by default. Frozen legacy
+                # tasks must retain their independent recheck behavior.
+                mode = config.get("hud_review", "full")
+                review, recheck = vision_model("review"), vision_model("recheck")
+                use_local = mode != "full" and engine == "ppocr"
+                word_recipe = annotation_policy.local_recipe(engine) if use_local else engine
+                if use_local and annotation_policy.is_cs2(catalog, pair):
+                    word_recipe += "/cs2-counters-v1"
+                sig = data_engine.signature(mode, review, recheck, word_recipe)
+                recipe = OCR_RECIPE + "/" + sig
+
+                def compute():
+                    parent_image = None
+                    if mode != "full" and parent_report:
+                        parent_image = displayed_frame(pair.asset("before").read_bytes())
+                    routing = dict(mode=mode, review=review, recheck=recheck, signature=sig,
+                                   parent_image=parent_image, parent_report=parent_report,
+                                   cache=folder / "numeric-review", sha=sha)
+                    result = _ocr(catalog, pair, image.copy(), routing=routing,
+                                  transcript=transcript if use_local else None)
+                    return {**result, "recipe": recipe}
+
+                return _read_branch(folder, "ocr", recipe, compute)
+
         def vehicles():
             with agent_settings.runtime_snapshot(settings):
                 recipe = "road-vehicle-1/"+vision_model("review")+"/"+vision_model("recheck")
@@ -709,8 +746,8 @@ def process(catalog, cid, sha):
         cars_enabled = not discover and "vehicle" in annotation_policy.CLASSES[scope]
         progress = Branches(3 + int(people_enabled) + int(cars_enabled) + int(discover))
         with ThreadPoolExecutor(max_workers=3) as pool:
-            text = progress.submit(pool, "hud", branch, "ocr", OCR_RECIPE, _ocr)
             transcript = progress.submit(pool, "ocr", transcribe)
+            text = progress.submit(pool, "hud", read_hud, transcript)
             discovery = progress.run("discovery", find_labels) if discover else None
             players = (progress.run("people", branch, "players", _player_recipe(pair.data), _players)
                        if people_enabled else {"objects":[],"coverage":"disabled"})
@@ -721,6 +758,9 @@ def process(catalog, cid, sha):
                    "word_geometry":WORD_GEOMETRY if engine=="vlm" else word_result.get("recipe"),
                    "unresolved_words":word_result.get("unresolved_words",[]),
                    "word_model":model, "word_status":"partial" if word_result.get("error") else "ready"}
+            if ocr.get("error") and "data_engine" not in ocr:
+                ocr["data_engine"] = {"version":data_engine.VERSION, "mode":config.get("hud_review", "full"),
+                                      "status":"unavailable", "hard_examples":[]}
         checkpoint("labels", progress.done, progress.total)
         errors = {name: row["error"] for name, row in (("ocr", ocr), ("players", players)) if row.get("error")}
         if word_result.get("error"):

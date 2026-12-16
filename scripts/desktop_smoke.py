@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import zipfile
 from contextlib import contextmanager
 from io import BytesIO
@@ -29,7 +30,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from game_edit import gemini
+from game_edit import gemini, render_jobs
 from game_edit.catalog import Catalog
 from game_edit.lab import LabServer
 
@@ -47,6 +48,9 @@ def isolated_server(folder):
         "GEMINI_API_KEY": "offline-browser-fixture",
         "GOOGLE_API_KEY": "",
         "OPENAI_API_KEY": "",
+        "DEEPSEEK_API_KEY": "",
+        "IMAGELAB_API_KEY": "",
+        "IMAGELAB_BASE_URL": "",
     }
     calls = {"image": 0, "review": 0, "hud": 0}
 
@@ -92,11 +96,15 @@ def isolated_server(folder):
 
     with patch.dict(os.environ, env), patch.object(gemini, "_post", side_effect=fixture_response):
         with LabServer(0, Catalog(dataset, folder / "runs")) as server:
+            # Exercise the durable image queue. Annotation workers have their own
+            # offline fixtures in smoke_image_pipeline and smoke_discovery_ui.
+            renderer = render_jobs.start_worker(server.catalog)
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
                 yield f"http://127.0.0.1:{server.server_port}", calls
             finally:
+                renderer.set()
                 server.shutdown()
                 worker.join(timeout=5)
 
@@ -172,7 +180,7 @@ def upload_task(page, path, title):
     expect(form.locator(".source-drop img")).to_be_visible()
     form.locator("[name=title]").fill(title)
     form.locator("[type=submit]").click()
-    expect(page.locator("#modal[open]")).to_have_count(0)
+    expect(page.locator("#modal[open]")).to_have_count(0, timeout=20000)
     composer = page.locator("#task-composer")
     expect(composer).to_be_visible()
     expect(page.locator(".task-link.is-current .task-link-copy")).to_have_text(title)
@@ -304,15 +312,24 @@ def recover_lost_edit(page, original_id):
     responses = []
 
     def lose_first_response(route):
-        # Execute the actual HTTP handler, including storage and review. Drop only its delivery to the tab.
+        # Do not deliver the queue receipt until the result is durable.
         saved = route.fetch()
-        assert saved.status == 201, saved.text()
-        responses.append(saved.json()["case"]["id"])
+        assert saved.status == 202, saved.text()
+        token = saved.json()["job_id"].removeprefix("render:")
+        url = route.request.url.split("/api/")[0] + "/api/jobs/images/" + token
+        deadline = time.monotonic() + 15
+        while True:
+            row = page.request.get(url).json()
+            if row["state"] in {"ready", "needs_review"} and row.get("result", {}).get("case"):
+                responses.append(row["result"]["case"]["id"])
+                break
+            assert row["state"] in {"queued", "running"} and time.monotonic() < deadline, row.get("reason")
+            time.sleep(.1)
         route.abort("connectionreset")
 
     page.route("**/api/edits/gemini*", lose_first_response, times=1)
     field.press("Control+Enter")
-    expect(page.locator("#task-edit-status")).to_be_visible()
+    expect(page.locator("#task-edit-status")).to_contain_text("暂时无法确认", timeout=20000)
     expect(field).to_have_value(instruction)
     page.reload()
     expect(field).to_have_value(instruction)
@@ -378,7 +395,7 @@ def main():
                 page.locator(f'.task-link[data-task-id="{task}"]').click()
                 page.screenshot(path=output / "workbench-draft-1440.png", animations="disabled")
                 field.press("Control+Enter")
-                expect(page.locator("#task-edit-status")).to_contain_text("Offline test failure")
+                expect(page.locator("#task-edit-status")).to_contain_text("避免重复计费", timeout=20000)
                 expect(field).to_have_value(draft)
                 page.reload()
                 expect(field).to_have_value(draft)

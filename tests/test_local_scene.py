@@ -42,6 +42,10 @@ class LocalSceneTests(unittest.TestCase):
         def native(argv, **options):
             self.assertNotIn(prompt, argv)
             self.assertEqual(Path(argv[argv.index("--prompt-file") + 1]).read_text(encoding="utf-8"), prompt)
+            self.assertEqual(argv[argv.index("--negative-prompt") + 1], engine._SCENE_NEGATIVE)
+            self.assertIn("color blocks", engine._SCENE_NEGATIVE)
+            self.assertEqual(argv[argv.index("--steps") + 1], "20")
+            self.assertEqual(argv[argv.index("--sampling-method") + 1], engine.SAMPLER)
             self.assertEqual(argv[argv.index("-s") + 1], "412")
             self.assertFalse(options.get("shell"))
             Image.new("RGB", (768, 512), "navy").save(argv[argv.index("-o") + 1])
@@ -50,6 +54,20 @@ class LocalSceneTests(unittest.TestCase):
         with patch.object(subprocess, "run", side_effect=native):
             output = engine.generate(prompt, seed=412)
         self.assertTrue(output.startswith(b"\x89PNG"))
+
+    def test_deliberately_flat_styles_are_not_negated(self):
+        def native(argv, **options):
+            negative = argv[argv.index("--negative-prompt") + 1]
+            self.assertTrue(negative)
+            for term in ("flat", "abstract", "color blocks", "low detail"):
+                self.assertNotIn(term, negative)
+            Image.new("RGB", (768, 512), "teal").save(argv[argv.index("-o") + 1])
+            return subprocess.CompletedProcess(argv, 0)
+
+        with patch.object(subprocess, "run", side_effect=native) as run:
+            for prompt in ("Minimalist flat color city", "ABSTRACT puzzle", "像素画风格的复古游戏"):
+                engine.generate(prompt, seed=1612)
+            self.assertEqual(run.call_count, 3)
 
     def test_failure_releases_slot_and_invalid_seed_does_not_launch(self):
         with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("sd-cli", 300)) as run:

@@ -190,6 +190,7 @@ def export(src, work, target, sha, meta, progress):
         colors = video_preview.palette()
         labels = json.loads((work / "classes.json").read_bytes())
         manifest["segmentation"] = {"model": perception_models.PANOPTIC[0], "void": 0, "classes": labels,
+                                        "recipe": rows[0].get("segment_recipe"),
                                         "semantic": "semantic.png", "instances": "instances.png, frame-local IDs",
                                         "palette": {k: colors[int(k)].tolist() for k in labels}}
     if "people" in features:
@@ -200,7 +201,9 @@ def export(src, work, target, sha, meta, progress):
         summary.update(ocr=sum(len(r["ocr"]) for r in rows),
                        ocr_frames=sum(bool(r["ocr"]) for r in rows),
                        ocr_missing=sum(not r["ocr_available"] for r in rows))
-        manifest["ocr_engine"] = "Windows.Media.Ocr"
+        engines = {r.get("ocr_engine") for r in rows if r.get("ocr_engine")}
+        manifest["ocr_engine"] = " / ".join(sorted(engines)) or "unavailable"
+        manifest["ocr_recipe"] = rows[0].get("ocr_recipe")
         manifest["notes"].append("OCR requires nearby matching text. Review lists hold uncertain candidates.")
     preview = target / FILES[0]
     with ZipFile(target / FILES[1], "w", allowZip64=True) as out:

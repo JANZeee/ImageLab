@@ -611,6 +611,7 @@ class LabHandler(BaseHTTPRequestHandler):
                             "frame_annotations_available": True,
                             "target_policy_available": True,
                             "annotation_discovery_available": True,
+                            "hud_data_engine_available": True,
                             "edit_frame_annotations_available": True,
                             "word_box_verification_available": True,
                             "cs2_page_audit_available": True,

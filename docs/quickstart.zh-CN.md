@@ -1,6 +1,6 @@
 # ImageLab Windows 入门指南
 
-[English](quickstart.en.md) · Windows x64 便携版 · 0.18.1
+[English](quickstart.en.md) · Windows x64 便携版 · 0.18.2
 
 先用内置样例把两辆车的标注导出为 YOLO 数据集，无需 API 密钥。连接模型后，可以自己生成一张拉力赛画面，修改车速，再核对新标签。
 
@@ -10,12 +10,12 @@
 
 ## 1. 打开工作台
 
-1. 从 GitHub Releases 下载 [Windows 便携版 ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.zip) 和对应的 [SHA-256 校验文件](https://github.com/JANZeee/ImageLab/releases/download/v0.18.1/RAZERImageLab-0.18.1-windows-x64.sha256)。
-2. 在下载目录打开 PowerShell，运行 `Get-FileHash .\RAZERImageLab-0.18.1-windows-x64.zip -Algorithm SHA256`。将结果与校验文件开头的整串字符核对。若不一致，请停止运行并重新下载两份文件。
+1. 从 GitHub Releases 下载 [Windows 便携版 ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.zip) 和对应的 [SHA-256 校验文件](https://github.com/JANZeee/ImageLab/releases/download/v0.18.2/RAZERImageLab-0.18.2-windows-x64.sha256)。
+2. 在下载目录打开 PowerShell，运行 `Get-FileHash .\RAZERImageLab-0.18.2-windows-x64.zip -Algorithm SHA256`。将结果与校验文件开头的整串字符核对。若不一致，请停止运行并重新下载两份文件。
 3. 右键 ZIP 选择**全部解压**。保留 `_internal` 文件夹及其旁边的 `RAZERImageLab.exe`，双击解压后的 EXE 即可，无需安装 Python 或申请管理员权限。
 4. 使用时保持终端窗口开启。浏览器未自动打开时，复制终端显示的本地网址访问。使用结束后，在终端按 `Ctrl+C` 停止服务。
 
-已有任务的用户请先备份工作区。想单独试用，可双击 `Try-ImageLab.cmd`，它使用 0.18 预览版独立的配置和任务记录。已发布的 0.18.1 便携包在 `START-HERE.html` 中附有较精简的离线指南。
+已有任务的用户请先备份工作区。想单独试用，可双击 `Try-ImageLab.cmd`，它使用 0.18 预览版独立的配置和任务记录。已发布的 0.18.2 便携包在 `START-HERE.html` 中附有较精简的离线指南。
 
 ![工作台首页的新建任务和素材库入口](images/quickstart/home-zh.png)
 

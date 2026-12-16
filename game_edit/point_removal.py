@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from PIL import ImageChops
 
+from .cast_shadow import refine_contact_shadow
 from .catalog import RevisionConflict, digest
 from .gemini_people import displayed_frame, segment_person
 from .removal import _png, _verify_source
@@ -55,6 +56,11 @@ def _propose(catalog, payload, segment):
     # Make the public layers binary and disjoint, including at antialiased edges.
     subject = subject.point([0] * 128 + [255] * 128)
     shadow = ImageChops.subtract(shadow.point([0] * 128 + [255] * 128), subject)
+    # Expand a supported ground shadow only in the optional preview layer.
+    # An operator can still decline or repaint it before any image is edited.
+    original_pixels = shadow.histogram()[255]
+    if original_pixels:
+        shadow = refine_contact_shadow(image, subject, shadow)
     union = ImageChops.lighter(subject, shadow)
     if frame != "upload":
         current = catalog.get(source.origin["parent_case_id"])
@@ -74,6 +80,7 @@ def _propose(catalog, payload, segment):
         "shadow_status": "proposed" if shadow_pixels else "none",
         "subject_pixels": subject.histogram()[255],
         "shadow_pixels": shadow_pixels,
+        "contact_shadow_added_pixels": shadow_pixels - original_pixels,
         "recommended_padding_px": min(
             12, max(2, round(0.025 * max(right - left, bottom - top)))
         ),

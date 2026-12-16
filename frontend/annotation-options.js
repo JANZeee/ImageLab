@@ -22,6 +22,17 @@ FrameI18n.add({
   "人物和车辆": "People and vehicles",
   "不检测目标": "No object detection",
   "文字与文字框": "Text and text boxes",
+  "HUD 数字复核": "HUD number checks",
+  "自适应": "Adaptive",
+  "限制复查": "Limited",
+  "完整复查": "Full",
+  "当前复核方式不可用": "Current review mode unavailable",
+  "按证据强弱选择审查模型，优先复用已核验结果。":
+    "Reuse verified results when possible and choose the review model based on the evidence.",
+  "每张图的 HUD 数字归属最多独立复查 2 批，每批最多 8 项。其他模型调用不受此限制。":
+    "Limit independent checks of HUD number ownership to two batches of up to eight fields per image. This limit applies only to those checks.",
+  "所有待核验数字都交给独立复查模型，可能增加 API 费用。":
+    "Send all outstanding numbers to the independent recheck model. This may increase API charges.",
   "本地 PP-OCR（英文）": "Local PP-OCR (English)",
   "本地 Windows OCR": "Local Windows OCR",
   "云端视觉模型（VLM）": "Cloud vision model (VLM)",
@@ -56,6 +67,22 @@ const annotationEngines = {
 };
 
 const annotationModes = {auto:"自动发现", custom:"自定义标注", preset:"沿用预设"};
+const hudReviewModes = {adaptive:"自适应", limited:"限制复查", full:"完整复查"};
+const hudReviewNotes = {
+  adaptive:"按证据强弱选择审查模型，优先复用已核验结果。",
+  limited:"每张图的 HUD 数字归属最多独立复查 2 批，每批最多 8 项。其他模型调用不受此限制。",
+  full:"所有待核验数字都交给独立复查模型，可能增加 API 费用。",
+};
+
+// Older task policies omitted this field and always used the recheck model.
+function hudReviewUpdate(area, config) {
+  const mode = $("[data-hud-review]", area).value || config.hud_review || "full";
+  return config.hud_review || mode !== "full" ? {hud_review:mode} : {};
+}
+
+function showHudReviewNote(area, mode) {
+  $("[data-hud-review-help]", area).textContent = hudReviewNotes[mode] || "";
+}
 
 function annotationRequestFields(request = {mode:"auto"}) {
   const custom = request.mode === "custom";
@@ -112,7 +139,10 @@ function annotationOptions(config) {
     <label><span>目标类别</span><select data-targets>${choices(annotationTargets, config.targets, "当前类别不可用")}</select></label>
     <label><span>文字与文字框</span><select data-ocr-engine>${choices(annotationEngines, config.ocr_engine,
       missing.get(config.ocr_engine) || "当前引擎不可用", available)}</select></label>
-  </div>`;
+    <label><span>HUD 数字复核</span><select data-hud-review>${choices(hudReviewModes,
+      config.hud_review || "full", "当前复核方式不可用")}</select></label>
+  </div>
+  <p class="api-help" data-hud-review-help aria-live="polite"></p>`;
 }
 
 function bindAnnotationSettings(panel, setDirty) {
@@ -127,10 +157,13 @@ function bindAnnotationSettings(panel, setDirty) {
   }
   function sync() {
     const targets = find("[data-targets]"), engine = find("[data-ocr-engine]");
-    const dirty = targets.value !== snapshot.targets || engine.value !== snapshot.ocr_engine;
+    const review = find("[data-hud-review]");
+    const dirty = targets.value !== snapshot.targets || engine.value !== snapshot.ocr_engine ||
+      hudReviewUpdate(panel, snapshot).hud_review !== snapshot.hud_review;
     const unavailable = !snapshot.available_ocr.includes(engine.value);
+    showHudReviewNote(panel, review.value || snapshot.hud_review || "full");
     setDirty(dirty);
-    targets.disabled = engine.disabled = pending || stale;
+    targets.disabled = engine.disabled = review.disabled = pending || stale;
     find("#api-annotations-save").disabled = pending || stale || !dirty || unavailable ||
       !Object.hasOwn(annotationTargets,targets.value);
     find("[data-vehicle-cost]").hidden = !["vehicles","people_vehicles"].includes(targets.value);
@@ -155,7 +188,7 @@ function bindAnnotationSettings(panel, setDirty) {
     if (save) {
       if (!snapshot || find("#api-annotations-save").disabled) return;
       body = {targets:find("[data-targets]").value, ocr_engine:find("[data-ocr-engine]").value,
-              revision:snapshot.revision};
+              ...hudReviewUpdate(panel, snapshot), revision:snapshot.revision};
       feedback("正在保存标注设置…");
     } else {
       panel.innerHTML = '<p class="api-loading" role="status">正在读取标注设置…</p>';

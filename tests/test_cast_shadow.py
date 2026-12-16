@@ -3,7 +3,7 @@ import unittest
 
 from PIL import Image, ImageChops, ImageDraw
 
-from game_edit.cast_shadow import propose_shadow
+from game_edit.cast_shadow import propose_shadow, refine_contact_shadow
 
 
 def fixture(dx=1, dy=1, shadow=True):
@@ -32,6 +32,46 @@ def overlap(first, second):
     importlib.util.find_spec("numpy"), "Requires the local segmentation extra"
 )
 class CastShadowTests(unittest.TestCase):
+    def test_split_contact_shadow_stays_in_footprint_and_ignores_separate_markings(self):
+        image = Image.new("RGB", (180, 108), (161, 162, 165))
+        actor = Image.new("L", image.size)
+        actor.paste(255, (30, 15, 150, 65))
+        image.paste((128, 20, 10), mask=actor)
+        # Three contacts separated by a differently colored sign and light ground.
+        for x in (36, 84, 122):
+            image.paste((60, 62, 63), (x, 65, x + 22, 75))
+        image.paste((16, 24, 150), (59, 65, 76, 78))
+        image.paste((55, 55, 55), (20, 82, 160, 84))
+        seed = Image.new("L", image.size)
+        seed.paste(255, (86, 65, 104, 74))
+        original = seed.tobytes()
+        result = refine_contact_shadow(image, actor, seed)
+        self.assertEqual(seed.tobytes(), original)
+        self.assertIsNone(ImageChops.multiply(actor, result).getbbox())
+        self.assertIsNone(ImageChops.subtract(seed, result).getbbox())
+        self.assertEqual(result.getpixel((43, 70)), 255)
+        self.assertEqual(result.getpixel((130, 70)), 255)
+        self.assertEqual(result.getpixel((67, 70)), 0)
+        self.assertEqual(result.getpixel((43, 82)), 0)
+        self.assertIsNone(result.crop((0, 65, 30, 108)).getbbox())
+
+    def test_contact_extension_abstains_without_evidence(self):
+        image = Image.new("RGB", (180, 108), "silver")
+        actor = Image.new("L", image.size)
+        actor.paste(255, (30, 15, 150, 65))
+        image.paste((72, 72, 72), (30, 65, 150, 75))
+        absent = Image.new("L", image.size)
+        self.assertIsNone(refine_contact_shadow(image, actor, absent).getbbox())
+        detached = absent.copy()
+        detached.paste(255, (43, 90, 86, 96))
+        self.assertEqual(refine_contact_shadow(image, actor, detached).tobytes(), detached.tobytes())
+        bottom = (0, 0, 180, 78)
+        seed = absent.copy()
+        seed.paste(255, (80, 65, 100, 74))
+        clipped = seed.crop(bottom)
+        self.assertEqual(refine_contact_shadow(image.crop(bottom), actor.crop(bottom), clipped).tobytes(),
+                         clipped.tobytes())
+
     def test_shadows_can_project_to_either_side_in_front_or_behind(self):
         for dx in (-1, 1):
             for dy in (-1, 1):

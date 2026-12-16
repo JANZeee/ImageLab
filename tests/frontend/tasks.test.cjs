@@ -192,6 +192,43 @@ test("blocked storage keeps the edit usable in memory and protects the unsaved t
   assert.equal(vm.runInContext("unsavedComposerKeys.size", edit.ui), 0);
 });
 
+test("a source chosen while New task is pending opens once on the new draft", async () => {
+  for (const action of ["task-upload", "task-generate", "task-video"]) {
+    const {ui, opened, errors} = workbench();
+    let finish, requests = 0;
+    ui.post = () => {requests++; return new Promise(resolve => {finish = resolve;});};
+    ui.videoModal = id => opened.push(["video", id]);
+    const draft = ui.beginTask("new-task");
+    const reference = {id: "source"};
+    const choice = ui.beginTask(action, reference, true);
+    const duplicate = ui.beginTask(action);
+    assert.deepEqual(opened, []);
+    finish({task: {id: "fresh", status: "draft", case_ids: []}});
+    await Promise.all([draft, choice, duplicate]);
+    assert.equal(requests, 1);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(opened, [action === "task-generate" ?
+      ["generate", "fresh", reference] : [action.slice(5), "fresh"]]);
+  }
+});
+
+test("a failed or abandoned draft must not forward a queued choice to the next task", async () => {
+  const {ui, location, opened, errors} = workbench();
+  for (const mode of ["fail", "leave"]) {
+    let finish;
+    ui.post = () => new Promise((resolve, reject) => {finish = mode === "fail" ? reject : resolve;});
+    const creating = ui.beginTask("new-task");
+    const pending = ui.beginTask("task-upload");
+    if (mode === "leave") location.href = "http://localhost/#library";
+    finish(mode === "fail" ? Error("lost reply") : {task: {id: "old", status: "draft", case_ids: []}});
+    await Promise.all([creating, pending]);
+  }
+  ui.post = async () => ({task: {id: "next", status: "draft", case_ids: []}});
+  await ui.beginTask("new-task");
+  assert.deepEqual(errors, ["lost reply"]);
+  assert.deepEqual(opened, []);
+});
+
 test("a delayed task creation does not navigate away from the user's new location", async () => {
   const {ui, location, opened, state} = workbench();
   let resolve;

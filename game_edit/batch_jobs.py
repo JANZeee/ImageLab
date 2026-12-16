@@ -64,7 +64,7 @@ def _configured(models, kinds):
 
 def _annotation_defaults():
     settings = annotation_policy.defaults()
-    return {key: settings[key] for key in ("targets", "ocr_engine")}
+    return {key: settings[key] for key in ("targets", "ocr_engine", "hud_review")}
 
 
 def _settings_changed(plan, kind):
@@ -72,7 +72,10 @@ def _settings_changed(plan, kind):
         return "models_changed"
     if kind == "generate" and plan.get("annotations"):
         try:
-            if _annotation_defaults() != plan["annotations"]:
+            current = _annotation_defaults()
+            if "hud_review" not in plan["annotations"]:
+                current.pop("hud_review", None)  # Plans saved before HUD routing was available.
+            if current != plan["annotations"]:
                 return "annotations_changed"
         except (OSError, ValueError):
             return "annotations_changed"

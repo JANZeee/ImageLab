@@ -13,6 +13,68 @@ def _binary(values):
     return Image.fromarray(values.astype("uint8") * 255)
 
 
+def refine_contact_shadow(image, subject, shadow):
+    """Recover split contact shadows under wide subjects, for preview only.
+
+    Require support from an existing proposal. The visible silhouette limits
+    each column independently so ground marks beyond its footprint stay out.
+    """
+    if image.size != subject.size or image.size != shadow.size:
+        raise ValueError("Shadow masks must match the source image.")
+    box = subject.getbbox()
+    if not box or not shadow.getbbox():
+        return shadow
+    left, top, right, bottom = box
+    w, h = right - left, bottom - top
+    if w < 64 or h < 24 or not 1.6 * h <= w <= 4 * h or w > 1536:
+        return shadow
+    if bottom + round(.60 * h) > image.height:
+        return shadow  # need a strip of visible ground beyond the contact zone
+    try:
+        import numpy as np
+    except ImportError:
+        return shadow  # optional local CV dependencies
+
+    crop = (left, top, right, bottom + round(.60 * h))
+    mask = np.asarray(subject.crop(crop)) > 0
+    area = int(mask.sum())
+    if area < .45 * w * h:
+        return shadow
+    known = np.asarray(shadow.crop(crop)) > 0
+    rgb = np.asarray(image.crop(crop).convert("RGB").filter(
+        ImageFilter.GaussianBlur(1.5)), dtype=np.float32)
+    luma = rgb @ np.array([.299, .587, .114], dtype=np.float32)
+    sample = slice(h + round(.20 * h), None)
+    ground = luma[sample]
+    level = np.percentile(ground, 72)
+    if level < 35:
+        return shadow
+    color = np.median(rgb[sample][ground >= level], axis=0) + 5
+    colors = rgb + 5
+    cosine = (colors @ color) / (np.linalg.norm(colors, axis=2) * np.linalg.norm(color))
+
+    # Follow only dark columns touching the lower edge. Stop after a short
+    # interruption in the penumbra rather than following distant tracks.
+    y = np.arange(mask.shape[0])[:, None]
+    edge = np.where(mask, y, -1).max(axis=0)
+    distance = y - edge
+    reach = min(round(.37 * h), round(.16 * w))
+    below = (distance > 0) & (distance <= reach) & (edge >= round(.57 * h))
+    shaded = (cosine > .97) & (luma < .91 * level) & (luma > .14 * level)
+    core = below & shaded & (luma < .76 * level) & (distance <= .35 * reach)
+    anchored = core.sum(axis=0) >= .14 * reach
+    gaps = np.cumsum(below & ~shaded, axis=0)
+    band = below & shaded & anchored & (gaps <= max(2, round(.15 * reach)))
+    if anchored.sum() < .25 * w or (band & known).sum() < max(.01 * area, .25 * known.sum()):
+        return shadow
+    if (band & ~known).sum() > .32 * area:
+        return shadow
+    patch = _binary(band).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    result = shadow.copy()
+    result.paste(ImageChops.lighter(shadow.crop(crop), patch), crop[:2])
+    return result
+
+
 def _local_estimate(image, subject, box):
     import numpy as np
 

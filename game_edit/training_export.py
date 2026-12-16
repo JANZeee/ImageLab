@@ -91,6 +91,29 @@ def _objects(pair, review):
             "source": origin if known else None, "objects": rows if known else []}
 
 
+def _engine_numeric(catalog, cid, sha, size):
+    """A new engine receipt can veto an automatic label, never approve it alone."""
+    from . import cs2_page_audit, frame_annotations
+    report = frame_annotations.status(catalog, cid, sha, published=True)
+    if report.get("status") == "not_started":
+        return None  # Archived examples can have independent evidence only.
+    if report.get("status") not in ("ready", "partial"):
+        return set()  # In progress or stale policy. Don't use an older decision.
+    ocr = report.get("ocr") or {}
+    if "data_engine" not in ocr:
+        return None
+    if ((report.get("case_id"), report.get("image_sha256"), report.get("image_size")) != (cid, sha, size)
+            or not isinstance(ocr["data_engine"], dict) or not isinstance(ocr.get("numeric_checks"), list)):
+        return set()
+    approved, rejected = set(), set()
+    for check in ocr["numeric_checks"]:
+        if not isinstance(check, dict) or not isinstance(check.get("claim"), list):
+            return set()
+        target = approved if check.get("status") == "supported" else rejected
+        target.add(cs2_page_audit.fingerprint(check["claim"]))
+    return approved - rejected
+
+
 def _ocr(catalog, pair, sha, review):
     cid = pair.data["id"]
     size = [pair.data["width"], pair.data["height"]]
@@ -141,6 +164,10 @@ def _ocr(catalog, pair, sha, review):
                 and (generation.get("reference_selection") or {}).get("policy") == "auto"):
             allowed_numeric = {cs2_page_audit.fingerprint(c["claim"]) for c in (page_audit or {}).get("numeric_checks", [])
                                if c["status"] == "supported"}
+        if pair.data.get("after_sha256") and cs2_page_audit.numeric_rows(fields, size):
+            engine = _engine_numeric(catalog, cid, sha, size)
+            if engine is not None:
+                allowed_numeric = engine if allowed_numeric is None else allowed_numeric & engine
     for field in fields:
         if excluded and cs2_page_audit.fingerprint(cs2_page_audit.claim(field)) in excluded:
             continue
