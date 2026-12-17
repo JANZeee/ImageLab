@@ -31,11 +31,12 @@ class SettingsConflict(ValueError):
 @contextmanager
 def runtime_snapshot(state=None):
     """Keep key and model routing consistent across a multi-stage request."""
-    token = settings_store.request_state.set(dict(settings_store.read() if state is None else state))
-    try:
-        yield
-    finally:
-        settings_store.request_state.reset(token)
+    with settings_store.credential_snapshot():
+        token = settings_store.request_state.set(dict(settings_store.read() if state is None else state))
+        try:
+            yield
+        finally:
+            settings_store.request_state.reset(token)
 
 
 def _connection(provider, profile):
@@ -219,13 +220,6 @@ def smoke_settings(data):
             raise ValueError("请输入有效的 API Key。")
         verified = _verify(provider, key, data)
         profile = {**verified, "key_hash": key_fingerprint(key), "verified_at": datetime.now(UTC).isoformat()}
-        if raw.strip():
-            profile["protected_key"] = settings_store.seal(key)
-            if settings_store.unseal(profile["protected_key"]) != key:
-                raise OSError("Windows 无法核对加密后的工作台凭据。")
-        elif previous.get("protected_key"):
-            profile["protected_key"] = previous["protected_key"]
-        profile["credential_source"] = "workbench" if profile.get("protected_key") else "external"
         connections = {**saved, provider: profile}
         public = _public(old)
         current = public["roles"]
@@ -244,11 +238,15 @@ def smoke_settings(data):
                                  verified["probe_model"], f"{provider}:{verified['probe_model']}")
                 roles[role] = next((name for name in preferred if name in choices), choices[0])
         new = {"roles": roles, "revision": uuid4().hex}
-        if set(connections) == {"gemini"}:
-            new.update(version=1, **profile)
-        else:
-            new.update(version=2, connections=connections, last_provider=provider)
-        settings_store.write(new)
+        with settings_store.enrolled_key(raw.strip(), previous.get("protected_key")) as protected:
+            if protected:
+                profile["protected_key"] = protected
+            profile["credential_source"] = "workbench" if protected else "external"
+            if set(connections) == {"gemini"}:
+                new.update(version=1, **profile)
+            else:
+                new.update(version=2, connections=connections, last_provider=provider)
+            settings_store.write(new)
         return _public(new)
 
 

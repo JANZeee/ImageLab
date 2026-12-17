@@ -1,6 +1,6 @@
 # ImageLab for Windows
 
-[简体中文](quickstart.zh-CN.md) · Windows x64 · 0.18.5
+[简体中文](quickstart.zh-CN.md) · Windows x64 · 0.18.5 · [Mac guide](macOS.md)
 
 Open **API & Model Settings → Local models** to install or verify weights, import an offline model ZIP or register a compatible ONNX model. Choose PP-OCR under **Automatic annotations** for local English OCR.
 

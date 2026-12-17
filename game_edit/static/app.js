@@ -298,7 +298,7 @@
     "OCR 文本框": "OCR boxes",
     "含稳定读数的帧": "Frames with consistent text",
     "压缩包包含原视频、分析预览、逐帧原图及所选数据。": "The ZIP includes the original video, preview, RGB frames and selected data.",
-    "部分帧的 OCR 不可用，请检查 Windows OCR 语言包。": "OCR was unavailable on some frames. Check the Windows OCR language pack.",
+    "部分帧的 OCR 不可用。请在本地模型中安装并验证 PP-OCR。Windows 用户也可检查 OCR 语言包。": "OCR was unavailable on some frames. Install and verify PP-OCR in Local models. On Windows, also check your OCR language pack.",
     "切回原视频即可提取单帧。": "Switch to the original video to extract a frame.",
     "标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。": "Annotation stopped. The original is safe. Check model availability and free disk space.",
     "逐帧分析（可选）": "Frame analysis (optional)",
@@ -1200,6 +1200,7 @@
     "工作台安全存储": "Secure workbench storage",
     "环境变量": "Environment",
     "Windows 凭据管理器": "Windows Credential Manager",
+    "macOS 钥匙串": "macOS Keychain",
     "上次通过": "Last passed",
     "冒烟模型": "Probe model",
     "Agent 模型分配": "Agent models",
@@ -6692,7 +6693,7 @@ function videoResult(receipt, features, taskId, src) {
     ${videoFeatureSummary(features.filter(key => key === "depth" || key === "segmentation"))}
   </div>
   <small>压缩包包含原视频、分析预览、逐帧原图及所选数据。</small>
-  ${ocr && receipt.ocr_missing ? '<small role="alert">部分帧的 OCR 不可用，请检查 Windows OCR 语言包。</small>' : ""}`;
+  ${ocr && receipt.ocr_missing ? '<small role="alert">部分帧的 OCR 不可用。请在本地模型中安装并验证 PP-OCR。Windows 用户也可检查 OCR 语言包。</small>' : ""}`;
 }
 
 function bindVideoPreview(panel, src) {
@@ -8430,7 +8431,7 @@ function apiSettingsContent(snapshot, draft, provider = snapshot.provider || "ge
   const modelName = kind => (connection.models[kind][0] || "").replace(/^compatible:/, "");
   const hint = provider === "deepseek" ? "DeepSeek 负责读图与复核。生成和编辑请搭配图像服务。"
     : "用内置小图测试视觉和 JSON 响应，不会调用绘图。";
-  const sources = {workbench: "工作台安全存储", environment: "环境变量", windows: "Windows 凭据管理器"};
+  const sources = {workbench: "工作台安全存储", environment: "环境变量", windows: "Windows 凭据管理器", keychain: "macOS 钥匙串"};
   const badge = apiConnectionLabel(connection);
   const source = sources[connection.source];
   return `<section class="api-connection" aria-label="API">

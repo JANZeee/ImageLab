@@ -39,7 +39,7 @@ function apiSettingsContent(snapshot, draft, provider = snapshot.provider || "ge
   const modelName = kind => (connection.models[kind][0] || "").replace(/^compatible:/, "");
   const hint = provider === "deepseek" ? "DeepSeek 负责读图与复核。生成和编辑请搭配图像服务。"
     : "用内置小图测试视觉和 JSON 响应，不会调用绘图。";
-  const sources = {workbench: "工作台安全存储", environment: "环境变量", windows: "Windows 凭据管理器"};
+  const sources = {workbench: "工作台安全存储", environment: "环境变量", windows: "Windows 凭据管理器", keychain: "macOS 钥匙串"};
   const badge = apiConnectionLabel(connection);
   const source = sources[connection.source];
   return `<section class="api-connection" aria-label="API">

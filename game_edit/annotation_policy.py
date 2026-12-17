@@ -50,6 +50,11 @@ def model_dir():
     return Path(profile["path"]) if profile else model_manager.builtin_ocr_dir()
 
 
+def has_windows_ocr():
+    """The Windows.Media.Ocr bridge requires Windows, even with PowerShell installed."""
+    return os.name == "nt"
+
+
 def available():
     try:
         root = model_dir()
@@ -60,7 +65,7 @@ def available():
     if (root and root.is_dir() and all((root / f).is_file() for f in MODEL_FILES)
             and find_spec("cv2") and find_spec("onnxruntime")):
         result.append("ppocr")
-    if os.name == "nt":
+    if has_windows_ocr():
         result.append("windows")
     return [*result, "vlm"]
 
@@ -97,9 +102,11 @@ def defaults():
     try:
         stored = _load(settings_store.directory() / "annotation-defaults.json")
     except FileNotFoundError:
-        # An explicitly installed local model must never fall back to paid calls on failure.
+        # A local-first launcher (macOS) can reserve PP-OCR even before the
+        # first install. A missing pack must not silently opt users into VLM.
         try:
-            engine = "ppocr" if model_dir() else "vlm"
+            local_first = os.getenv("RAZERIMAGELAB_DEFAULT_OCR", "").strip().lower() == "ppocr"
+            engine = "ppocr" if local_first or model_dir() else "vlm"
         except (ValueError, OSError):
             engine = "ppocr"
         stored = {"targets":"people", "ocr_engine":engine, "revision":"initial"}
@@ -197,7 +204,7 @@ def is_cs2(catalog, pair):
 def local_words(image, engine, *, cs2_counters=False):
     if engine == "windows":
         from .hud_ocr import _words
-        if os.name != "nt":
+        if not has_windows_ocr():
             raise RuntimeError("当前系统不支持 Windows OCR。")
         lines = _words(image, original_coords=True)
         return [{"text":word["text"].strip(), "bbox_xyxy":word["box"], "line":i}

@@ -17,6 +17,11 @@ def override_path(name: str, legacy_name: str) -> Path | None:
 
 
 def cached_file(filename: str) -> Path:
+    if sys.platform == "darwin":
+        from .platform_paths import mac_models_dir
+        current = mac_models_dir() / filename
+        legacy = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "game-edit-harness/models" / filename
+        return legacy if not current.is_file() and legacy.is_file() else current
     if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
         root = Path(os.environ["LOCALAPPDATA"])
         suffix = Path("cache/models") / filename

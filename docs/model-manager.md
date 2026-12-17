@@ -11,7 +11,7 @@ Open **API & Model Settings → Local models**. Choose **Install missing models*
 3. Select the desired profile and apply the change. For image OCR, also choose **PP-OCR** under **Automatic annotations**. An existing OCR engine choice remains in effect. Local inference needs no API key. Cloud generation, review and semantic HUD interpretation can still incur usage.
 4. Run a new job to test the choice. Existing images retain their annotations. Request analysis again for a video to apply a changed custom profile. Save the previous export first if you want to compare versions. Keep the model files in place during analysis.
 
-For a Python checkout use `uv sync --extra ocr` and launch with `uv run --extra ocr RAZERImageLab`. The Windows release includes the runtime. On Windows the registry lives in `%LOCALAPPDATA%\RAZERImageLab\settings\local-models.json` unless `RAZERIMAGELAB_SETTINGS_DIR` overrides it. It contains local file paths and hashes. Keep it private.
+For a Python checkout use `uv sync --extra ocr` and launch with `uv run --extra ocr RAZERImageLab`. The Windows and [Mac](macOS.md) portable builds include the runtime. A new Mac profile stores the registry at `~/Library/Application Support/RAZERImageLab/settings/local-models.json`. On Windows the registry lives in `%LOCALAPPDATA%\RAZERImageLab\settings\local-models.json` unless `RAZERIMAGELAB_SETTINGS_DIR` overrides it. It contains local file paths and hashes. Keep it private.
 
 ## Model packs for 0.18.5
 

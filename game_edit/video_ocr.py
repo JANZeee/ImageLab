@@ -13,15 +13,26 @@ WINDOWS = "Windows.Media.Ocr"
 PP = "PP-OCR"
 
 
+def allow_ppocr():
+    # Legacy Windows jobs can use the old OS-only reader. On other platforms
+    # PP-OCR is the only local reader, including with enhanced scoring disabled.
+    return harness_policy.enabled() or not annotation_policy.has_windows_ocr()
+
+
 def profile():
     """Resolve local files only for a requested OCR job. Never install or call a provider."""
     folder = None
-    if harness_policy.enabled():
+    if allow_ppocr():
         try:
             if "ppocr" in annotation_policy.available():
                 folder = annotation_policy.model_dir()
         except (OSError, ValueError):
             pass  # Keep the built-in recognizer available if local settings cannot be read.
+    if not annotation_policy.has_windows_ocr():
+        # Do not reuse Windows-fused checkpoints when moving a task to a Mac.
+        if not folder:
+            return None, f"{VERSION}/unavailable"
+        return folder, f"{VERSION}/local-only/{annotation_policy.local_recipe('ppocr')}"
     recipe = annotation_policy.local_recipe("ppocr" if folder else "windows")
     return folder, f"{VERSION}/{recipe}"
 
@@ -118,7 +129,7 @@ def _merge_counters(rows, extra):
             if not supported:
                 current["review_reason"] = "ocr_conflict"
         else:
-            if seen == text:
+            if seen == text and any(WINDOWS in w.get("source", "") for w in parts):
                 current["source"] = WINDOWS + "+" + PP
             for w in parts:
                 rows.remove(w)
@@ -214,7 +225,8 @@ def _merge(system, extra):
                 continue
             peer = peers[0]
             if peer["text"] == text:
-                peer["source"] = WINDOWS + "+" + PP
+                if peer["source"] == WINDOWS:
+                    peer["source"] = WINDOWS + "+" + PP
                 continue
             # A numeric disagreement cannot be resolved just because the same
             # misread occurred on several frames. Keep the evidence for review.
@@ -313,11 +325,11 @@ class RegionTracker:
 
 
 def read(image, pool, system_reader, folder, *, tracker=None, index=0, gray=None, record=None):
-    """Use the existing analysis pool, overlapping Windows OCR with CPU inference."""
+    """Overlap the optional Windows reader with local PP-OCR where available."""
     if not folder:
-        words = system_reader(image)
+        words = system_reader(image) if system_reader else None
         return words, WINDOWS if words is not None else None
-    future = pool.submit(system_reader, image)
+    future = pool.submit(system_reader, image) if system_reader else None
     try:
         boxes = tracker.proposals(index, gray) if tracker else None
         if boxes:
@@ -331,11 +343,11 @@ def read(image, pool, system_reader, folder, *, tracker=None, index=0, gray=None
             record["ocr_scan"] = "regions" if boxes else "full"
             record["ocr_regions"] = boxes or [w["bbox_xyxy"] for w in extra][:80]
     except (OSError, RuntimeError, ValueError, ImportError):
-        words = future.result()
+        words = future.result() if future else None
         if record is not None:
             record.update(ocr_regions=[], ocr_scan="fallback")
         return words, WINDOWS if words is not None else None
-    system = future.result()
+    system = future.result() if future else None
     if tracker and system is not None:
         extra = list(_split_lines(extra, tracker.anchors))
     rows = _merge(system, extra)

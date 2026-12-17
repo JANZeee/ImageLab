@@ -298,7 +298,7 @@
     "OCR 文本框": "OCR boxes",
     "含稳定读数的帧": "Frames with consistent text",
     "压缩包包含原视频、分析预览、逐帧原图及所选数据。": "The ZIP includes the original video, preview, RGB frames and selected data.",
-    "部分帧的 OCR 不可用，请检查 Windows OCR 语言包。": "OCR was unavailable on some frames. Check the Windows OCR language pack.",
+    "部分帧的 OCR 不可用。请在本地模型中安装并验证 PP-OCR。Windows 用户也可检查 OCR 语言包。": "OCR was unavailable on some frames. Install and verify PP-OCR in Local models. On Windows, also check your OCR language pack.",
     "切回原视频即可提取单帧。": "Switch to the original video to extract a frame.",
     "标注中断或失败，原视频已保留。请检查本地模型和磁盘空间。": "Annotation stopped. The original is safe. Check model availability and free disk space.",
     "逐帧分析（可选）": "Frame analysis (optional)",

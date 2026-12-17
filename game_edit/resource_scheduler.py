@@ -2,12 +2,15 @@
 
 import ctypes
 import json
+import mmap
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from contextlib import ExitStack, contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 from .catalog import RevisionConflict
@@ -24,8 +27,58 @@ _gpu_sample = (None, None)
 _gpu_wakeup = 0.0
 
 
+@lru_cache(maxsize=1)
+def _darwin_host():
+    """Resolve libSystem once. Only the process task port and physical size are stable."""
+    lib = ctypes.CDLL(None)
+    word = ctypes.c_uint32
+    lib.mach_host_self.argtypes = []
+    lib.mach_host_self.restype = word
+    lib.mach_port_deallocate.argtypes = [word, word]
+    lib.mach_port_deallocate.restype = ctypes.c_int
+    lib.host_statistics.argtypes = [word, ctypes.c_int, ctypes.POINTER(word), ctypes.POINTER(word)]
+    lib.host_statistics.restype = ctypes.c_int
+    lib.sysctlbyname.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
+                                 ctypes.c_void_p, ctypes.c_size_t]
+    lib.sysctlbyname.restype = ctypes.c_int
+    ram = ctypes.c_uint64()
+    size = ctypes.c_size_t(ctypes.sizeof(ram))
+    if (lib.sysctlbyname(b"hw.memsize", ctypes.byref(ram), ctypes.byref(size), None, 0)
+            or size.value != ctypes.sizeof(ram) or not ram.value):
+        raise OSError("hw.memsize")
+    return lib, word.in_dll(lib, "mach_task_self_").value, ram.value
+
+
+def _darwin_system():
+    """Read host ticks and reclaimable pages directly, without a per-poll subprocess."""
+    lib, task, ram = _darwin_host()
+    host = lib.mach_host_self()
+    if not host:
+        raise OSError("mach_host_self")
+
+    def read(flavor, length):
+        values = (ctypes.c_uint32 * length)()
+        count = ctypes.c_uint32(length)
+        if lib.host_statistics(host, flavor, values, ctypes.byref(count)) or count.value != length:
+            raise OSError("host_statistics")
+        return values
+
+    try:
+        ticks = read(3, 4)  # HOST_CPU_LOAD_INFO: user, system, idle, nice
+        pages = read(2, 15)  # HOST_VM_INFO: free, active, inactive, wired, ...
+    finally:
+        lib.mach_port_deallocate(task, host)
+    # Free pages already include speculative pages. Inactive pages are reclaimable.
+    available = (pages[0] + pages[2]) * mmap.PAGESIZE
+    if available > ram:
+        raise OSError("Invalid Mach memory counters")
+    return sum(ticks), ticks[2], available // _MB, ram // _MB
+
+
 def _system():
     """Return cumulative total/idle CPU ticks and available/total physical MiB."""
+    if sys.platform == "darwin":
+        return _darwin_system()
     if os.name == "nt":
         kernel = ctypes.windll.kernel32
         idle, system, user = (ctypes.c_uint64() for _ in range(3))
@@ -92,7 +145,7 @@ def _sensors():
                 _cpu_percent = round(100 * busy / elapsed, 1) if elapsed > 0 and 0 <= busy <= elapsed else None
             if _cpu_sample is None or now - _cpu_sample[0] >= 0.5:
                 _cpu_sample = now, total, idle
-        except (OSError, AttributeError, ValueError):
+        except (OSError, AttributeError, ValueError, ctypes.ArgumentError):
             _cpu_sample = _cpu_percent = available = memory = None
         return {
             "cpu_count": getattr(os, "process_cpu_count", os.cpu_count)() or 1,

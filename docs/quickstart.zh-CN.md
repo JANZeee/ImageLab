@@ -1,6 +1,6 @@
 # ImageLab Windows 入门指南
 
-[English](quickstart.en.md) · Windows x64 便携版 · 0.18.5
+[English](quickstart.en.md) · Windows x64 便携版 · 0.18.5 · [Mac 安装教程](macOS.md#在-mac-上使用)
 
 打开 **API 与模型设置 → 本地模型**，可安装或校验权重、导入离线模型包、接入兼容的 ONNX 模型。需要本地英文 OCR 时，在 **自动标注** 中选择 PP-OCR。
 

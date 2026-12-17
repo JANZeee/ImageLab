@@ -4,15 +4,21 @@
 
 **ImageLab 是一款本地工作台，可生成和编辑游戏截图，并将图像和短视频转成带标注的数据集。** 可以导入一张截图，也可以从提示词生成场景。编辑后对照版本，检查最终画面上的标签，再按任务导出。
 
-[![下载 Windows x64 便携版](docs/images/download-zh.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip)
+## 下载 ImageLab 0.18.5
 
-[便携版 ZIP · v0.18.5 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) · [图文教程](docs/quickstart.zh-CN.md) · [更新说明](docs/release-0.18.5.md)
+| 系统与芯片 | 下载便携版 | 校验文件 | 安装教程 |
+| --- | --- | --- | --- |
+| Windows x64 | [下载 x64 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) | [Windows 图文教程](docs/quickstart.zh-CN.md) |
+| Mac · Apple 芯片 | [下载 arm64 · 143.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip.sha256) | [Mac 安装教程](docs/macOS.md#在-mac-上使用) |
+| Intel Mac | [下载 x86_64 · 141.4 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip.sha256) | [Mac 安装教程](docs/macOS.md#在-mac-上使用) |
+
+**Mac 安装**（macOS 14 及以上）打开苹果菜单的「关于本机」，M 系列选 arm64，Intel 选 x86_64。核对校验值后解压，双击 `Start ImageLab.command`。使用期间保留终端窗口。已包含 Python 和 FFmpeg。
+
+**Windows 安装** 解压整个 ZIP，运行 `RAZERImageLab.exe`。打开 `START-HERE.html` 可用内置样例试一次 YOLO 导出。视频分析需另装 FFmpeg。
+
+便携版未签名，Mac 版未经 Apple 公证。首次使用请先核对 SHA-256。[更新说明](docs/release-0.18.5.md) · [Windows 硬件加速](docs/local-video-acceleration.md)
 
 **[模型管理器](docs/model-manager.md)** · 在 **API 与模型设置 → 本地模型** 安装模型，也可单独下载离线包，包含 [人物检测](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-people.zip)、[英文 OCR](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-ocr.zip) 和 [相对深度](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-depth.zip)。
-
-Windows 版支持 DirectML 本地 GPU 加速和 CPU 回退。[查看加速设置和验证方法](docs/local-video-acceleration.md)
-
-**Windows 用户**可直接解压并双击 `RAZERImageLab.exe`，无需安装 Python。打开 `START-HERE.html`，跟着教程用内置赛车样例导出第一份 YOLO 标注。包内有 14 组离线样例，云端生成需自备 API 密钥。请在使用前核对校验值，便携版未签名。
 
 ![ImageLab 工作台在风暴生存画面上显示已复核的玩家框、OCR 框和感知预览](docs/images/workbench.webp)
 
@@ -22,7 +28,7 @@ Windows 版支持 DirectML 本地 GPU 加速和 CPU 回退。[查看加速设置
 
 ## 快速开始
 
-便携版请按 [Windows 图文教程](docs/quickstart.zh-CN.md) 操作。视频抽帧和预览合成需要另行安装 FFmpeg。以下命令供源码开发使用。
+便携版请参阅 [Mac 安装教程](docs/macOS.md#在-mac-上使用) 或 [Windows 图文教程](docs/quickstart.zh-CN.md)。Mac 源码用户请使用[含本地 OCR 的启动命令](docs/macOS.md#source-checkout)。
 
 安装 Python 3.11 或更新版本和 uv，打开终端，克隆仓库并启动工作台。
 
@@ -45,7 +51,7 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 - Google Gemini、OpenAI 可用于绘图和读图。DeepSeek 账号有支持视觉的 Flash 模型时，可用于读图和复核。
 - 选择 OpenAI Compatible 时，填写包含 API 路径的基础地址、视觉模型 ID 和可选的图像模型 ID。服务须支持 `/chat/completions` 内联图片和 JSON 输出。绘图需支持 `/images/generations`、`/images/edits` 和 Base64 PNG 返回。请用 HTTPS 或本机回环 HTTP 地址。
 - 分别连接各服务后，为生成、编辑、去除、规划、审查、复查选择模型，保存后对新任务生效。所选服务会收到对应任务的画面。
-- Windows 可在工作台录入密钥。也可在启动前设置 `GEMINI_API_KEY`、`OPENAI_API_KEY`、`DEEPSEEK_API_KEY`，或同时设置 `IMAGELAB_BASE_URL` 与 `IMAGELAB_API_KEY`，然后在设置页测试连接。
+- macOS 和 Windows 可在工作台录入密钥。也可在启动前设置 `GEMINI_API_KEY`、`OPENAI_API_KEY`、`DEEPSEEK_API_KEY`，或同时设置 `IMAGELAB_BASE_URL` 与 `IMAGELAB_API_KEY`，然后在设置页测试连接。
 
 ### 生成前规划人物
 
@@ -109,7 +115,7 @@ uv run --locked RAZERImageLab --runs-dir ./runs
 
 **导出标注包**含原视频和预览 MP4、清单、逐帧 RGB 与 JSON，以及本次选中的数据。深度为相对值（float32 NPY），分割以 PNG 保存，实例编号按帧分配。人物遮挡后轨迹编号可能变化。框坐标不含右边界和下边界。提取单帧会新建图片任务，其自动标注可能产生 API 费用。
 
-Windows OCR 逐帧读取文字。配置本地 PP-OCR 后，系统还会定期全图检测，其余帧在跟踪到的区域重新读数。复核时会将当前字形与附近帧对照。正式读数保存在 `ocr`，待核对的候选保存在 `ocr_review`。补读结果的 `temporal` 字段记录了参考帧编号。
+macOS 使用本地 PP-OCR 读取视频文字。Windows 版本使用系统 OCR 逐帧读取文字。配置本地 PP-OCR 后，系统还会定期全图检测，其余帧在跟踪到的区域重新读数。复核时会将当前字形与附近帧对照。正式读数保存在 `ocr`，待核对的候选保存在 `ocr_review`。补读结果的 `temporal` 字段记录了参考帧编号。
 
 **同时选择人物和分割**可补回漏检的人物掩码。系统根据人物运动和当前帧像素判断哪些空白区域可以补齐，勾选深度时还会核对远近。补回的实例带有 `mask_source: "temporal"` 标记和参考帧编号 `anchor_index`，训练时可以按来源筛选。已导出的视频保留原结果。
 
@@ -117,7 +123,7 @@ Windows OCR 逐帧读取文字。配置本地 PP-OCR 后，系统还会定期全
 
 ### 复现实测示例
 
-保持工作台运行。在 Windows 上打开「API 与模型设置」，输入自己的 Gemini 密钥，运行冒烟测试并保存模型选择。也可以在启动前设置环境变量 `GEMINI_API_KEY`。本例用 `gemini-nano-banana-3` 生成和编辑，用 `gemini-4-argon` 规划和复查，用 `gemini-3.1-flash-lite` 审查。可用模型取决于账号权限。
+保持工作台运行。在 macOS 或 Windows 上打开「API 与模型设置」，输入自己的 Gemini 密钥，运行冒烟测试并保存模型选择。也可以在启动前设置环境变量 `GEMINI_API_KEY`。本例用 `gemini-nano-banana-3` 生成和编辑，用 `gemini-4-argon` 规划和复查，用 `gemini-3.1-flash-lite` 审查。可用模型取决于账号权限。
 
 在仓库根目录另开一个终端，运行下面的命令。每次运行会新建任务并使用 Gemini 配额。首次运行还会从 Hugging Face 下载并校验 Depth Anything V2 和 MaskFormer 权重，用本地 CPU 推理。
 

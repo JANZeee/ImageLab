@@ -28,6 +28,7 @@ class GeminiCredentialTests(unittest.TestCase):
                         saved.assert_not_called()
             self.assertEqual(saved.call_count, len(readers))
 
+    @patch.object(sys, "platform", "win32")
     def test_unavailable_vault_and_missing_or_denied_entry(self):
         with patch.object(credential, "_wincred", side_effect=OSError):
             self.assertEqual(credential._read_saved_key(), "")
@@ -38,6 +39,7 @@ class GeminiCredentialTests(unittest.TestCase):
         api.CredReadW.assert_called_once()
         api.CredFree.assert_not_called()
 
+    @patch.object(sys, "platform", "win32")
     def test_writes_generic_local_machine_record_and_verifies_against_vault(self):
         api = Mock()
         records = []
@@ -60,6 +62,7 @@ class GeminiCredentialTests(unittest.TestCase):
                 credential.save_gemini_key("offline-fixture")
         self.assertEqual(records, ["offline-fixture".encode("utf-16-le")] * 2)
 
+    @patch.object(sys, "platform", "win32")
     def test_reads_exact_blob_and_releases_native_record_even_on_bad_encoding(self):
         api = Mock()
         for raw, expected in ((b"x\x00y\x00", "xy"), (b"x", ""), (b"", "")):
@@ -94,6 +97,7 @@ class GeminiCredentialTests(unittest.TestCase):
             self.assertEqual(credential.main(), 1)
             prompt.assert_not_called()
 
+    @patch.object(sys, "platform", "win32")
     def test_write_failure_does_not_verify_or_expose_input(self):
         api = Mock()
         api.CredWriteW.return_value = False

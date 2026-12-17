@@ -4,12 +4,12 @@ import os
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, nullcontext
 
 import numpy as np
 from PIL import Image
 
-from . import harness_policy, hud_ocr, people_detector, perception_models, video_ocr, video_windows_ocr, inference_runtime
+from . import annotation_policy, hud_ocr, people_detector, perception_models, video_ocr, video_windows_ocr, inference_runtime
 from . import model_compat
 from .catalog import digest
 from .workflow import write_json
@@ -26,7 +26,7 @@ def _detect(image):
 
 
 def _ocr(image, worker=None):
-    if os.name != "nt":
+    if not annotation_policy.has_windows_ocr():
         return None
     try:
         lines = worker.read(image) if worker else hud_ocr._words(image, original_coords=True)
@@ -48,7 +48,7 @@ PEOPLE_RECIPE = "view-fusion-v2"
 def local_models(features):
     """Public provenance. Neither absolute paths nor unopened roles belong in a job."""
     return {role: {key: profile[key] for key in ("id", "name", "version", "sha256")}
-            for role in features if (role != "ocr" or harness_policy.enabled())
+            for role in features if (role != "ocr" or video_ocr.allow_ppocr())
             and (profile := model_compat.selected(role))}
 
 
@@ -79,9 +79,12 @@ def analyze(src, work, progress, features=FEATURES):
     segmentation = "segmentation" in features
     depth = "depth" in features
     # Keep the Windows reader off the queue behind all three dense/detection jobs.
-    workers = 4 if model_dir and segmentation and depth and "people" in features else 3
+    windows = ocr and annotation_policy.has_windows_ocr()
+    workers = 4 if windows and model_dir and segmentation and depth and "people" in features else 3
     with (closing(ff.read_frames(str(src), pix_fmt="rgb24")) as frames,
-          closing(video_windows_ocr.Reader()) as reader, ThreadPoolExecutor(workers) as pool):
+          (closing(video_windows_ocr.Reader()) if windows else nullcontext()) as reader,
+          ThreadPoolExecutor(workers) as pool):
+        system_reader = None if model_dir and not windows else lambda im: _ocr(im, reader)
         meta = next(frames)
         w, h = meta["size"]
         fps = meta["fps"]
@@ -119,7 +122,7 @@ def analyze(src, work, progress, features=FEATURES):
                     item.pop("ocr_regions", None)
                     item.pop("ocr_scan", None)
                     item["words"], item["ocr_engine"] = video_ocr.read(
-                        image, pool, lambda im: _ocr(im, reader), model_dir,
+                        image, pool, system_reader, model_dir,
                         tracker=tracker, index=i, gray=gray, record=item)
                     item["ocr_recipe"] = recipe
                 maps = {}
