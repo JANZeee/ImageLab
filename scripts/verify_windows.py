@@ -7,14 +7,17 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
+import wave
 import zipfile
 from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from queue import Empty, Queue
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
@@ -141,8 +144,54 @@ def verify_quickstart(app):
     for image in images:
         path = (app / image).resolve()
         assert path.is_relative_to(app.resolve()) and path.is_file()
-    assert not any(app.rglob("ffmpeg*.exe"))
     print(f"PASS  offline English and Chinese guides and all {len(images)} screenshots")
+
+
+def verify_ffmpeg(app, root):
+    """Exercise the exact video preview / frame-reader pipeline on the unpacked binary."""
+    import imageio_ffmpeg as ff
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from game_edit import video_preview
+    from scripts.build_windows import FFMPEG_SOURCES
+
+    binary = app / "_internal/ffmpeg/ffmpeg.exe"
+    assert list(app.rglob("ffmpeg*.exe")) == [binary]
+    store = app / "licenses/ffmpeg"
+    assert hashlib.sha256(binary.read_bytes()).hexdigest() in (store / "README.txt").read_text(encoding="utf-8")
+    for name in ("build_ffmpeg_windows.sh", "mingw-w64.txt", "gcc-runtime.txt"):
+        assert (store / name).stat().st_size > 0
+    for license_name in ("COPYING", "COPYING.GPLv2"):
+        assert b"GNU GENERAL PUBLIC LICENSE" in (store / license_name).read_bytes()
+    for name, expected in FFMPEG_SOURCES.items():
+        assert hashlib.sha256((store / "source" / name).read_bytes()).hexdigest() == expected
+    source, target = root / "sample audio.wav", root / "sample video.mp4"
+    with wave.open(str(source), "wb") as output:
+        output.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        output.writeframes(bytes(32000))
+    with patch.dict(os.environ, IMAGEIO_FFMPEG_EXE=str(binary), PATH=""):
+        size = (64, 48)
+        pixels = size[0] * size[1] * 3
+        with video_preview.encoder(source, target, 4, size) as stream:
+            for value in (0, 80, 160, 255):
+                stream.write(bytes([value]) * pixels)
+        assert ff.count_frames_and_secs(target)[0] == 4
+        meta, *frames = ff.read_frames(str(target), pix_fmt="rgb24")
+        assert meta["size"] == size and meta["codec"] == "h264" and meta["audio_codec"] == "aac", meta
+        assert len(frames) == 4 and max(frames[0]) < 16 and min(frames[-1]) > 239
+        with video_preview.decode(target, size) as raw:
+            assert list(raw) == frames
+        # FFmpeg 9 uses fd: for imageio's "-i -", unlike the preview's explicit pipe:0.
+        copied = root / "imageio video.mp4"
+        writer = ff.write_frames(str(copied), size, fps=4, codec="libx264")
+        try:
+            next(writer)
+            for frame in frames:
+                writer.send(frame)
+        finally:
+            writer.close()
+        assert ff.count_frames_and_secs(copied)[0] == 4
+    print("PASS  bundled FFmpeg sources, H.264 + AAC, frame count, imageio and preview round trips")
 
 
 def verify(archive):
@@ -156,6 +205,7 @@ def verify(archive):
         exe = root / "RAZERImageLab" / "RAZERImageLab.exe"
         verify_scene_docs(exe.parent)
         verify_quickstart(exe.parent)
+        verify_ffmpeg(exe.parent, root)
         product, version = subprocess.check_output([str(exe), "--version"], cwd=root, timeout=20).decode().split()
         assert archive.name == f"{product}-{version}-windows-x64.zip"
         print(f"PASS  archive checksum and executable version {version}")
@@ -165,6 +215,8 @@ def verify(archive):
         runs = root / "user data" / "runs"
         command = [str(exe), "--no-browser", "--runs-dir", str(runs)]
         offline_env = os.environ.copy()
+        offline_env.pop("IMAGEIO_FFMPEG_EXE", None)
+        offline_env["PATH"] = str(Path(os.environ["SYSTEMROOT"]) / "System32")
         offline_env["RAZERIMAGELAB_SETTINGS_DIR"] = str(root / "settings")
         for key in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "DEEPSEEK_API_KEY", "IMAGELAB_API_KEY"):
             offline_env.pop(key, None)
@@ -183,6 +235,10 @@ def verify(archive):
                 health = api("/api/health")
                 assert health["version"] == version
                 assert health["app"] == "RAZERImageLab" and health["agent_policy"] == "multi-provider-v2"
+                checks = api("/api/setup/check")["checks"]
+                video = next(item for item in checks if item["id"] == "ffmpeg")
+                assert video["ok"] and video["bundled"] and video["detail"] == "roundtrip_ok", video
+                print("PASS  frozen Windows app selected its own FFmpeg and round-tripped two frames")
                 config = api("/api/config")
                 assert config["portable_build"] and config["screenshot_import_available"]
                 assert api("/api/batches") == {"batches": []}

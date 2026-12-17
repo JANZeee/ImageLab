@@ -1,10 +1,6 @@
 # ImageLab for Windows
 
-[简体中文](quickstart.zh-CN.md) · Windows x64 · 0.18.5 · [Mac guide](macOS.md)
-
-Open **API & Model Settings → Local models** to install or verify weights, import an offline model ZIP or register a compatible ONNX model. Choose PP-OCR under **Automatic annotations** for local English OCR.
-
-The portable build tries DirectML for local analysis. If GPU inference is unavailable, it can run on the CPU. Set `IMAGELAB_DEVICE=cpu` before launch to force CPU mode.
+[简体中文](quickstart.zh-CN.md) · Windows x64 · 0.18.6 · [Mac guide](macOS.md)
 
 Start with two labeled cars and export a YOLO dataset without an API key. With a connected model, you can then generate a rally scene, edit the speed and check the new reading.
 
@@ -14,12 +10,23 @@ Start with two labeled cars and export a YOLO dataset without an API key. With a
 
 ## 1. Open the workbench
 
-1. Download the [portable ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) and its [SHA-256 checksum](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) from GitHub Releases.
-2. In PowerShell in the download folder, run `Get-FileHash .\RAZERImageLab-0.18.5-windows-x64.zip -Algorithm SHA256`. Compare the entire hash to the first value in the checksum file. If they differ, stop and download both files again.
+Back up your workspace before upgrading. To try ImageLab with separate settings and history, run `Try-ImageLab.cmd` instead of the EXE in step 3.
+
+1. Download the [portable ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.6/RAZERImageLab-0.18.6-windows-x64.zip) and its [SHA-256 checksum](https://github.com/JANZeee/ImageLab/releases/download/v0.18.6/RAZERImageLab-0.18.6-windows-x64.sha256) from GitHub Releases.
+2. In PowerShell in the download folder, run `Get-FileHash .\RAZERImageLab-0.18.6-windows-x64.zip -Algorithm SHA256`. Compare the entire hash to the first value in the checksum file. If they differ, stop and download both files again.
 3. Choose **Extract All**. Keep `_internal` next to `RAZERImageLab.exe`. Open the extracted folder and double-click the EXE. You do not need Python or administrator privileges.
 4. Keep the terminal open. If your browser does not open, copy the local address printed in the terminal. To stop the server, press `Ctrl+C` there.
 
-Already using ImageLab? Back up your workspace before upgrading. Run `Try-ImageLab.cmd` to use separate settings and history for the 0.18 preview. The published 0.18.5 ZIP includes the illustrated offline guide in `START-HERE.html`.
+Open `START-HERE.html` for the offline guide. If ImageLab finds existing settings, models or tasks, it may open the workbench directly. Start the wizard anytime from **API & Model Settings**.
+
+**First launch**
+
+1. **Environment** — Check workspace access, disk space, local inference and the bundled FFmpeg. For local analysis, ImageLab tries DirectML and can use the CPU if a GPU is unavailable. To force CPU mode, set `IMAGELAB_DEVICE=cpu` before launch.
+2. **Local models** — Download the models you need or import an offline model ZIP. You can verify weights later in **API & Model Settings → Local models**. For local English text recognition, choose PP-OCR under **Automatic annotations**.
+3. **API** — Skip this step for the offline example below. For cloud features, select a provider, enter your key, test the connection and save the settings. The test may use paid quota.
+4. **Finish** — Enter the workbench. The example below uses saved labels and works without a model download.
+
+![The first launch guide shows all four local models ready after download](images/quickstart/setup-en.png)
 
 ![The home screen with new task options and the Asset library](images/quickstart/home-en.png)
 
@@ -34,6 +41,8 @@ Select **Export annotations → Current frame · Saved annotations → YOLO → 
 ![The current frame export lists two vehicles in YOLO format](images/quickstart/export-en.png)
 
 ## 3. Connect a model for your own scenes
+
+If you already saved a working connection and model choices in the wizard, continue to step 4.
 
 1. Open **API & model settings** at bottom left. Choose a provider such as Google Gemini or OpenAI, enter your own key and select **Test & connect**.
 2. Select compatible models for generation, editing, removal, planning, review and recheck. Choose **Save model settings**.
@@ -81,4 +90,4 @@ You can play or download a generated video immediately. To analyze it, open **Fr
 
 This three-second **Summit Loop** clip has 72 frames. The preview shows the original, person and text boxes, relative depth and segmentation. **Download preview** saves the video. **Export dataset** includes the original video, preview, RGB frames and selected labels.
 
-Frame extraction and preview encoding need [FFmpeg](https://ffmpeg.org/download.html). Before launching ImageLab, put `ffmpeg.exe` on PATH or set `IMAGEIO_FFMPEG_EXE` to its full path. Local models may download weights on first use.
+The Windows ZIP includes FFmpeg for frame extraction and preview encoding. Local models may download weights on first use.

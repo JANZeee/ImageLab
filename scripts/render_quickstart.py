@@ -43,7 +43,7 @@ def _page(source: Path, images: set[str]) -> str:
             paragraph.clear()
 
     for raw in source.read_text(encoding="utf-8-sig").splitlines():
-        line = raw.strip()
+        line = re.sub(r" · \[[^]]+\]\(macOS\.md(?:#[^)]*)?\)$", "", raw.strip())
         image = _IMAGE.fullmatch(line)
         item = _ITEM.fullmatch(line)
         if item:

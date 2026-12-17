@@ -192,7 +192,7 @@ function modelImportRequest(id, fields) {
   return request;
 }
 
-function bindLocalModels(panel, onChange, setDirty) {
+function bindLocalModels(panel, onChange, setDirty, dashboard = localModelDashboard, onStatus) {
   let snapshot, pending = false, poll, submitted;
   const here = () => panel.isConnected && dialog.open;
   const find = selector => $(selector, panel);
@@ -219,7 +219,7 @@ function bindLocalModels(panel, onChange, setDirty) {
       if (clear !== group.dataset.import) drafts[group.dataset.import] = inputs(group);
     }
     const open = new Set($$("details[open]", panel).map(el => el.dataset.details));
-    content.innerHTML = localModelDashboard(next);
+    content.innerHTML = dashboard(next);
     for (const details of $$("details", panel)) details.open = open.has(details.dataset.details);
     for (const group of $$("[data-import]", panel)) {
       const values = drafts[group.dataset.import];
@@ -232,6 +232,7 @@ function bindLocalModels(panel, onChange, setDirty) {
     clearTimeout(poll);
     pending = true;
     content.disabled = true;
+    onStatus?.(snapshot, true);
     panel.setAttribute("aria-busy","true");
     if (payload) submitted = payload;
     if (!snapshot) feedback("正在读取本地模型…");
@@ -270,6 +271,7 @@ function bindLocalModels(panel, onChange, setDirty) {
       if (here()) {
         content.disabled = snapshot?.job?.state === "running" && message.dataset.type !== "error";
         panel.setAttribute("aria-busy", String(content.disabled));
+        onStatus?.(snapshot, content.disabled);
       }
     }
   }

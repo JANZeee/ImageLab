@@ -30,6 +30,7 @@ from . import (
     scene_generation,
     tasks,
     video_generation,
+    windows_setup,
     workspace_id,
 )
 from .case_review import check_case, public_reviews
@@ -59,7 +60,7 @@ STATIC = Path(__file__).with_name("static")
 MAX_REQUEST = 23 * 1024 * 1024
 MAX_SETTINGS_REQUEST = 16 * 1024
 SETTINGS_WRITES = {"/api/settings/smoke", "/api/settings/models", "/api/settings/annotations",
-                   "/api/settings/local-models"}
+                   "/api/settings/local-models", "/api/setup"}
 
 
 def _reject_json_constant(value):
@@ -237,6 +238,7 @@ class LabServer(ThreadingHTTPServer):
         }
         self.bench_slot = threading.Lock()
         self.smoke_slot = threading.Lock()
+        self.setup_slot = threading.Lock()
         self._workers = []
         self._workspace_access = ExitStack()
         try:
@@ -414,6 +416,20 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             if route == "/api/settings":
                 result = agent_settings.get_settings()
+            elif route == "/api/setup" and data is None:
+                result = windows_setup.status(self.server.catalog.runs)
+            elif route in ("/api/setup", "/api/setup/check"):
+                if not windows_setup.enabled():
+                    return self.json({"error": "Windows setup is unavailable."}, 404)
+                if route == "/api/setup":
+                    result = windows_setup.save(data)
+                else:
+                    if not self.server.setup_slot.acquire(blocking=False):
+                        return self.json({"error": "Environment check already in progress."}, 409)
+                    try:
+                        result = windows_setup.check(self.server.catalog.runs)
+                    finally:
+                        self.server.setup_slot.release()
             elif route == "/api/settings/local-models":
                 from . import model_manager
                 result = model_manager.snapshot() if data is None else model_manager.submit(data)
@@ -473,7 +489,8 @@ class LabHandler(BaseHTTPRequestHandler):
                     return self.json(api_usage.summary(params.get("period", ["all"])[0]))
                 except (OSError, sqlite3.Error):
                     return self.json({"error": "无法读取本机用量记录。"}, 500)
-            if route in ("/api/settings", "/api/settings/annotations", "/api/settings/local-models"):
+            if route in ("/api/settings", "/api/settings/annotations", "/api/settings/local-models",
+                         "/api/setup", "/api/setup/check"):
                 if not self.local_settings_request():
                     return self.json({"error": "工作台只接受同源本地请求。"}, 403)
                 if target.query:
@@ -579,6 +596,7 @@ class LabHandler(BaseHTTPRequestHandler):
                     return self.json(
                         {
                             "portable_build": bool(getattr(sys, "frozen", False)),
+                            "windows_setup_available": windows_setup.enabled(),
                             "workspace_id": self.server.health["workspace_id"],
                             "dataset_id": self.server.health["dataset_id"],
                             "gemini_available": enabled,

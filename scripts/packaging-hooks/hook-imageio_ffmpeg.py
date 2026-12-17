@@ -1,3 +1,3 @@
-"""Bundle the Python bridge only. Users supply FFmpeg via PATH or IMAGEIO_FFMPEG_EXE."""
+"""build_windows.py stages the source-matched FFmpeg executable after freezing."""
 
 hiddenimports = ["imageio_ffmpeg.binaries"]

@@ -2822,6 +2822,44 @@ dialog:has(#human-review) .dialog-main { padding: 0; }
 }
 #api-models progress { margin:0 10px; vertical-align:middle; accent-color:var(--green); }
 
+/* First launch, Windows portable distribution only. */
+#api-tabs:has(#open-setup) { flex-wrap:wrap; gap:0 16px; }
+#api-tabs #open-setup { margin-left:auto; color:var(--green-soft); }
+dialog:has(#windows-setup) { width:min(710px,calc(100% - 40px)); scrollbar-width:thin; }
+dialog:has(#windows-setup) .dialog-main { padding-bottom:0; }
+.setup-steps { display:flex; align-items:center; padding:0; margin:0 0 24px; list-style:none; }
+.setup-steps li { display:flex; align-items:center; gap:7px; color:var(--faint); font-size:.76rem; font-weight:550; }
+.setup-steps li:not(:last-child) { flex:1 0 auto; }
+.setup-steps li:not(:last-child)::after { content:""; flex:1; height:1px; background:var(--line); margin:0 12px 0 5px; }
+.setup-steps b { display:grid; place-items:center; border:1px solid var(--line); width:24px; height:24px; border-radius:50%; font-size:.72rem; }
+.setup-steps [aria-current] { color:var(--text); }
+.setup-steps [aria-current] b { background:var(--green); color:var(--green-ink); border-color:transparent; }
+#setup-body h3 { font-size:1.1rem; font-weight:620; outline:none; }
+.setup-intro { margin:7px 0 17px; line-height:1.52; font-size:.82rem; color:var(--muted); }
+.setup-list { background:#141715; border:1px solid var(--line-soft); border-radius:12px; padding:0 15px; margin:13px 0; }
+.setup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; font-size:.84rem; }
+.setup-row + .setup-row { border-top:1px solid var(--line-soft); }
+.setup-row strong, .setup-model-actions strong { font-weight:570; }
+.setup-row small { display:block; margin-top:2px; }
+.setup-value { text-align:right; font-size:.78rem; color:#edbe85; font-variant-numeric:tabular-nums; }
+.setup-value[data-ok=true], .setup-model-actions strong { color:var(--green-soft); }
+#windows-setup #api-models .api-feedback { position:static; }
+#windows-setup .api-key-label { margin:0 0 6px; }
+.setup-model-actions, .setup-actions { display:flex; align-items:center; gap:12px; font-size:.82rem; }
+.setup-model-actions { justify-content:space-between; }
+.setup-actions { position:sticky; bottom:0; z-index:1; background:var(--panel); border-top:1px solid var(--line); margin-top:18px; padding-block:14px 17px; justify-content:flex-end; }
+#setup-skip { margin-right:auto; color:var(--muted); }
+@media (max-width:660px) {
+  .setup-steps li:not([aria-current]) span { display:none; }
+  .setup-row { flex-wrap:wrap; gap:5px; }
+}
+@media (max-height:800px) {
+  .setup-steps { margin-bottom:14px; }
+  .setup-row { padding:7px 0; }
+  .setup-row small { display:inline; margin-left:9px; }
+  .setup-actions { padding-block:10px; margin-top:12px; }
+}
+
 /* Brief and independent verification stay inside the existing disclosure panels. */
 .acceptance-brief { display:grid; gap:4px; margin-top:6px; max-height:10rem; overflow:auto; overflow-wrap:anywhere; }
 .acceptance-summary { margin: 0 0 12px; overflow-wrap:anywhere; }

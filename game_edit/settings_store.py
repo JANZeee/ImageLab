@@ -99,6 +99,8 @@ def active():
 
 
 def write(state):
+    from .workflow import publish_path
+
     parent = directory()
     parent.mkdir(parents=True, exist_ok=True)
     path = None
@@ -108,7 +110,8 @@ def write(state):
             handle.write(json.dumps(state, ensure_ascii=False, allow_nan=False).encode())
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(path, parent / "agents.json")
+        # A short Windows sharing lock must not repeat a successful API probe.
+        publish_path(path, parent / "agents.json", replace=True)
     finally:
         if path is not None:
             path.unlink(missing_ok=True)

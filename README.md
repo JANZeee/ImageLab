@@ -4,19 +4,19 @@ English · [简体中文](README.zh-CN.md)
 
 **ImageLab generates and edits game screenshots and turns images and short videos into labeled datasets.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
 
-## Download ImageLab 0.18.5
+## Download ImageLab
 
 | Platform | Portable ZIP | Checksum | Setup |
 | --- | --- | --- | --- |
-| Windows x64 | [Download x64 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) | [Windows guide](docs/quickstart.en.md) |
-| Mac · Apple silicon | [Download arm64 · 143.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip.sha256) | [Mac guide](docs/macOS.md) |
-| Intel Mac | [Download x86_64 · 141.4 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip.sha256) | [Mac guide](docs/macOS.md) |
+| Windows x64 | [Download x64 · 0.18.6](https://github.com/JANZeee/ImageLab/releases/download/v0.18.6/RAZERImageLab-0.18.6-windows-x64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.6/RAZERImageLab-0.18.6-windows-x64.sha256) | [Windows guide](docs/quickstart.en.md) |
+| Mac · Apple silicon | [Download arm64 · 0.18.5](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip.sha256) | [Mac guide](docs/macOS.md) |
+| Intel Mac | [Download x86_64 · 0.18.5](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip.sha256) | [Mac guide](docs/macOS.md) |
 
 **On macOS 14 or later**, check **Apple menu → About This Mac**. Choose arm64 for an M-series chip or x86_64 for Intel. Verify the checksum, extract the ZIP and double-click `Start ImageLab.command`. Keep Terminal open. Python and FFmpeg are included.
 
-**On Windows**, extract the entire ZIP and run `RAZERImageLab.exe`. Open `START-HERE.html` for a sample YOLO export. Install FFmpeg separately for video analysis.
+**On Windows**, extract the entire ZIP and run `RAZERImageLab.exe`. FFmpeg is included. The setup wizard checks your environment, helps you download local models or import offline packs, then lets you test and save an API connection. Skip the API step to try the offline YOLO example in `START-HERE.html`. Reopen the wizard from **API & Model Settings**.
 
-The builds are unsigned and the Mac builds are not notarized. Check the SHA-256 before opening. [Release notes](docs/release-0.18.5.md) · [Windows acceleration](docs/local-video-acceleration.md)
+The builds are unsigned and the Mac builds are not notarized. Check the SHA-256 before opening. [Windows 0.18.6 release notes](docs/release-0.18.6.md) · [Windows acceleration](docs/local-video-acceleration.md)
 
 **[Model manager](docs/model-manager.md)** · Install weights in **API & Model Settings → Local models**. For offline use, download a separate pack for [people](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-people.zip), [English OCR](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-ocr.zip) or [depth](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-depth.zip).
 

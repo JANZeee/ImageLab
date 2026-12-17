@@ -107,7 +107,8 @@ test("a previous selection can be restored after completion, never on change alo
 
 test("failed starts preserve the selection, and partially missing OCR is retryable", async () => {
   const {panel,ui,boxes,error,start}=workbench({...ready,features:["ocr"],ocr_frames:7,ocr:12,ocr_missing:2});
-  assert.match(panel.innerHTML,/Windows OCR/);
+  assert.match(panel.innerHTML,/安装并验证 PP-OCR/);
+  assert.match(panel.innerHTML,/Windows 用户也可检查 OCR 语言包/);
   assert.equal(start.disabled,false);
   ui.post=async()=>{throw new Error("busy");};
   await start.onclick();

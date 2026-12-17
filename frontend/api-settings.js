@@ -136,8 +136,20 @@ function openApiSettings(page) {
       syncDraft();
     });
     bindUsage(panel, annotations, openAnnotations, openModels);
+    if (typeof state !== "undefined" && state.config?.windows_setup_available) {
+      const guide = document.createElement("button");
+      guide.type = "button";
+      guide.id = "open-setup";
+      guide.textContent = "设置向导";
+      guide.onclick = () => { if (!busy && mayDiscardDraft()) openWindowsSetup(); };
+      $("#api-tabs").append(guide);
+    }
     if (["usage","annotations","models"].includes(page)) $("#show-"+page).click();
   }
+  bindApiConnection(panel, dirty => { connectionDirty = dirty; syncDraft(); });
+}
+
+function bindApiConnection(panel, setDirty, onStatus) {
   const here = () => dialog.open && panel.isConnected;
   const find = selector => $(selector, panel);
   let provider = "";
@@ -176,8 +188,8 @@ function openApiSettings(page) {
       || (custom && (!find("#api-base").value.trim() || !find("#api-vision").value.trim()));
     key.disabled = pending || stale;
     find("#api-save").disabled = locked || !changed || !Object.values(roles).every(Boolean);
-    connectionDirty = replacing || changed;
-    syncDraft();
+    setDirty(replacing || changed);
+    onStatus?.(snapshot, pending);
   }
   function paint(next, draft = {}) {
     snapshot = next;
@@ -185,6 +197,12 @@ function openApiSettings(page) {
     failedProbe = "";
     provider ||= snapshot.provider || "gemini";
     panel.innerHTML = apiSettingsContent(snapshot, draft, provider);
+    if (onStatus) {
+      find(".api-roles").hidden = true;
+      find(".api-footer").hidden = true;
+      find("#api-smoke").textContent = (snapshot.connections?.[provider] || snapshot).configured
+        ? "重新测试" : "测试并保存";
+    }
     sync();
   }
   async function load() {
@@ -243,7 +261,7 @@ function openApiSettings(page) {
       const next = await requestApiSettings(testing ? "/smoke" : "/models", {...payload, revision: snapshot.revision});
       if (!here()) return;
       paint(next, testing ? roles : {});
-      message(testing ? "冒烟测试通过，可以调整角色模型。" : "模型配置已保存。", "success");
+      message(onStatus ? "连接已验证并保存。" : testing ? "冒烟测试通过，可以调整角色模型。" : "模型配置已保存。", "success");
       try {
         const config = await api("/api/config");
         applyWorkbenchConfig(config);
@@ -292,7 +310,7 @@ function openApiSettings(page) {
     if (!button || button.disabled) return;
     if (button.id === "api-smoke") submit(true);
     if (button.id === "api-save") submit(false);
-    if (button.id === "api-reload") { connectionDirty = false; syncDraft(); load(); }
+    if (button.id === "api-reload") { setDirty(false); load(); }
   };
   panel.onkeydown = event => {
     if (event.target.id === "api-key-entry" && event.key === "Enter" && !event.isComposing) {

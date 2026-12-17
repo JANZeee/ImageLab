@@ -1,10 +1,6 @@
 # ImageLab Windows 入门指南
 
-[English](quickstart.en.md) · Windows x64 便携版 · 0.18.5 · [Mac 安装教程](macOS.md#在-mac-上使用)
-
-打开 **API 与模型设置 → 本地模型**，可安装或校验权重、导入离线模型包、接入兼容的 ONNX 模型。需要本地英文 OCR 时，在 **自动标注** 中选择 PP-OCR。
-
-便携版会尝试使用 DirectML 加速本地分析。没有适用的 GPU 时可使用 CPU。需要强制切换时，在启动前设置环境变量 `IMAGELAB_DEVICE=cpu`。
+[English](quickstart.en.md) · Windows x64 便携版 · 0.18.6 · [Mac 安装教程](macOS.md#在-mac-上使用)
 
 先用内置样例把两辆车的标注导出为 YOLO 数据集，无需 API 密钥。连接模型后，可以自己生成一张拉力赛画面，修改车速，再核对新标签。
 
@@ -14,12 +10,23 @@
 
 ## 1. 打开工作台
 
-1. 从 GitHub Releases 下载 [Windows 便携版 ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) 和对应的 [SHA-256 校验文件](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256)。
-2. 在下载目录打开 PowerShell，运行 `Get-FileHash .\RAZERImageLab-0.18.5-windows-x64.zip -Algorithm SHA256`。将结果与校验文件开头的整串字符核对。若不一致，请停止运行并重新下载两份文件。
+升级前请先备份工作区。想用独立的配置和任务记录试用，第 3 步解压后可改为双击 `Try-ImageLab.cmd`。
+
+1. 从 GitHub Releases 下载 [Windows 便携版 ZIP](https://github.com/JANZeee/ImageLab/releases/download/v0.18.6/RAZERImageLab-0.18.6-windows-x64.zip) 和对应的 [SHA-256 校验文件](https://github.com/JANZeee/ImageLab/releases/download/v0.18.6/RAZERImageLab-0.18.6-windows-x64.sha256)。
+2. 在下载目录打开 PowerShell，运行 `Get-FileHash .\RAZERImageLab-0.18.6-windows-x64.zip -Algorithm SHA256`。将结果与校验文件开头的整串字符核对。若不一致，请停止运行并重新下载两份文件。
 3. 右键 ZIP 选择**全部解压**。保留 `_internal` 文件夹及其旁边的 `RAZERImageLab.exe`，双击解压后的 EXE 即可，无需安装 Python 或申请管理员权限。
 4. 使用时保持终端窗口开启。浏览器未自动打开时，复制终端显示的本地网址访问。使用结束后，在终端按 `Ctrl+C` 停止服务。
 
-已有任务的用户请先备份工作区。想单独试用，可双击 `Try-ImageLab.cmd`，它使用 0.18 预览版独立的配置和任务记录。已发布的 0.18.5 便携包在 `START-HERE.html` 中附有较精简的离线指南。
+离线图文教程见 `START-HERE.html`。如果检测到已有配置、本地模型或任务，工作台可能会直接打开。可随时从 **API 与模型设置** 打开向导。
+
+**首次启动**
+
+1. **环境检查** — 检查工作区写入权限、可用磁盘空间、本地推理环境和内置 FFmpeg。工作台会尝试用 DirectML 加速本地分析，没有合适的 GPU 时可使用 CPU。需要强制使用 CPU 时，在启动前设置 `IMAGELAB_DEVICE=cpu`。
+2. **本地模型** — 按需下载模型或导入离线模型 ZIP。之后可到 **API 与模型设置 → 本地模型** 校验权重。要在本地识别英文，可在 **自动标注** 中选择 PP-OCR。
+3. **API 配置** — 先试下方的离线样例时可以跳过。使用云端功能时，选择服务商，输入密钥，测试连接并保存配置。连接测试可能计费。
+4. **完成** — 进入工作台。下方示例使用已经保存的标签，无需下载模型。
+
+![首次启动向导显示四种本地模型均已就绪](images/quickstart/setup-zh.png)
 
 ![工作台首页的新建任务和素材库入口](images/quickstart/home-zh.png)
 
@@ -34,6 +41,8 @@
 ![导出窗口列出两个车辆标注](images/quickstart/export-zh.png)
 
 ## 3. 连接自己的模型
+
+如果已在向导中测试连接并保存模型配置，直接进入第 4 步。
 
 1. 打开左下角的 **API 与模型设置**，选择 Google Gemini 或 OpenAI 等服务商，输入自己的密钥，点击**测试并连接**。
 2. 为生成、编辑、移除、规划、审核和复核选择可用模型，保存模型配置。
@@ -81,4 +90,4 @@
 
 这段 **Summit Loop** 视频长 3 秒，共 72 帧。四宫格分别显示原视频、人物与文字框、相对深度和分割图。点击**下载预览**保存演示视频。点击**导出标注包**获取原视频、分析预览、逐帧原图和所选标注。
 
-抽帧和合成预览需要单独准备 [FFmpeg](https://ffmpeg.org/download.html)。启动工作台前，将 `ffmpeg.exe` 所在目录加入 PATH，或把环境变量 `IMAGEIO_FFMPEG_EXE` 设为它的完整路径。部分本地模型首次使用时需要下载权重。
+Windows 便携版已内置用于抽帧和合成预览的 FFmpeg。部分本地模型首次使用时需要下载权重。

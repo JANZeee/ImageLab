@@ -2199,5 +2199,7 @@ async function boot() {
       `<div class="empty">${h(e.message)}<br>${btn("重新连接", "retry", "secondary", "work")}</div>`;
   }
   if (showSettings && !dialog.open) openApiSettings(showSettings);
+  else if (state.config?.windows_setup_available && !state.config.gemini_available && !dialog.open)
+    await maybeOpenWindowsSetup();
 }
 boot();

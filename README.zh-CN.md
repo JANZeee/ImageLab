@@ -4,19 +4,19 @@
 
 **ImageLab 是一款本地工作台，可生成和编辑游戏截图，并将图像和短视频转成带标注的数据集。** 可以导入一张截图，也可以从提示词生成场景。编辑后对照版本，检查最终画面上的标签，再按任务导出。
 
-## 下载 ImageLab 0.18.5
+## 下载 ImageLab
 
 | 系统与芯片 | 下载便携版 | 校验文件 | 安装教程 |
 | --- | --- | --- | --- |
-| Windows x64 | [下载 x64 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) | [Windows 图文教程](docs/quickstart.zh-CN.md) |
-| Mac · Apple 芯片 | [下载 arm64 · 143.8 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip.sha256) | [Mac 安装教程](docs/macOS.md#在-mac-上使用) |
-| Intel Mac | [下载 x86_64 · 141.4 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip.sha256) | [Mac 安装教程](docs/macOS.md#在-mac-上使用) |
+| Windows x64 | [下载 x64 · 0.18.6](https://github.com/JANZeee/ImageLab/releases/download/v0.18.6/RAZERImageLab-0.18.6-windows-x64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.6/RAZERImageLab-0.18.6-windows-x64.sha256) | [Windows 图文教程](docs/quickstart.zh-CN.md) |
+| Mac · Apple 芯片 | [下载 arm64 · 0.18.5](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-arm64.zip.sha256) | [Mac 安装教程](docs/macOS.md#在-mac-上使用) |
+| Intel Mac | [下载 x86_64 · 0.18.5](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip) | [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-macos-x86_64.zip.sha256) | [Mac 安装教程](docs/macOS.md#在-mac-上使用) |
 
 **Mac 安装**（macOS 14 及以上）打开苹果菜单的「关于本机」，M 系列选 arm64，Intel 选 x86_64。核对校验值后解压，双击 `Start ImageLab.command`。使用期间保留终端窗口。已包含 Python 和 FFmpeg。
 
-**Windows 安装** 解压整个 ZIP，运行 `RAZERImageLab.exe`。打开 `START-HERE.html` 可用内置样例试一次 YOLO 导出。视频分析需另装 FFmpeg。
+**Windows 安装** 解压整个 ZIP，运行 `RAZERImageLab.exe`。便携版已内置 FFmpeg。首次启动时，向导会检查环境，引导你下载本地模型或导入离线包，再测试并保存 API 配置。想先离线试用，可以跳过 API 配置，按 `START-HERE.html` 的示例导出 YOLO。之后可从 **API 与模型设置** 重新打开向导。
 
-便携版未签名，Mac 版未经 Apple 公证。首次使用请先核对 SHA-256。[更新说明](docs/release-0.18.5.md) · [Windows 硬件加速](docs/local-video-acceleration.md)
+便携版未签名，Mac 版未经 Apple 公证。首次使用请先核对 SHA-256。[Windows 0.18.6 更新说明](docs/release-0.18.6.md) · [Windows 硬件加速](docs/local-video-acceleration.md)
 
 **[模型管理器](docs/model-manager.md)** · 在 **API 与模型设置 → 本地模型** 安装模型，也可单独下载离线包，包含 [人物检测](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-people.zip)、[英文 OCR](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-ocr.zip) 和 [相对深度](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/ImageLab-0.18.5-depth.zip)。
 

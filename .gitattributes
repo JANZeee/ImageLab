@@ -1,1 +1,2 @@
 *.command text eol=lf
+scripts/build_ffmpeg_windows.sh text eol=lf

@@ -1,4 +1,8 @@
-# ImageLab for Windows · 0.18.5
+# ImageLab for Windows · 0.18.6
+
+Extract the entire ZIP and run `RAZERImageLab.exe`. The first-run wizard checks your environment, including the bundled FFmpeg. Download local models or import offline model ZIPs, then test and save an API connection or skip it for offline examples. Connection tests may incur charges. Finish setup to open the workbench. You can reopen the wizard in **API & Model Settings**.
+
+解压整个 ZIP，运行 `RAZERImageLab.exe`。首次启动时，向导会检查环境和内置的 FFmpeg。按需下载本地模型或导入离线模型 ZIP，再测试并保存 API 配置，完成后进入工作台。连接测试可能计费，离线试用可跳过 API 配置。之后可从 **API 与模型设置** 重新打开向导。
 
 The portable build tries DirectML for local analysis. If GPU inference is unavailable, it can run on the CPU. Set `IMAGELAB_DEVICE=cpu` before launch to force CPU mode.
 
@@ -6,9 +10,9 @@ Open **API & Model Settings → Local models** to install or verify weights, imp
 
 打开 **API 与模型设置 → 本地模型**，可安装或校验权重、导入离线模型包、接入兼容的 ONNX 模型。需要本地英文 OCR 时，在 **自动标注** 中选择 PP-OCR。
 
-Open `START-HERE.html` in the extracted folder for a step-by-step guide in English and Chinese. To extract video frames or encode previews, provide FFmpeg on PATH or set `IMAGEIO_FFMPEG_EXE` to the full executable path before launch.
+Open `START-HERE.html` in the extracted folder for an illustrated guide in English and Chinese. The bundled FFmpeg handles frame extraction and preview encoding.
 
-解压后，双击 `START-HERE.html` 阅读中英文图文教程。视频抽帧和预览合成需另行安装 FFmpeg 并加入 PATH，或在启动前将环境变量 `IMAGEIO_FFMPEG_EXE` 设置为可执行文件的完整路径。
+解压后双击 `START-HERE.html` 阅读中英文图文教程。视频抽帧和预览合成会使用内置的 FFmpeg。
 
 Extract the entire ZIP and launch **RAZERImageLab.exe**. The workbench opens in your default browser. Keep the terminal open during use and press Ctrl+C to stop it. The portable edition includes a Python runtime, the web interface and a small set of original image pairs.
 
