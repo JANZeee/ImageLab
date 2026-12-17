@@ -4,6 +4,8 @@ English · [简体中文](README.zh-CN.md)
 
 **ImageLab generates and edits game screenshots and turns images and short videos into labeled datasets.** Start with a screenshot or a generated scene, compare versions, and inspect the labels on the exact frame you plan to export.
 
+**[Mac setup and downloads](docs/macOS.md)** · Apple silicon and Intel. The portable Mac build includes Python, OpenCV, ONNX Runtime and FFmpeg. Extract the ZIP and double-click `Start ImageLab.command`.
+
 [![Download for Windows x64](docs/images/download-en.svg)](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip)
 
 [Portable ZIP · v0.18.5 · 103.0 MiB](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.zip) · [SHA-256](https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/RAZERImageLab-0.18.5-windows-x64.sha256) · [Illustrated guide](docs/quickstart.en.md) · [Release notes](docs/release-0.18.5.md)
@@ -22,7 +24,7 @@ The Windows build supports local GPU inference with DirectML and CPU fallback. [
 
 ## Quick start
 
-For the portable app, follow the [Windows guide](docs/quickstart.en.md). Optional video analysis needs FFmpeg on PATH or `IMAGEIO_FFMPEG_EXE`. To run from source, follow the steps below.
+For the Windows portable app, follow the [Windows guide](docs/quickstart.en.md). Optional video analysis needs FFmpeg on PATH or `IMAGEIO_FFMPEG_EXE`. To run from source, follow the steps below.
 
 Use Python 3.11+ and uv. In a new terminal, clone the repository and start the workbench.
 
@@ -45,7 +47,7 @@ Open the local address printed in the terminal. The [bundled examples](datasets/
 - **Google Gemini** and **OpenAI** offer image and vision roles. **DeepSeek** is available for vision roles when the account lists a supported Flash model.
 - **OpenAI Compatible** takes a base URL (including the API path), a vision model ID and an optional image model ID. The service must accept inline images and JSON output at `/chat/completions`. Drawing requires `/images/generations` and `/images/edits` with base64 PNG output. Use HTTPS or loopback HTTP.
 - Connect each service separately, then select models for generation, editing, removal, planning, review and recheck. Save to apply to new jobs. Screenshots are sent to the services selected for those roles.
-- On Windows, enter keys in the workbench. Alternatively, set `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or the pair `IMAGELAB_BASE_URL` and `IMAGELAB_API_KEY` before launch, then test the connection.
+- On macOS and Windows, enter keys in the workbench. Alternatively, set `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or the pair `IMAGELAB_BASE_URL` and `IMAGELAB_API_KEY` before launch, then test the connection.
 
 ### Plan people before generation
 
@@ -109,7 +111,7 @@ Select people and tracks, OCR boxes, relative depth, or semantic and instance ma
 
 **Export dataset** contains the original and preview MP4s, a manifest, and RGB and JSON for each frame, plus only the layers you selected. Depth is relative (float32 NPY), masks use frame-local IDs (PNG), and boxes use exclusive right and bottom coordinates. Extracting a single frame creates a separate image task whose automatic annotations can use cloud APIs.
 
-Windows OCR reads each frame. With local PP-OCR configured, ImageLab also redetects text periodically and reads tracked regions between scans. The review step checks the current glyphs against nearby frames. Only `ocr` contains accepted text. Entries in `ocr_review` need inspection. The `temporal` field records supporting frame indices for recovered words.
+On macOS, video text recognition uses local PP-OCR. On Windows, Windows OCR reads each frame. With local PP-OCR configured, ImageLab also redetects text periodically and reads tracked regions between scans. The review step checks the current glyphs against nearby frames. Only `ocr` contains accepted text. Entries in `ocr_review` need inspection. The `temporal` field records supporting frame indices for recovered words.
 
 Select **both people and segmentation** to recover missing person masks. ImageLab uses motion and current pixels, plus depth if selected, to fill unlabeled areas only. Filter out `mask_source: "temporal"` in the per-frame labels if you only want direct model predictions. You can find the reference frame in the instance's `anchor_index`. Previously exported videos keep their saved results.
 
@@ -117,7 +119,7 @@ Select **both people and segmentation** to recover missing person masks. ImageLa
 
 ### Reproduce the live demo
 
-Keep the workbench running. On Windows, open **API & model settings**, enter your Gemini key, run the connection test and save the model choices. You can also set `GEMINI_API_KEY` before starting the workbench. To match the example, select `gemini-nano-banana-3` for generation and editing, `gemini-4-argon` for planning and rechecks, and `gemini-3.1-flash-lite` for review. Available models depend on your account.
+Keep the workbench running. On macOS and Windows, open **API & model settings**, enter your Gemini key, run the connection test and save the model choices. You can also set `GEMINI_API_KEY` before starting the workbench. To match the example, select `gemini-nano-banana-3` for generation and editing, `gemini-4-argon` for planning and rechecks, and `gemini-3.1-flash-lite` for review. Available models depend on your account.
 
 Run this command in a second terminal at the repository root. Each run creates a new task and uses your Gemini quota. The first run also downloads and verifies Depth Anything V2 and MaskFormer weights from Hugging Face for local CPU inference.
 

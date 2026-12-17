@@ -17,6 +17,22 @@ from game_edit import macos_keychain as vault
 from game_edit import model_policy, settings_store
 
 
+@unittest.skipUnless(sys.platform == "darwin" and os.getenv("GITHUB_ACTIONS") == "true"
+                     and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted",
+                     "Only create a throwaway item on an ephemeral macOS runner")
+class HostedKeychainRoundTrip(unittest.TestCase):
+    def test_native_save_read_and_delete(self):
+        from secrets import token_hex
+        namespace = "ImageLab CI " + token_hex(16)
+        account, value = token_hex(12), token_hex(32)
+        vault.put(namespace, account, value)
+        try:
+            self.assertTrue(vault.get(namespace, account) == value)
+        finally:
+            vault.delete(namespace, account)
+        self.assertEqual(vault.get(namespace, account), "")
+
+
 class SecurityFrameworkTests(unittest.TestCase):
     def setUp(self):
         self.cf, self.sec = Mock(), Mock()

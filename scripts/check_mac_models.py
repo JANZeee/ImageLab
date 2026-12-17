@@ -134,6 +134,28 @@ def verify_export(bundle, sha, features):
                               people=manifest["people"], ocr=manifest["ocr"], export="verified")), flush=True)
 
 
+def check_people():
+    """Spot-check both people in the public workbench screenshot, at different scales."""
+    from game_edit.people_detector import detect_people
+
+    fixture = Path(__file__).resolve().parents[1] / "docs/images/workbench.webp"
+    if not fixture.is_file():
+        print("SKIP positive people test: no workbench screenshot in this checkout")
+        return
+    boxes = [row["bbox_xyxy"] for row in detect_people(fixture.read_bytes())]
+
+    def iou(a, b):
+        dx = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+        dy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+        union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - dx * dy
+        return dx * dy / union
+
+    anchors = [(455, 371, 680, 691), (962, 387, 1022, 482)]
+    overlaps = [max((iou(a, b) for b in boxes), default=0) for a in anchors]
+    require(min(overlaps) > .65, "Missing or displaced foreground or distant person")
+    print("PASS people:", boxes, "approximate IoU:", [round(x, 3) for x in overlaps], flush=True)
+
+
 def check(root, args):
     import onnxruntime as ort
     from game_edit import __version__, video_annotations, video_frames
@@ -141,6 +163,7 @@ def check(root, args):
     ort.set_default_logger_severity(3)
     print("ImageLab", __version__, platform.system(), platform.machine(), "ONNX Runtime", ort.__version__, flush=True)
     features = install(args.packs_dir, args.skip_segmentation)
+    check_people()
     clip = root / "clip.mp4"
     synthetic_clip(clip)
     sha = hashlib.sha256(clip.read_bytes()).hexdigest()
