@@ -728,8 +728,11 @@ def process(catalog, cid, sha):
                     routing = dict(mode=mode, review=review, recheck=recheck, signature=sig,
                                    parent_image=parent_image, parent_report=parent_report,
                                    cache=folder / "numeric-review", sha=sha)
-                    result = _ocr(catalog, pair, image.copy(), routing=routing,
-                                  transcript=transcript if use_local else None)
+                    # PP-OCR is the local HUD anchor on macOS. Reuse the
+                    # transcription from this frame instead of loading it twice.
+                    with hud_reader.hud_ocr.share_local_words(image, transcript if engine == "ppocr" else None):
+                        result = _ocr(catalog, pair, image.copy(), routing=routing,
+                                      transcript=transcript if use_local else None)
                     return {**result, "recipe": recipe}
 
                 return _read_branch(folder, "ocr", recipe, compute)

@@ -7,12 +7,51 @@ import subprocess
 import tempfile
 import unicodedata
 from collections import Counter, defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from statistics import median
 
 from PIL import Image
 
 from .hud_status_strip import refine_status_strip
+
+_TRANSCRIPT = ContextVar("hud_local_transcript", default=None)
+
+
+@contextmanager
+def share_local_words(image, transcript):
+    """Reuse the task's PP-OCR result only within this frame's HUD review."""
+    token = _TRANSCRIPT.set((image, transcript) if transcript is not None else None)
+    try:
+        yield
+    finally:
+        _TRANSCRIPT.reset(token)
+
+
+def _pp_lines(image):
+    """Provide conservative literal anchors on systems without Windows OCR."""
+    from . import annotation_policy, local_ppocr
+
+    shared = _TRANSCRIPT.get()
+    if shared and image.size == shared[0].size and image == shared[0]:
+        _, result = shared[1].result()
+        words = () if result.get("error") else result["words"]
+    else:
+        # A panel crop has different coordinates. Read its pixels separately.
+        folder = annotation_policy.model_dir()
+        if not folder:
+            return []
+        words = local_ppocr.read(image, folder, tiled=False)
+    lines = []
+    for word in words:
+        box = word["bbox_xyxy"]
+        if (word.get("score", 0) >= .93 and word.get("cross_view", {}).get("status") != "conflict"
+                and word["text"].strip() and 0 <= box[0] < box[2] <= image.width
+                and 0 <= box[1] < box[3] <= image.height):
+            # PP-OCR estimates one line box. Do not invent per-token geometry.
+            lines.append([{"text": word["text"], "box": list(box)}])
+    return lines
 
 
 def _original_box(box, size, angle):
@@ -29,8 +68,11 @@ def _original_box(box, size, angle):
 
 
 def _words(image, fields=(), *, alternate_scale=False, latin_numbers=False, original_coords=False):
-    if os.name != "nt":
-        return []
+    from . import annotation_policy
+    if not annotation_policy.has_windows_ocr():
+        # PP-OCR already handles scaling internally. A second identical
+        # inference would not count as an independent observation.
+        return [] if alternate_scale else _pp_lines(image)
     shell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     script = Path(__file__).with_name("hud_ocr_words.ps1")
     # Upsampling small game text improves Windows OCR's word segmentation.
@@ -133,10 +175,10 @@ _matches = local_candidates
 
 
 def evidence(image, fields=(), *, alternate_scale=False, latin_numbers=False):
-    """Return word candidates in original pixels, or an empty list when OS OCR is unavailable."""
+    """Return local anchors in original pixels, with no download or cloud fallback."""
     try:
         return _words(image, fields, alternate_scale=alternate_scale, latin_numbers=latin_numbers)
-    except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, KeyError, TypeError):
+    except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, KeyError, TypeError, ImportError, RuntimeError):
         return []
 
 

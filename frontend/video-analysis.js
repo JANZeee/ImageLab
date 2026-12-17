@@ -58,7 +58,7 @@ function videoResult(receipt, features, taskId, src) {
     ${videoFeatureSummary(features.filter(key => key === "depth" || key === "segmentation"))}
   </div>
   <small>压缩包包含原视频、分析预览、逐帧原图及所选数据。</small>
-  ${ocr && receipt.ocr_missing ? '<small role="alert">部分帧的 OCR 不可用，请检查 Windows OCR 语言包。</small>' : ""}`;
+  ${ocr && receipt.ocr_missing ? '<small role="alert">部分帧的 OCR 不可用。请在本地模型中安装并验证 PP-OCR。Windows 用户也可检查 OCR 语言包。</small>' : ""}`;
 }
 
 function bindVideoPreview(panel, src) {

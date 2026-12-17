@@ -7,6 +7,7 @@ LOG = logging.getLogger(__name__)
 CPU = "CPUExecutionProvider"
 CUDA = "CUDAExecutionProvider"
 DML = "DmlExecutionProvider"
+COREML = "CoreMLExecutionProvider"
 _INIT = threading.RLock()
 _CUDA_LOADED = False
 _ACTIVE = {}
@@ -26,6 +27,9 @@ def _choose(ort, task):
         return CUDA
     if choice in ("auto", "directml", "dml") and DML in available:
         return DML
+    # Opt in per model. Availability alone does not establish speed or parity.
+    if choice == "coreml" and COREML in available:
+        return COREML
     if choice != "auto":
         LOG.warning("Local %s backend unavailable for %s. Using CPU.", choice, task)
     return CPU
@@ -44,6 +48,8 @@ def _create(ort, path, device, size=None):
             _CUDA_LOADED = True
         providers.insert(0, (CUDA, {"arena_extend_strategy": "kSameAsRequested",
                                     "cudnn_conv_algo_search": "HEURISTIC", "use_tf32": "0"}))
+    elif device == COREML:
+        providers.insert(0, COREML)
     elif device == DML:
         opts.enable_mem_pattern = False
         opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL

@@ -395,6 +395,7 @@
     "工作台安全存储": "Secure workbench storage",
     "环境变量": "Environment",
     "Windows 凭据管理器": "Windows Credential Manager",
+    "macOS 钥匙串": "macOS Keychain",
     "上次通过": "Last passed",
     "冒烟模型": "Probe model",
     "Agent 模型分配": "Agent models",

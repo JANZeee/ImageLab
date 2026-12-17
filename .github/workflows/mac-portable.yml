@@ -1,0 +1,69 @@
+name: Mac portable workbench
+
+on:
+  push:
+    branches: [codex/mac-0.18.5]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: macOS 15 / ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Build from locked wheels
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          uv run --no-project --python 3.12 python scripts/build_ui.py --check
+          uv run --no-project --python 3.12 python scripts/build_macos.py --arch "${{ matrix.arch }}"
+      - name: Verify and open portable workbench in a clean workspace
+        run: |
+          cd dist
+          shasum -a 256 -c *.sha256
+          mkdir "$RUNNER_TEMP/Mac 用户"
+          ditto -x -k *.zip "$RUNNER_TEMP/Mac 用户"
+          cd "$RUNNER_TEMP/Mac 用户"/RAZERImageLab-*
+          echo "BUNDLE=$PWD" >> "$GITHUB_ENV"
+          ./Start\ ImageLab.command --version
+          ./Start\ ImageLab.command --check
+      - name: Platform and inference regression tests
+        working-directory: ${{ env.BUNDLE }}
+        run: |
+          runtime/python/bin/python3.12 -B -m unittest discover -s tests -p 'test_macos_*.py'
+          runtime/python/bin/python3.12 -B -m unittest tests.test_inference_runtime tests.test_resource_scheduler tests.test_gemini_credential
+      - name: Public model packs and video export
+        working-directory: ${{ env.BUNDLE }}
+        run: |
+          mkdir "$RUNNER_TEMP/packs"
+          for role in people ocr depth; do
+            name="ImageLab-0.18.5-$role.zip"
+            curl --fail --silent --show-error --location --retry 3 --max-time 180 "https://github.com/JANZeee/ImageLab/releases/download/v0.18.5/$name" -o "$RUNNER_TEMP/packs/$name"
+          done
+          runtime/python/bin/python3.12 -IB scripts/check_mac_models.py --packs-dir "$RUNNER_TEMP/packs"
+      - name: Save verified Mac build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ImageLab-macOS-${{ matrix.arch }}
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -1,4 +1,4 @@
-"""Launch the local RAZERImageLab workbench, including the portable Windows build."""
+"""Launch the local RAZERImageLab workbench from source or a portable build."""
 
 import argparse
 import errno
@@ -26,6 +26,9 @@ def user_runs() -> Path:
     override = os.getenv("RAZERIMAGELAB_DATA_DIR")
     if override:
         return Path(override).expanduser() / "runs"
+    if sys.platform == "darwin":
+        from .platform_paths import mac_runs_dir
+        return mac_runs_dir()
     if os.name == "nt":
         base = Path(os.getenv("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     else:
@@ -142,6 +145,13 @@ def open_server(catalog, requested_port):
 
 
 def main(argv=None):
+    if sys.platform == "darwin":
+        os.environ.setdefault("RAZERIMAGELAB_DEFAULT_OCR", "ppocr")
+        if not os.getenv("SSL_CERT_FILE") and not os.getenv("SSL_CERT_DIR"):
+            import ssl
+            if not ssl.get_default_verify_paths().cafile:
+                import certifi
+                os.environ["SSL_CERT_FILE"] = certifi.where()
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["workspace"]:
         from .workspace_backup import main as workspace
@@ -154,7 +164,7 @@ def main(argv=None):
     parser.add_argument("--runs-dir", type=Path, help="Directory for edits, labels and work history.")
     parser.add_argument("--dataset", type=Path, help="Directory containing pairs.json.")
     parser.add_argument("--configure-gemini", action="store_true",
-                        help="Store a Gemini API key in Windows Credential Manager using a terminal.")
+                        help="Store a Gemini key in macOS Keychain or Windows Credential Manager.")
     args = parser.parse_args(argv)
     if args.configure_gemini:
         from .gemini_credential import main as configure_gemini

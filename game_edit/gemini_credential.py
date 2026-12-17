@@ -1,4 +1,4 @@
-"""Resolve Gemini credentials and enroll the current Windows user from a terminal."""
+"""Resolve Gemini credentials and enroll a Windows or macOS user in a terminal."""
 
 import ctypes
 import getpass
@@ -51,6 +51,12 @@ def _wincred():
 
 
 def _read_saved_key() -> str:
+    if sys.platform == "darwin":
+        from . import macos_keychain
+        try:
+            return macos_keychain.get(macos_keychain.service(), macos_keychain.CLI_ACCOUNT)
+        except OSError:
+            return ""
     try:
         api = _wincred()
     except OSError:
@@ -85,7 +91,8 @@ def resolve_key(state):
             return key, "environment"
     # An explicitly isolated profile never borrows the desktop user's legacy key.
     key = "" if os.getenv(settings_store.SETTINGS_DIR_ENV) else _read_saved_key()
-    return (key, "windows") if key else ("", "none")
+    source = "keychain" if sys.platform == "darwin" else "windows"
+    return (key, source) if key else ("", "none")
 
 
 def gemini_key() -> str:
@@ -104,9 +111,15 @@ def key_fingerprint(key):
 def save_gemini_key(key: str) -> None:
     """Write a generic credential, then verify it directly in the same user's vault."""
     key = key.strip()
-    raw = bytearray(key, "utf-16-le")
-    if not key or not key.isascii() or not key.isprintable() or len(raw) > _MAX_BLOB_BYTES:
+    if not key or not key.isascii() or not key.isprintable() or len(key) * 2 > _MAX_BLOB_BYTES:
         raise ValueError("Invalid Gemini credential")
+    if sys.platform == "darwin":
+        from . import macos_keychain
+        macos_keychain.put(macos_keychain.service(), macos_keychain.CLI_ACCOUNT, key, replace=True)
+        if _read_saved_key() != key:
+            raise OSError("macOS Keychain verification failed")
+        return
+    raw = bytearray(key, "utf-16-le")
     buffer = (ctypes.c_ubyte * len(raw)).from_buffer(raw)
     record = _Credential(Type=_GENERIC, TargetName=TARGET_NAME, UserName="Gemini",
                          Persist=_PERSIST_LOCAL_MACHINE, CredentialBlobSize=len(raw),
@@ -122,8 +135,8 @@ def save_gemini_key(key: str) -> None:
 
 def main() -> int:
     try:
-        if sys.platform != "win32" or not sys.stdin.isatty():
-            raise OSError("Interactive Windows terminal required")
+        if sys.platform not in {"win32", "darwin"} or not sys.stdin.isatty():
+            raise OSError("Interactive Windows or macOS terminal required")
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             key = getpass.getpass("Gemini API key: ")

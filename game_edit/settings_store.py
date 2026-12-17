@@ -1,15 +1,18 @@
-"""Atomic per-user settings and Windows user-bound protection for UI-entered keys."""
+"""Atomic per-user settings with Windows DPAPI or macOS Keychain protection."""
 
 import base64
 import ctypes
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from ctypes import wintypes
 from pathlib import Path
+from uuid import uuid4
 
 
 SETTINGS_DIR_ENV = "RAZERIMAGELAB_SETTINGS_DIR"
@@ -20,6 +23,9 @@ def directory():
     override = os.getenv(SETTINGS_DIR_ENV)
     if override:
         return Path(override).expanduser().resolve()
+    if sys.platform == "darwin":
+        from .platform_paths import mac_settings_dir
+        return mac_settings_dir()
     base = os.getenv("LOCALAPPDATA") or os.getenv("XDG_CONFIG_HOME")
     if not base:
         try:
@@ -114,7 +120,7 @@ class _Blob(ctypes.Structure):
 
 def _protect(data, encrypt):
     if sys.platform != "win32":
-        raise OSError("保存新密钥需要 Windows 用户加密服务，可配置对应服务的环境变量后测试。")
+        raise OSError("此平台不支持本地凭据存储，可配置对应服务的环境变量后测试。")
     crypt = ctypes.WinDLL("crypt32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     operation = crypt.CryptProtectData if encrypt else crypt.CryptUnprotectData
@@ -137,12 +143,60 @@ def _protect(data, encrypt):
             kernel.LocalFree(output.data)
 
 
+def _keychain_account(encoded):
+    if isinstance(encoded, str) and re.fullmatch(r"keychain:v1:[a-f0-9]{32}", encoded):
+        return encoded.rsplit(":", 1)[1]
+    return None
+
+
+def credential_snapshot():
+    if sys.platform == "darwin":
+        from . import macos_keychain
+        return macos_keychain.snapshot()
+    return nullcontext()
+
+
 def seal(key):
+    if sys.platform == "darwin":
+        from . import macos_keychain
+        account = uuid4().hex
+        macos_keychain.put(macos_keychain.service(directory()), account, key)
+        return "keychain:v1:" + account
     return base64.b64encode(_protect(key.encode("ascii"), True)).decode("ascii")
 
 
 def unseal(encoded):
+    if sys.platform == "darwin":
+        from . import macos_keychain
+        account = _keychain_account(encoded)
+        if account and (key := macos_keychain.get(macos_keychain.service(directory()), account)):
+            return key
+        raise OSError("macOS 无法读取此用户的工作台凭据。")
     try:
         return _protect(base64.b64decode(encoded, validate=True), False).decode("ascii")
     except (TypeError, ValueError):
         raise OSError("Windows 无法读取此用户的工作台凭据。") from None
+
+
+def _retire(encoded):
+    if sys.platform == "darwin" and (account := _keychain_account(encoded)):
+        from . import macos_keychain
+        macos_keychain.retire(macos_keychain.service(directory()), account)
+
+
+@contextmanager
+def enrolled_key(key, previous):
+    """Publish a fresh Keychain reference only when the settings commit succeeds."""
+    if not key:
+        yield previous
+        return
+    encoded = seal(key)
+    try:
+        if unseal(encoded) != key:
+            raise OSError("无法核对保存后的工作台凭据。")
+        yield encoded
+    except BaseException:
+        _retire(encoded)
+        raise
+    else:
+        _retire(previous)
